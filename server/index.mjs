@@ -1,0 +1,188 @@
+// Notes sync server: hosts the web app and syncs each user's notes over WebSockets.
+//
+//   node index.mjs                    start the server
+//   node index.mjs add-user <name>    create a user and print their access key
+//   node index.mjs reset-key <name>   issue a new access key (old one stops working)
+//   node index.mjs remove-user <name> revoke access (their notes stay in the database)
+//   node index.mjs list-users
+//
+// Env: PORT (8080), DATA_DIR (./data), WEB_DIR (./web)
+//
+// Every user has their own isolated MergeableStore, synced on the path /u/<username>.
+// Clients authenticate with ?key=<access key>. Keys are random and stored only as hashes.
+
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, join, normalize, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { createMergeableStore } from 'tinybase';
+import { createSqliteNodePersister } from 'tinybase/persisters/persister-sqlite-node';
+import { createWsServer } from 'tinybase/synchronizers/synchronizer-ws-server';
+import { WebSocketServer } from 'ws';
+
+const PORT = Number(process.env.PORT ?? 8080);
+const DATA_DIR = resolve(process.env.DATA_DIR ?? './data');
+const WEB_DIR = resolve(process.env.WEB_DIR ?? './web');
+const USERS_FILE = join(DATA_DIR, 'users.json');
+const USERNAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+mkdirSync(DATA_DIR, { recursive: true });
+
+// ---------- users ----------
+
+const hash = (key) => createHash('sha256').update(key).digest();
+
+function loadUsers() {
+  if (!existsSync(USERS_FILE)) return {};
+  return JSON.parse(readFileSync(USERS_FILE, 'utf8'));
+}
+
+function saveUsers(users) {
+  writeFileSync(USERS_FILE, JSON.stringify(users, null, 2) + '\n', { mode: 0o600 });
+}
+
+function issueKey(name) {
+  const users = loadUsers();
+  const key = randomBytes(24).toString('base64url');
+  users[name] = { keyHash: hash(key).toString('hex'), createdAt: users[name]?.createdAt ?? new Date().toISOString() };
+  saveUsers(users);
+  return key;
+}
+
+function checkKey(name, key) {
+  const user = loadUsers()[name];
+  if (!user || typeof key !== 'string' || !key) return false;
+  const expected = Buffer.from(user.keyHash, 'hex');
+  return timingSafeEqual(expected, hash(key));
+}
+
+// ---------- CLI ----------
+
+const [cmd, arg] = process.argv.slice(2);
+if (cmd) {
+  const name = (arg ?? '').toLowerCase();
+  const needName = () => {
+    if (!USERNAME.test(name)) {
+      console.error('Usernames: lowercase letters, digits, "-" or "_", max 32 chars.');
+      process.exit(1);
+    }
+  };
+  if (cmd === 'add-user' || cmd === 'reset-key') {
+    needName();
+    const exists = !!loadUsers()[name];
+    if (cmd === 'add-user' && exists) {
+      console.error(`User "${name}" already exists. Use reset-key to issue a new key.`);
+      process.exit(1);
+    }
+    if (cmd === 'reset-key' && !exists) {
+      console.error(`No user "${name}".`);
+      process.exit(1);
+    }
+    const key = issueKey(name);
+    console.log(`\nUser:       ${name}\nAccess key: ${key}\n\nEnter both in the app under Settings → Sync. The key is shown only once.\n`);
+  } else if (cmd === 'remove-user') {
+    needName();
+    const users = loadUsers();
+    delete users[name];
+    saveUsers(users);
+    console.log(`Removed access for "${name}". Their notes remain in ${join(DATA_DIR, 'notes.db')}.`);
+  } else if (cmd === 'list-users') {
+    for (const [n, u] of Object.entries(loadUsers())) console.log(`${n}\t(created ${u.createdAt})`);
+  } else {
+    console.error('Unknown command. Use add-user, reset-key, remove-user or list-users.');
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+// ---------- sync ----------
+
+const db = new DatabaseSync(join(DATA_DIR, 'notes.db'));
+db.exec('PRAGMA journal_mode = WAL;');
+
+/** "u/alice" → "alice", anything else → undefined. */
+function userOfPath(pathId) {
+  const m = /^u\/([a-z0-9][a-z0-9_-]{0,31})$/.exec(String(pathId ?? ''));
+  return m?.[1];
+}
+
+// ---------- static web app ----------
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+  '.map': 'application/json',
+};
+
+function sendFile(res, path, immutable) {
+  res.writeHead(200, {
+    'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream',
+    'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  createReadStream(path).pipe(res);
+}
+
+const server = createServer((req, res) => {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  if (url.pathname === '/healthz') {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    return res.end('ok');
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405);
+    return res.end();
+  }
+  const rel = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+  const file = resolve(WEB_DIR, rel);
+  if (file.startsWith(WEB_DIR) && existsSync(file) && statSync(file).isFile()) {
+    return sendFile(res, file, rel.startsWith('_expo/static/'));
+  }
+  // Single-page app: every other route renders index.html.
+  const index = join(WEB_DIR, 'index.html');
+  if (existsSync(index)) return sendFile(res, index, false);
+  res.writeHead(404, { 'Content-Type': 'text/plain' });
+  res.end('Web app not built. Run: npx expo export --platform web');
+});
+
+const wsServer = createWsServer(new WebSocketServer({ server, maxPayload: 32 * 1024 * 1024 }), {
+  authorize: (pathId, request) => {
+    const user = userOfPath(pathId);
+    const key = new URL(request.url ?? '/', 'http://localhost').searchParams.get('key');
+    if (user && checkKey(user, key)) return {};
+    console.warn(`Refused sync connection for path "${pathId}"`);
+    return undefined;
+  },
+  createPersisterForPath: (pathId) => {
+    const user = userOfPath(pathId);
+    if (!user) return undefined;
+    // One table per user inside notes.db.
+    return createSqliteNodePersister(createMergeableStore(), db, `notes_${user.replace(/-/g, '_')}`);
+  },
+});
+
+server.listen(PORT, () => {
+  const users = Object.keys(loadUsers());
+  console.log(`Notes server on :${PORT} · data ${DATA_DIR} · web ${WEB_DIR}`);
+  if (!users.length) console.log('No users yet. Create one with: node index.mjs add-user <name>');
+});
+
+const shutdown = async () => {
+  await wsServer.destroy();
+  server.close();
+  db.close();
+  process.exit(0);
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

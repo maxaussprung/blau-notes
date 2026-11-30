@@ -1,0 +1,27 @@
+# Notes server + automatic HTTPS. See DEPLOY.md.
+services:
+  notes:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - notes
+
+volumes:
+  caddy_data:
+  caddy_config:

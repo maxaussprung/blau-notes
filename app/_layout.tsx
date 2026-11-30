@@ -3,10 +3,12 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Provider } from 'tinybase/ui-react';
+import { Provider, useValue } from 'tinybase/ui-react';
 import { ensureSpaceColors, liveSpaceIds, seedIfEmpty } from '@/data/model';
 import { startPersistence } from '@/data/persist';
 import { indexes, store } from '@/data/store';
+import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
+import { getSyncConfig, startSync } from '@/data/sync';
 import { CaptureModal } from '@/ui/CaptureModal';
 import { ShellContext } from '@/ui/shell';
 import { Sidebar } from '@/ui/Sidebar';
@@ -21,8 +23,15 @@ export default function RootLayout() {
     startPersistence()
       .then((p) => {
         persister = p;
-        seedIfEmpty();
+        const seeded = seedIfEmpty();
+        if (seeded) localStore.setValues({ ...localStore.getValues(), pristine: true, seedSpaceId: seeded });
         ensureSpaceColors();
+        // The first real edit makes this device's data worth keeping.
+        store.addDidFinishTransactionListener(() => {
+          if (!localStore.getValue('pristine')) return;
+          const [changedCells] = store.getTransactionChanges();
+          if (Object.keys(changedCells).length) localStore.setValue('pristine', false);
+        });
       })
       .catch((e) => {
         console.error('Failed to load notes', e);
@@ -37,9 +46,12 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <StatusBar style="auto" />
-      <Provider store={store} indexes={indexes}>
+      <Provider store={store} indexes={indexes} storesById={{ [LOCAL]: localStore, [STATUS]: statusStore }}>
         {ready ? (
-          <Shell />
+          <>
+            <SyncManager />
+            <Shell />
+          </>
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.bg }}>
             <ActivityIndicator color={t.muted} />
@@ -48,6 +60,27 @@ export default function RootLayout() {
       </Provider>
     </SafeAreaProvider>
   );
+}
+
+/** Starts/stops sync whenever the sync settings change. */
+function SyncManager() {
+  const server = useValue('syncServer', LOCAL);
+  const user = useValue('syncUser', LOCAL);
+  const key = useValue('syncKey', LOCAL);
+  useEffect(() => {
+    const config = getSyncConfig();
+    if (!config) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    startSync(config)
+      .then((s) => (cancelled ? s() : (stop = s)))
+      .catch((e) => console.warn('Sync failed to start', e));
+    return () => {
+      cancelled = true;
+      stop?.();
+    };
+  }, [server, user, key]);
+  return null;
 }
 
 function Shell() {

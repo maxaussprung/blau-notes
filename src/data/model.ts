@@ -311,10 +311,13 @@ export function emptyTrash() {
 
 // ---------- first run ----------
 
-export function seedIfEmpty() {
-  if (store.getRowCount('spaces') > 0) return;
+/** Seeds a welcome space on a brand-new device. Returns its id, or undefined if data existed. */
+export function seedIfEmpty(): string | undefined {
+  if (store.getRowCount('spaces') > 0) return undefined;
+  let seeded: string | undefined;
   store.transaction(() => {
-    const { rootPageId } = createSpace('My Space');
+    const { spaceId, rootPageId } = createSpace('My Space');
+    seeded = spaceId;
     let last: string | undefined;
     const add = (type: BlockType, text = '', extra: Partial<Block> = {}) => {
       last = addBlock(rootPageId, last ?? undefined, { type, text, ...extra });
@@ -331,4 +334,5 @@ export function seedIfEmpty() {
     addBlock(sub.childPageId, undefined, { type: 'text', text: 'Sub-pages are blocks too. Delete one and it goes to the **Trash**.' });
     add('code', 'const hello = "world";');
   });
+  return seeded;
 }

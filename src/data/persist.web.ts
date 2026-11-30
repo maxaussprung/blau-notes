@@ -1,9 +1,17 @@
-// Web / desktop: persist the store into IndexedDB.
+// Web / desktop: persist the notes store and the device-local store into IndexedDB.
 import { createIndexedDbPersister } from 'tinybase/persisters/persister-indexed-db';
+import { localStore } from './local';
 import { store } from './store';
 
 export async function startPersistence() {
   const persister = createIndexedDbPersister(store, 'notes-app');
+  const localPersister = createIndexedDbPersister(localStore, 'notes-app-local');
   await persister.startAutoPersisting();
-  return persister;
+  await localPersister.startAutoPersisting();
+  return {
+    destroy: () => {
+      persister.destroy();
+      localPersister.destroy();
+    },
+  };
 }

@@ -52,8 +52,13 @@ npm run typecheck
 - `src/data/model.ts` – all data operations (create, move, trash, restore, …).
 - `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.
 
+- `server/` – self-hosted sync server (Node, TinyBase WsServer + SQLite). One isolated store per
+  user, access keys, serves the web build. Deploy with Docker + Caddy: see **DEPLOY.md**.
+- `src/data/sync.ts` – client side of sync; settings live in a device-local store (`src/data/local.ts`).
+
 ### Roadmap hooks
 
-- **Sync**: add a TinyBase Synchronizer (e.g. `createWsSynchronizer`) to the existing MergeableStore.
+- **Shared spaces** between users: sync each space on its own channel with a member list.
+- **End-to-end encryption** of note contents before they reach the server.
 - **Desktop app**: wrap the web build in Tauri (or Electron).
 - **Images on web** are stored as downscaled data URLs; move to blob storage when sync arrives.

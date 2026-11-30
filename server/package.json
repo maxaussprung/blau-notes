@@ -1,0 +1,17 @@
+{
+  "name": "notes-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "tinybase": "^10.1.0",
+    "ws": "^8.23.1"
+  }
+}

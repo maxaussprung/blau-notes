@@ -1,0 +1,19 @@
+# Caddy gets and renews the HTTPS certificate for your domain automatically.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy notes:8080
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	log {
+		# Don't log query strings: they carry sync access keys.
+		format filter {
+			request>uri query {
+				delete key
+			}
+		}
+	}
+}

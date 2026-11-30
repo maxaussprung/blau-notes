@@ -39,3 +39,8 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# server data & secrets
+/data
+.env
+server/node_modules

@@ -1,7 +1,9 @@
 import { router, usePathname } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
-import { useCell, useRowIds, useSliceRowIds, useTable } from 'tinybase/ui-react';
+import { useCell, useRowIds, useSliceRowIds, useTable, useValue } from 'tinybase/ui-react';
+import { STATUS } from '@/data/local';
+import { SyncDot } from './SyncStatus';
 import { createSpace, isPageAlive, liveSpaceIds, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { IconButton, Row, SectionLabel } from './primitives';
@@ -220,7 +222,17 @@ export function Sidebar() {
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Capture an idea</Text>
           {isWide && <Text style={{ color: t.faint, fontSize: 12 }}>⌘⇧I</Text>}
         </Row>
+        <Row active={path === '/settings'} onPress={() => go('/settings', close)}>
+          <Text style={{ fontSize: 14 }}>⚙️</Text>
+          <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Settings</Text>
+          <SidebarSyncDot />
+        </Row>
       </View>
     </View>
   );
+}
+
+function SidebarSyncDot() {
+  const status = String(useValue('status', STATUS) ?? 'off');
+  return status === 'off' ? null : <SyncDot status={status} />;
 }

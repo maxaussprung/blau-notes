@@ -1,0 +1,11 @@
+node_modules
+server/node_modules
+ios
+android
+dist
+.expo
+data
+.git
+.claude
+*.log
+.env
