@@ -504,6 +504,7 @@ export const BlockRow = memo(function BlockRow({
     <Pressable
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
+      ref={(view) => editor.registerRow(id, view)}
       onLayout={(e) => editor.registerLayout(id, e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
       style={{
         flexDirection: 'row',

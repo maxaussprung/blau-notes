@@ -5,7 +5,7 @@ import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
 import { addBlock, blockGroup, getBlock, isTextType, liveBlockIds, moveGroup, setPageTitle, updateBlock } from '@/data/model';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { useShell } from '@/ui/shell';
-import { useTheme } from '@/ui/theme';
+import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
 import { BlockRow } from './BlockRow';
 import { FocusRequest, focusReq, indent } from './editor';
@@ -30,8 +30,25 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const [reorderMode, setReorderMode] = useState(false);
   const [dragGroup, setDragGroup] = useState<string[] | null>(null);
   const [dropLineY, setDropLineY] = useState<number | null>(null);
+  // Block positions (relative to the rows container), measured fresh when a drag starts:
+  // on web, onLayout only fires on size changes, so cached positions go stale after edits/moves.
   const layouts = useRef<Record<string, { y: number; h: number }>>({});
-  const drag = useRef<{ group: string[]; startY: number; beforeId: string | null | undefined } | null>(null);
+  const rowViews = useRef<Record<string, any>>({});
+  const drag = useRef<{
+    group: string[];
+    rowsTop0: number; // window y of the rows container when the drag started (NaN until measured)
+    scroll0: number;
+    grabOffset: number; // pointer y minus the dragged block's top, at grab time
+    beforeId: string | null | undefined;
+  } | null>(null);
+  const [ghost, setGhost] = useState<{ id: string; top: number; count: number } | null>(null);
+  const scrollRef = useRef<any>(null);
+  const rowsRef = useRef<any>(null);
+  const scrollY = useRef(0);
+  const contentH = useRef(0);
+  const viewport = useRef({ top: 0, height: 0 });
+  const pointer = useRef({ pageY: 0 });
+  const autoScroll = useRef<{ timer: ReturnType<typeof setInterval> | null; speed: number }>({ timer: null, speed: 0 });
   const blockIdsRef = useRef<string[]>([]);
 
   const setFocus = (f: FocusRequest | null) => {
@@ -69,20 +86,16 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     if (Platform.OS === 'web' && typeof document !== 'undefined') document.body.style.userSelect = on ? '' : 'none';
   };
 
-  const beginDrag = (id: string) => {
-    const l = layouts.current[id];
-    if (!l) return;
-    const group = blockGroup(id);
-    drag.current = { group, startY: l.y + l.h / 2, beforeId: undefined };
-    setFocus(null);
-    setBodySelectable(false);
-    setDragGroup(group);
+  /** Pointer position in the coordinate space of the rows container (scroll-aware). */
+  const pointerY = () => {
+    const d = drag.current!;
+    return pointer.current.pageY - d.rowsTop0 + (scrollY.current - d.scroll0);
   };
 
-  const moveDrag = (dy: number) => {
+  const updateDrag = () => {
     const d = drag.current;
-    if (!d) return;
-    const y = d.startY + dy;
+    if (!d || Number.isNaN(d.rowsTop0)) return;
+    const y = pointerY();
     const candidates = blockIdsRef.current.filter((id) => !d.group.includes(id) && layouts.current[id]);
     const before = candidates.find((id) => {
       const l = layouts.current[id];
@@ -94,14 +107,86 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       const last = layouts.current[candidates[candidates.length - 1]];
       setDropLineY(last ? last.y + last.h + 1 : null);
     }
+    setGhost((g) => (g ? { ...g, top: y - d.grabOffset } : g));
+  };
+
+  const stopAutoScroll = () => {
+    if (autoScroll.current.timer) clearInterval(autoScroll.current.timer);
+    autoScroll.current = { timer: null, speed: 0 };
+  };
+
+  /** Scroll while the pointer is near the top or bottom edge of the page. */
+  const handleAutoScroll = (pageY: number) => {
+    const EDGE = 60;
+    const { top, height } = viewport.current;
+    let speed = 0;
+    if (pageY < top + EDGE) speed = -Math.ceil((top + EDGE - pageY) / 4);
+    else if (pageY > top + height - EDGE) speed = Math.ceil((pageY - (top + height - EDGE)) / 4);
+    autoScroll.current.speed = speed;
+    if (!speed) return stopAutoScroll();
+    if (autoScroll.current.timer) return;
+    autoScroll.current.timer = setInterval(() => {
+      const max = Math.max(0, contentH.current - viewport.current.height);
+      const next = Math.max(0, Math.min(max, scrollY.current + autoScroll.current.speed));
+      if (next === scrollY.current) return;
+      scrollY.current = next;
+      scrollRef.current?.scrollTo({ y: next, animated: false });
+      updateDrag();
+    }, 16);
+  };
+
+  const beginDrag = (id: string, startPageY: number) => {
+    const group = blockGroup(id);
+    const d = { group, rowsTop0: NaN, scroll0: scrollY.current, grabOffset: 0, beforeId: undefined as string | null | undefined };
+    drag.current = d;
+    pointer.current.pageY = startPageY;
+    // Measure the container and every row in window coordinates, then convert to container-relative.
+    rowsRef.current?.measureInWindow((_x: number, top: number) => {
+      if (drag.current !== d) return;
+      // Native: onLayout positions are already current. Web: measure every row now.
+      const ids = Platform.OS === 'web' ? blockIdsRef.current.filter((b) => rowViews.current[b]) : [];
+      let pending = ids.length;
+      const fresh: Record<string, { y: number; h: number }> = Platform.OS === 'web' ? {} : { ...layouts.current };
+      const done = () => {
+        if (drag.current !== d) return;
+        layouts.current = fresh;
+        const l = fresh[id];
+        d.rowsTop0 = top;
+        d.grabOffset = l ? startPageY - top - l.y : 0;
+        setGhost({ id, top: l ? l.y : 0, count: group.length });
+        updateDrag();
+      };
+      if (!pending) return done();
+      for (const b of ids) {
+        rowViews.current[b].measureInWindow((_bx: number, y: number, _w: number, h: number) => {
+          fresh[b] = { y: y - top, h };
+          if (--pending === 0) done();
+        });
+      }
+    });
+    scrollRef.current?.measureInWindow?.((_x: number, y: number, _w: number, h: number) => {
+      viewport.current = { top: y, height: h };
+    });
+    setFocus(null);
+    setBodySelectable(false);
+    setDragGroup(group);
+  };
+
+  const moveDrag = (_dy: number, pageY: number) => {
+    if (!drag.current) return;
+    pointer.current.pageY = pageY;
+    updateDrag();
+    handleAutoScroll(pageY);
   };
 
   const endDrag = (commit: boolean) => {
     const d = drag.current;
     drag.current = null;
+    stopAutoScroll();
     setBodySelectable(true);
     setDragGroup(null);
     setDropLineY(null);
+    setGhost(null);
     if (!commit || !d || d.beforeId === undefined) return;
     // Skip no-op drops (back where it was).
     const ids = blockIdsRef.current;
@@ -122,7 +207,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       setReorderMode,
       dragGroup,
       registerLayout: (id, y, h) => {
-        layouts.current[id] = { y, h };
+        if (Platform.OS !== 'web') layouts.current[id] = { y, h };
+      },
+      registerRow: (id, view) => {
+        if (view) rowViews.current[id] = view;
+        else delete rowViews.current[id];
       },
       beginDrag,
       moveDrag,
@@ -171,8 +260,15 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
           </View>
         )}
         <ScrollView
+          ref={scrollRef}
           style={{ flex: 1 }}
           scrollEnabled={!dragGroup}
+          scrollEventThrottle={16}
+          onScroll={(e) => {
+            scrollY.current = e.nativeEvent.contentOffset.y;
+            if (drag.current) updateDrag();
+          }}
+          onContentSizeChange={(_w, h) => (contentH.current = h)}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: isWide ? 72 : 18, paddingTop: isWide ? 40 : 16, paddingBottom: 40, flexGrow: 1 }}
         >
@@ -202,10 +298,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
                 ]}
               />
             </View>
-            <View>
+            <View ref={rowsRef}>
               {blockIds.map((id) => (
                 <BlockRow key={id} id={id} number={numbers[id] ?? 0} containerWidth={contentWidth} />
               ))}
+              {ghost && <DragGhost id={ghost.id} top={ghost.top} count={ghost.count} />}
               {dropLineY !== null && (
                 <View
                   pointerEvents="none"
@@ -274,6 +371,52 @@ function EditToolbar(p: {
       <Pressable onPress={p.onDone} style={{ paddingHorizontal: 14, paddingVertical: 10 }}>
         <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>
       </Pressable>
+    </View>
+  );
+}
+
+/** Floating preview of the dragged block that follows the pointer. */
+function DragGhost({ id, top, count }: { id: string; top: number; count: number }) {
+  const t = useTheme();
+  const b = getBlock(id);
+  const childTitle = (useCell('pages', b?.childPageId ?? '__none__', 'title') as string | undefined) || 'Untitled';
+  if (!b) return null;
+  const label =
+    b.type === 'page' ? `📄 ${childTitle}` :
+    b.type === 'image' ? '🖼 Image' :
+    b.type === 'divider' ? '———' :
+    b.type === 'todo' || b.type === 'task' ? `${b.checked ? '☑' : '☐'} ${b.text}` :
+    b.type === 'bullet' ? `• ${b.text}` :
+    b.text || ' ';
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        top,
+        left: b.indent * 26,
+        right: 0,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        borderRadius: 6,
+        backgroundColor: t.card,
+        borderWidth: 1,
+        borderColor: t.border,
+        shadowColor: '#000',
+        shadowOpacity: 0.18,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: 6,
+        opacity: 0.95,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+      }}
+    >
+      <Text numberOfLines={1} style={{ color: t.text, fontSize: 15, flex: 1, fontFamily: b.type === 'code' ? mono : undefined }}>
+        {label}
+      </Text>
+      {count > 1 && <Text style={{ color: t.muted, fontSize: 12 }}>+{count - 1}</Text>}
     </View>
   );
 }

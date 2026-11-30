@@ -17,9 +17,14 @@ export type EditorApi = {
   setReorderMode: (on: boolean) => void;
   /** Blocks being dragged right now (dimmed), or null. */
   dragGroup: string[] | null;
+  /** Rows register their view so their real position can be measured when a drag starts. */
+  registerRow: (id: string, view: any | null) => void;
+  /** Native: onLayout reports position changes reliably, so it is the source of truth there. */
   registerLayout: (id: string, y: number, height: number) => void;
-  beginDrag: (id: string) => void;
-  moveDrag: (dy: number) => void;
+  /** startPageY: pointer position in the window where the drag started. */
+  beginDrag: (id: string, startPageY: number) => void;
+  /** dy: pointer movement since start; pageY: pointer position in the window (for auto-scroll). */
+  moveDrag: (dy: number, pageY: number) => void;
   endDrag: (commit: boolean) => void;
 };
 

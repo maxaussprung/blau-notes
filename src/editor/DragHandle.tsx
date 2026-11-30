@@ -29,9 +29,9 @@ export function DragHandle({ id, onTap, size = 24 }: { id: string; onTap?: () =>
         onPanResponderMove: (_, g) => {
           if (!moved.current && Math.abs(g.dx) + Math.abs(g.dy) > 4) {
             moved.current = true;
-            editorRef.current.beginDrag(id);
+            editorRef.current.beginDrag(id, g.y0);
           }
-          if (moved.current) editorRef.current.moveDrag(g.dy);
+          if (moved.current) editorRef.current.moveDrag(g.dy, g.moveY);
         },
         onPanResponderRelease: () => {
           if (moved.current) editorRef.current.endDrag(true);
