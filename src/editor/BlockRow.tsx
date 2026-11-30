@@ -11,6 +11,7 @@ import {
   applyShortcut, backspaceAtStart, filterOptions, focusReq, indent, nextTextBlock, prevTextBlock, splitLines,
 } from './editor';
 import { useEditor } from './EditorContext';
+import { DragHandle } from './DragHandle';
 import { ImageBlock } from './ImageBlock';
 
 const INDENT = 26;
@@ -497,14 +498,36 @@ export const BlockRow = memo(function BlockRow({
   const topSpace = type === 'h1' ? 18 : type === 'h2' ? 14 : type === 'h3' ? 10 : 1;
   const showGutter = editor.isWide && (hover || focused);
 
+  const dragging = !!editor.dragGroup?.includes(id);
+
   return (
     <Pressable
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
-      style={{ flexDirection: 'row', paddingLeft: indentLevel * INDENT, marginTop: topSpace, paddingVertical: 2 }}
+      onLayout={(e) => editor.registerLayout(id, e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
+      style={{
+        flexDirection: 'row',
+        paddingLeft: indentLevel * INDENT,
+        marginTop: topSpace,
+        paddingVertical: 2,
+        opacity: dragging ? 0.35 : 1,
+      }}
     >
-      {editor.isWide && (
-        <View style={{ position: 'absolute', left: indentLevel * INDENT - 52, top: topSpace > 1 ? 4 : 2, flexDirection: 'row', opacity: showGutter ? 1 : 0 }}>
+      {editor.reorderMode && (
+        <View style={{ marginLeft: -6, marginRight: 4, paddingTop: topSpace > 1 ? 4 : 0 }}>
+          <DragHandle id={id} size={30} />
+        </View>
+      )}
+      {editor.isWide && !editor.reorderMode && (
+        <View
+          style={{
+            position: 'absolute',
+            left: indentLevel * INDENT - 52,
+            top: topSpace > 1 ? 4 : 2,
+            flexDirection: 'row',
+            opacity: showGutter || dragging ? 1 : 0,
+          }}
+        >
           <Pressable
             accessibilityLabel="Add block below"
             onPress={() => {
@@ -516,13 +539,7 @@ export const BlockRow = memo(function BlockRow({
           >
             <Text style={{ color: t.faint, fontSize: 18 }}>＋</Text>
           </Pressable>
-          <Pressable
-            accessibilityLabel="Block menu"
-            onPress={() => editor.openMenu(id)}
-            style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 4 }}
-          >
-            <Text style={{ color: t.faint, fontSize: 14, letterSpacing: -2 }}>⋮⋮</Text>
-          </Pressable>
+          <DragHandle id={id} onTap={() => editor.openMenu(id)} />
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>{body}</View>

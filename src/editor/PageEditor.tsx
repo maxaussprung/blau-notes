@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
-import { addBlock, getBlock, isTextType, liveBlockIds, setPageTitle, updateBlock } from '@/data/model';
+import { addBlock, blockGroup, getBlock, isTextType, liveBlockIds, moveGroup, setPageTitle, updateBlock } from '@/data/model';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { useShell } from '@/ui/shell';
 import { useTheme } from '@/ui/theme';
@@ -25,6 +25,14 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const [width, setWidth] = useState(0);
   const titleRef = useRef<any>(null);
   const insets = useSafeAreaInsets();
+
+  // ---- drag & drop ----
+  const [reorderMode, setReorderMode] = useState(false);
+  const [dragGroup, setDragGroup] = useState<string[] | null>(null);
+  const [dropLineY, setDropLineY] = useState<number | null>(null);
+  const layouts = useRef<Record<string, { y: number; h: number }>>({});
+  const drag = useRef<{ group: string[]; startY: number; beforeId: string | null | undefined } | null>(null);
+  const blockIdsRef = useRef<string[]>([]);
 
   const setFocus = (f: FocusRequest | null) => {
     focusRef.current = f;
@@ -55,6 +63,53 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     return out;
   }, [blockIds, blocks]);
 
+  blockIdsRef.current = blockIds;
+
+  const setBodySelectable = (on: boolean) => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') document.body.style.userSelect = on ? '' : 'none';
+  };
+
+  const beginDrag = (id: string) => {
+    const l = layouts.current[id];
+    if (!l) return;
+    const group = blockGroup(id);
+    drag.current = { group, startY: l.y + l.h / 2, beforeId: undefined };
+    setFocus(null);
+    setBodySelectable(false);
+    setDragGroup(group);
+  };
+
+  const moveDrag = (dy: number) => {
+    const d = drag.current;
+    if (!d) return;
+    const y = d.startY + dy;
+    const candidates = blockIdsRef.current.filter((id) => !d.group.includes(id) && layouts.current[id]);
+    const before = candidates.find((id) => {
+      const l = layouts.current[id];
+      return l.y + l.h / 2 > y;
+    });
+    d.beforeId = before ?? null;
+    if (before) setDropLineY(layouts.current[before].y - 2);
+    else {
+      const last = layouts.current[candidates[candidates.length - 1]];
+      setDropLineY(last ? last.y + last.h + 1 : null);
+    }
+  };
+
+  const endDrag = (commit: boolean) => {
+    const d = drag.current;
+    drag.current = null;
+    setBodySelectable(true);
+    setDragGroup(null);
+    setDropLineY(null);
+    if (!commit || !d || d.beforeId === undefined) return;
+    // Skip no-op drops (back where it was).
+    const ids = blockIdsRef.current;
+    const after = ids[ids.indexOf(d.group[d.group.length - 1]) + 1] ?? null;
+    if (d.beforeId === after) return;
+    moveGroup(d.group, d.beforeId);
+  };
+
   const api: EditorApi = useMemo(
     () => ({
       pageId,
@@ -63,8 +118,17 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       setFocus,
       openMenu: (id) => setMenuFor(id),
       isWide,
+      reorderMode,
+      setReorderMode,
+      dragGroup,
+      registerLayout: (id, y, h) => {
+        layouts.current[id] = { y, h };
+      },
+      beginDrag,
+      moveDrag,
+      endDrag,
     }),
-    [pageId, focus, isWide],
+    [pageId, focus, isWide, reorderMode, dragGroup],
   );
 
   const focusFirstOrCreate = () => {
@@ -88,8 +152,27 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   return (
     <EditorContext.Provider value={api}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}>
+        {reorderMode && (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 16,
+              paddingVertical: 10,
+              backgroundColor: t.accentSoft,
+              borderBottomWidth: 1,
+              borderBottomColor: t.border,
+            }}
+          >
+            <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Drag ⋮⋮ to reorder blocks</Text>
+            <Pressable onPress={() => setReorderMode(false)} hitSlop={8}>
+              <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>
+            </Pressable>
+          </View>
+        )}
         <ScrollView
           style={{ flex: 1 }}
+          scrollEnabled={!dragGroup}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: isWide ? 72 : 18, paddingTop: isWide ? 40 : 16, paddingBottom: 40, flexGrow: 1 }}
         >
@@ -119,9 +202,17 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
                 ]}
               />
             </View>
-            {blockIds.map((id) => (
-              <BlockRow key={id} id={id} number={numbers[id] ?? 0} containerWidth={contentWidth} />
-            ))}
+            <View>
+              {blockIds.map((id) => (
+                <BlockRow key={id} id={id} number={numbers[id] ?? 0} containerWidth={contentWidth} />
+              ))}
+              {dropLineY !== null && (
+                <View
+                  pointerEvents="none"
+                  style={{ position: 'absolute', left: 0, right: 0, top: dropLineY, height: 3, borderRadius: 2, backgroundColor: t.accent }}
+                />
+              )}
+            </View>
             <Pressable onPress={clickBelow} style={{ flexGrow: 1, minHeight: 160 }} accessibilityLabel="Add a block" />
           </View>
         </ScrollView>
@@ -146,7 +237,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
           />
         )}
       </KeyboardAvoidingView>
-      <BlockMenu blockId={menuFor} onClose={() => setMenuFor(null)} />
+      <BlockMenu
+        blockId={menuFor}
+        onClose={() => setMenuFor(null)}
+        onReorder={!isWide ? () => setReorderMode(true) : undefined}
+      />
     </EditorContext.Provider>
   );
 }

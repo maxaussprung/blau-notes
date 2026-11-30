@@ -280,6 +280,47 @@ export function moveBlock(id: string, dir: -1 | 1) {
   });
 }
 
+/** A block plus the consecutive blocks indented under it (moved together when dragging). */
+export function blockGroup(id: string): string[] {
+  const b = getBlock(id);
+  if (!b) return [];
+  const ids = orderedIds(b.pageId);
+  const group = [id];
+  for (let i = ids.indexOf(id) + 1; i < ids.length; i++) {
+    if ((getBlock(ids[i])?.indent ?? 0) <= b.indent) break;
+    group.push(ids[i]);
+  }
+  return group;
+}
+
+/**
+ * Move a group of blocks so it sits right before `beforeId` (null = end of page).
+ * Indents shift so the group fits under the block it lands after.
+ */
+export function moveGroup(group: string[], beforeId: string | null) {
+  const first = getBlock(group[0]);
+  if (!first) return;
+  const ids = orderedIds(first.pageId).filter((id) => !group.includes(id));
+  const at = beforeId ? ids.indexOf(beforeId) : ids.length;
+  if (at < 0) return;
+  const orderOf = (id: string | undefined) => (id ? getBlock(id)!.order : undefined);
+  const prevOrder = orderOf(ids[at - 1]);
+  const nextOrder = orderOf(ids[at]);
+  const lo = prevOrder ?? (nextOrder !== undefined ? nextOrder - group.length - 1 : 0);
+  const hi = nextOrder ?? lo + group.length + 1;
+  const prevIndent = ids[at - 1] ? getBlock(ids[at - 1])!.indent : -1;
+  const shift = Math.min(first.indent, prevIndent + 1) - first.indent;
+  store.transaction(() => {
+    group.forEach((id, i) => {
+      const b = getBlock(id)!;
+      updateBlock(id, {
+        order: lo + ((hi - lo) * (i + 1)) / (group.length + 1),
+        indent: Math.max(0, Math.min(MAX_INDENT, b.indent + shift)),
+      });
+    });
+  });
+}
+
 /** Move a block (and a sub-page with its whole tree) to another page. */
 export function moveBlockToPage(id: string, targetPageId: string) {
   const b = getBlock(id);
