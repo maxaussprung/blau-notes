@@ -62,3 +62,12 @@ npm run typecheck
 - **End-to-end encryption** of note contents before they reach the server.
 - **Desktop app**: wrap the web build in Tauri (or Electron).
 - **Images on web** are stored as downscaled data URLs; move to blob storage when sync arrives.
+
+## License
+
+Copyright (c) 2026 Maximilian Aussprung
+
+Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE) (AGPL-3.0-or-later).
+You may use, modify and share this software – also commercially – but if you distribute a
+modified version **or run it as a network service** (e.g. a hosted notes or sync server), you must
+make your complete source code available under the same license.

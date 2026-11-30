@@ -13,5 +13,6 @@
   "dependencies": {
     "tinybase": "^10.1.0",
     "ws": "^8.23.1"
-  }
+  },
+  "license": "AGPL-3.0-or-later"
 }
