@@ -1,0 +1,314 @@
+import { newId } from '@/lib/id';
+import { LIVE_BLOCKS, indexes, store } from './store';
+
+export type BlockType =
+  | 'text'
+  | 'h1'
+  | 'h2'
+  | 'h3'
+  | 'bullet'
+  | 'numbered'
+  | 'todo' // normal checkbox – lives only on its page
+  | 'task' // space checkbox – also listed in the global To-do view
+  | 'quote'
+  | 'code'
+  | 'divider'
+  | 'image'
+  | 'page'; // sub-page
+
+export type Block = {
+  pageId: string;
+  type: BlockType;
+  text: string;
+  checked: boolean;
+  indent: number;
+  order: number;
+  childPageId: string;
+  image: string;
+  imageWidth: number; // fraction of the content width, 0.15 – 1
+  imageAspect: number; // width / height
+  trashedAt: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type Page = {
+  spaceId: string;
+  parentBlockId: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type Space = { rootPageId: string; order: number; trashedAt: number; createdAt: number };
+
+export const TEXT_TYPES: BlockType[] = [
+  'text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'task', 'quote', 'code',
+];
+export const isTextType = (t: BlockType) => TEXT_TYPES.includes(t);
+export const MAX_INDENT = 6;
+
+const now = () => Date.now();
+
+// ---------- reads ----------
+
+export function getBlock(id: string): Block | undefined {
+  if (!store.hasRow('blocks', id)) return undefined;
+  const r = store.getRow('blocks', id) as Partial<Block>;
+  return {
+    pageId: '', type: 'text', text: '', checked: false, indent: 0, order: 0, childPageId: '',
+    image: '', imageWidth: 1, imageAspect: 1.5, trashedAt: 0, createdAt: 0, updatedAt: 0,
+    ...r,
+  } as Block;
+}
+
+export function getPage(id: string): Page | undefined {
+  if (!store.hasRow('pages', id)) return undefined;
+  return store.getRow('pages', id) as unknown as Page;
+}
+
+export function liveBlockIds(pageId: string): string[] {
+  return indexes.getSliceRowIds(LIVE_BLOCKS, pageId);
+}
+
+/** Space id of a page, or undefined. */
+export function spaceOf(pageId: string): string | undefined {
+  return getPage(pageId)?.spaceId;
+}
+
+/** True if the page exists and nothing above it (blocks, pages, space) is trashed. */
+export function isPageAlive(pageId: string, depth = 0): boolean {
+  const page = getPage(pageId);
+  if (!page || depth > 200) return false;
+  if (!page.parentBlockId) {
+    const space = store.getRow('spaces', page.spaceId) as Partial<Space>;
+    return !!space.rootPageId && !space.trashedAt;
+  }
+  const parent = getBlock(page.parentBlockId);
+  if (!parent || parent.trashedAt) return false;
+  return isPageAlive(parent.pageId, depth + 1);
+}
+
+/** Root → … → page chain of page ids. */
+export function pagePath(pageId: string): string[] {
+  const path: string[] = [];
+  let cur: string | undefined = pageId;
+  while (cur && path.length < 200) {
+    path.unshift(cur);
+    const page = getPage(cur);
+    if (!page?.parentBlockId) break;
+    cur = getBlock(page.parentBlockId)?.pageId;
+  }
+  return path;
+}
+
+export function liveSpaceIds(): string[] {
+  return store
+    .getSortedRowIds('spaces', 'order')
+    .filter((id) => !store.getCell('spaces', id, 'trashedAt'));
+}
+
+// ---------- spaces ----------
+
+export function createSpace(title = 'New space'): { spaceId: string; rootPageId: string } {
+  const spaceId = newId();
+  const rootPageId = newId();
+  const order = Math.max(0, ...store.getRowIds('spaces').map((id) => Number(store.getCell('spaces', id, 'order') ?? 0))) + 1;
+  store.transaction(() => {
+    store.setRow('pages', rootPageId, { spaceId, parentBlockId: '', title, createdAt: now(), updatedAt: now() });
+    store.setRow('spaces', spaceId, { rootPageId, order, trashedAt: 0, createdAt: now() });
+  });
+  return { spaceId, rootPageId };
+}
+
+export function trashSpace(spaceId: string) {
+  store.setCell('spaces', spaceId, 'trashedAt', now());
+}
+
+export function restoreSpace(spaceId: string) {
+  store.setCell('spaces', spaceId, 'trashedAt', 0);
+}
+
+export function deleteSpaceForever(spaceId: string) {
+  store.transaction(() => {
+    const root = String(store.getCell('spaces', spaceId, 'rootPageId') ?? '');
+    if (root) deletePageTree(root);
+    store.delRow('spaces', spaceId);
+  });
+}
+
+// ---------- pages ----------
+
+export function setPageTitle(pageId: string, title: string) {
+  store.setPartialRow('pages', pageId, { title, updatedAt: now() });
+}
+
+function deletePageTree(pageId: string) {
+  for (const id of store.getRowIds('blocks')) {
+    if (store.getCell('blocks', id, 'pageId') !== pageId) continue;
+    const child = String(store.getCell('blocks', id, 'childPageId') ?? '');
+    if (child) deletePageTree(child);
+    store.delRow('blocks', id);
+  }
+  store.delRow('pages', pageId);
+}
+
+// ---------- blocks ----------
+
+/** Live block ids of a page read straight from the store (indexes lag inside transactions). */
+function orderedIds(pageId: string): string[] {
+  return store
+    .getRowIds('blocks')
+    .filter((id) => store.getCell('blocks', id, 'pageId') === pageId && !store.getCell('blocks', id, 'trashedAt'))
+    .sort((a, b) => Number(store.getCell('blocks', a, 'order')) - Number(store.getCell('blocks', b, 'order')));
+}
+
+function orderBetween(pageId: string, afterId: string | null): number {
+  const ids = orderedIds(pageId);
+  const orderOf = (id: string) => Number(store.getCell('blocks', id, 'order') ?? 0);
+  if (afterId === null) return ids.length ? orderOf(ids[0]) - 1 : 1;
+  const idx = ids.indexOf(afterId);
+  if (idx === -1 || idx === ids.length - 1) return (ids.length ? orderOf(ids[ids.length - 1]) : 0) + 1;
+  return (orderOf(ids[idx]) + orderOf(ids[idx + 1])) / 2;
+}
+
+/**
+ * Insert a block. `afterId` = the block to insert after; `null` = top of page;
+ * `undefined` = end of page.
+ */
+export function addBlock(pageId: string, afterId: string | null | undefined, partial: Partial<Block> = {}): string {
+  const id = newId();
+  const order = afterId === undefined ? orderBetween(pageId, '__end__') : orderBetween(pageId, afterId);
+  store.setRow('blocks', id, {
+    pageId, type: 'text', text: '', checked: false, indent: 0, childPageId: '', image: '',
+    imageWidth: 1, imageAspect: 1.5, trashedAt: 0, createdAt: now(), updatedAt: now(),
+    ...partial,
+    order,
+  } as any);
+  return id;
+}
+
+export function updateBlock(id: string, partial: Partial<Block>) {
+  if (!store.hasRow('blocks', id)) return;
+  store.setPartialRow('blocks', id, { ...(partial as any), updatedAt: now() });
+}
+
+/** Remove a block that was never meaningful (e.g. merged away while typing). */
+export function removeBlock(id: string) {
+  const b = getBlock(id);
+  if (!b) return;
+  store.transaction(() => {
+    if (b.childPageId) deletePageTree(b.childPageId);
+    store.delRow('blocks', id);
+  });
+}
+
+/** Creates a sub-page and the block that owns it. Returns both ids. */
+export function addSubpage(pageId: string, afterId: string | null | undefined, title = '') {
+  const childPageId = newId();
+  let blockId = '';
+  store.transaction(() => {
+    const spaceId = spaceOf(pageId) ?? '';
+    blockId = addBlock(pageId, afterId, { type: 'page', childPageId });
+    store.setRow('pages', childPageId, { spaceId, parentBlockId: blockId, title, createdAt: now(), updatedAt: now() });
+  });
+  return { blockId, childPageId };
+}
+
+/** Turn an existing block into a sub-page block (used by "/page"). */
+export function convertToSubpage(blockId: string, title = '') {
+  const b = getBlock(blockId);
+  if (!b) return '';
+  const childPageId = newId();
+  store.transaction(() => {
+    store.setRow('pages', childPageId, {
+      spaceId: spaceOf(b.pageId) ?? '', parentBlockId: blockId, title,
+      createdAt: now(), updatedAt: now(),
+    });
+    updateBlock(blockId, { type: 'page', childPageId, text: '' });
+  });
+  return childPageId;
+}
+
+/** Deleting via the block menu moves the block (and a sub-page with everything in it) to the trash. */
+export function trashBlock(id: string) {
+  updateBlock(id, { trashedAt: now() });
+}
+
+export function restoreBlock(id: string) {
+  const b = getBlock(id);
+  if (!b) return;
+  // Put it back at its original position if possible – order is preserved.
+  updateBlock(id, { trashedAt: 0 });
+}
+
+export function deleteBlockForever(id: string) {
+  removeBlock(id);
+}
+
+export function moveBlock(id: string, dir: -1 | 1) {
+  const b = getBlock(id);
+  if (!b) return;
+  const ids = orderedIds(b.pageId);
+  const i = ids.indexOf(id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  const other = getBlock(ids[j])!;
+  store.transaction(() => {
+    updateBlock(id, { order: other.order });
+    updateBlock(ids[j], { order: b.order });
+  });
+}
+
+/** Move a block (and a sub-page with its whole tree) to another page. */
+export function moveBlockToPage(id: string, targetPageId: string) {
+  const b = getBlock(id);
+  if (!b || b.pageId === targetPageId) return;
+  // Prevent moving a page into itself or its own descendants.
+  if (b.childPageId && pagePath(targetPageId).includes(b.childPageId)) return;
+  const targetSpace = spaceOf(targetPageId) ?? '';
+  store.transaction(() => {
+    updateBlock(id, { pageId: targetPageId, indent: 0, order: orderBetween(targetPageId, '__end__') });
+    if (b.childPageId) setSpaceRecursive(b.childPageId, targetSpace);
+  });
+}
+
+function setSpaceRecursive(pageId: string, spaceId: string) {
+  store.setCell('pages', pageId, 'spaceId', spaceId);
+  for (const id of store.getRowIds('blocks')) {
+    if (store.getCell('blocks', id, 'pageId') !== pageId) continue;
+    const child = String(store.getCell('blocks', id, 'childPageId') ?? '');
+    if (child) setSpaceRecursive(child, spaceId);
+  }
+}
+
+export function emptyTrash() {
+  store.transaction(() => {
+    for (const id of store.getRowIds('blocks')) if (store.getCell('blocks', id, 'trashedAt')) removeBlock(id);
+    for (const id of store.getRowIds('spaces')) if (store.getCell('spaces', id, 'trashedAt')) deleteSpaceForever(id);
+  });
+}
+
+// ---------- first run ----------
+
+export function seedIfEmpty() {
+  if (store.getRowCount('spaces') > 0) return;
+  store.transaction(() => {
+    const { rootPageId } = createSpace('My Space');
+    let last: string | undefined;
+    const add = (type: BlockType, text = '', extra: Partial<Block> = {}) => {
+      last = addBlock(rootPageId, last ?? undefined, { type, text, ...extra });
+    };
+    add('h1', 'Welcome 👋');
+    add('text', 'This space is a **root page**. Everything you create lives inside a page – nothing is loose.');
+    add('text', 'Type `/` in an empty block to pick a block type, or use shortcuts like `#`, `-`, `1.`, `[]`, `()`, `>` followed by a space.');
+    add('task', 'Try a space checkbox – it also shows up in **To-dos** in the sidebar');
+    add('todo', 'Normal checkboxes stay on their page');
+    add('bullet', 'Press Tab / Shift+Tab (or the toolbar on mobile) to indent');
+    add('bullet', 'Like this', { indent: 1 });
+    const sub = addSubpage(rootPageId, last, 'Getting started');
+    last = sub.blockId;
+    addBlock(sub.childPageId, undefined, { type: 'text', text: 'Sub-pages are blocks too. Delete one and it goes to the **Trash**.' });
+    add('code', 'const hello = "world";');
+  });
+}

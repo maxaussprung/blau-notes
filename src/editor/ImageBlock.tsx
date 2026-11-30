@@ -1,0 +1,111 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Image, PanResponder, Platform, Pressable, View } from 'react-native';
+import { updateBlock } from '@/data/model';
+import { resolveImage } from '@/lib/images';
+import { useTheme } from '@/ui/theme';
+
+const MIN = 80;
+
+/**
+ * Image with a drag handle on its right edge. Width is stored as a fraction of
+ * the content width so it looks the same on phone and desktop.
+ */
+export function ImageBlock({
+  id,
+  src,
+  widthFraction,
+  aspect,
+  containerWidth,
+  onLongPress,
+}: {
+  id: string;
+  src: string;
+  widthFraction: number;
+  aspect: number;
+  containerWidth: number;
+  onLongPress: () => void;
+}) {
+  const t = useTheme();
+  const [hover, setHover] = useState(false);
+  const [dragW, setDragW] = useState<number | null>(null);
+  const live = useRef(0);
+  const start = useRef(0);
+  const cw = Math.max(containerWidth, MIN);
+  const width = dragW ?? Math.max(MIN, Math.min(cw, widthFraction * cw));
+  live.current = width;
+
+  const cwRef = useRef(cw);
+  useEffect(() => {
+    cwRef.current = cw;
+  }, [cw]);
+
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
+        onPanResponderGrant: () => {
+          start.current = live.current;
+          setDragW(live.current);
+        },
+        onPanResponderMove: (_, g) => {
+          const w = Math.max(MIN, Math.min(cwRef.current, start.current + g.dx));
+          live.current = w;
+          setDragW(w);
+        },
+        onPanResponderRelease: () => {
+          updateBlock(id, { imageWidth: Math.round((live.current / cwRef.current) * 1000) / 1000 });
+          setDragW(null);
+        },
+        onPanResponderTerminate: () => setDragW(null),
+      }),
+    [id],
+  );
+
+  const showHandle = Platform.OS !== 'web' || hover || dragW !== null;
+
+  return (
+    <Pressable
+      onLongPress={onLongPress}
+      onHoverIn={() => setHover(true)}
+      onHoverOut={() => setHover(false)}
+      style={{ width, paddingVertical: 4 }}
+    >
+      <Image
+        source={{ uri: resolveImage(src) }}
+        style={{ width: '100%', aspectRatio: aspect || 1.5, borderRadius: 4, backgroundColor: t.codeBg }}
+        resizeMode="cover"
+      />
+      {showHandle && (
+        <View
+          {...pan.panHandlers}
+          style={[
+            {
+              position: 'absolute',
+              right: -6,
+              top: 0,
+              bottom: 0,
+              width: 18,
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
+            Platform.OS === 'web' ? ({ cursor: 'ew-resize', userSelect: 'none', touchAction: 'none' } as any) : null,
+          ]}
+        >
+          <View
+            style={{
+              width: 6,
+              height: 44,
+              borderRadius: 3,
+              backgroundColor: 'rgba(255,255,255,0.95)',
+              borderWidth: 1,
+              borderColor: 'rgba(0,0,0,0.25)',
+            }}
+          />
+        </View>
+      )}
+    </Pressable>
+  );
+}

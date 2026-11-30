@@ -1,0 +1,59 @@
+# Notes
+
+A minimal, block-based notes app (Notion-style) for mobile and desktop, built with Expo / React Native.
+Offline-first today, designed for sync and a native desktop app later.
+
+## Run
+
+```bash
+npm install
+npm run web        # desktop / browser
+npm run ios        # needs a dev build for native modules: npx expo run:ios
+npm run android
+npm run typecheck
+```
+
+## Concepts
+
+- **Space** – a workspace. Each space *is* a root page (the space's name is the root page's title).
+- **Page** – a list of blocks. A **sub-page is a block** inside its parent page; nothing exists loose.
+- **Blocks** – text, H1–H3, bulleted/numbered lists, checkbox, **space checkbox**, quote, code, divider,
+  image (drag the right edge to resize), sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile toolbar).
+- **Space checkbox** – a checkbox that also appears in the global **To-dos** view (sidebar), grouped by space and page.
+  Completed ones are hidden by default (toggle "Show completed").
+- **Trash** – deleting a block, sub-page or space moves it to the Trash; restoring brings it back in place with
+  everything inside.
+- **Feedback** – capture ideas while using the app (💡 in the sidebar, or ⌘/Ctrl+Shift+I). Each item stores where you
+  were. Export open items as a Markdown brief to hand to a coding agent.
+
+### Editor shortcuts
+
+| Type | Result |
+| --- | --- |
+| `/` | block menu (filter by typing, Enter to pick) |
+| `# ` `## ` `### ` | headings |
+| `- ` / `* ` | bulleted list |
+| `1. ` | numbered list |
+| `[] ` | checkbox |
+| `() ` | space checkbox |
+| `> ` | quote |
+| ```` ``` ```` | code block (⌘/Ctrl+Enter to leave) |
+| `---` | divider |
+| `**bold**` `*italic*` `` `code` `` `~~strike~~` `[link](url)` | inline formatting |
+| Tab / Shift+Tab | indent / outdent |
+| Shift+Enter | line break inside a block |
+
+## Architecture
+
+- `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `feedback`; `_layout.tsx` is the shell (sidebar on wide
+  screens, drawer on phones).
+- `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks`, `feedback`.
+- `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web.
+- `src/data/model.ts` – all data operations (create, move, trash, restore, …).
+- `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.
+
+### Roadmap hooks
+
+- **Sync**: add a TinyBase Synchronizer (e.g. `createWsSynchronizer`) to the existing MergeableStore.
+- **Desktop app**: wrap the web build in Tauri (or Electron).
+- **Images on web** are stored as downscaled data URLs; move to blob storage when sync arrives.

@@ -1,0 +1,111 @@
+import { Slot, usePathname } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Provider } from 'tinybase/ui-react';
+import { liveSpaceIds, seedIfEmpty } from '@/data/model';
+import { startPersistence } from '@/data/persist';
+import { indexes, store } from '@/data/store';
+import { CaptureModal } from '@/ui/CaptureModal';
+import { ShellContext } from '@/ui/shell';
+import { Sidebar } from '@/ui/Sidebar';
+import { useTheme, WIDE } from '@/ui/theme';
+
+export default function RootLayout() {
+  const [ready, setReady] = useState(false);
+  const t = useTheme();
+
+  useEffect(() => {
+    let persister: { destroy: () => unknown } | undefined;
+    startPersistence()
+      .then((p) => {
+        persister = p;
+        seedIfEmpty();
+      })
+      .catch((e) => {
+        console.error('Failed to load notes', e);
+        seedIfEmpty();
+      })
+      .finally(() => setReady(true));
+    return () => {
+      persister?.destroy();
+    };
+  }, []);
+
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="auto" />
+      <Provider store={store} indexes={indexes}>
+        {ready ? (
+          <Shell />
+        ) : (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.bg }}>
+            <ActivityIndicator color={t.muted} />
+          </View>
+        )}
+      </Provider>
+    </SafeAreaProvider>
+  );
+}
+
+function Shell() {
+  const t = useTheme();
+  const { width } = useWindowDimensions();
+  const isWide = width >= WIDE;
+  const path = usePathname();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [currentSpaceId, setCurrentSpaceId] = useState(() => liveSpaceIds()[0] ?? '');
+  const [capture, setCapture] = useState(false);
+
+  // Desktop shortcut: Cmd/Ctrl+Shift+I opens the idea capture from anywhere.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        setCapture(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const ctx = useMemo(
+    () => ({
+      isWide,
+      sidebarOpen,
+      setSidebarOpen,
+      currentSpaceId,
+      setCurrentSpaceId,
+      openCapture: () => setCapture(true),
+    }),
+    [isWide, sidebarOpen, currentSpaceId],
+  );
+
+  return (
+    <ShellContext.Provider value={ctx}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: isWide ? t.sidebar : t.bg }} edges={['top', 'left', 'right']}>
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          {isWide && (
+            <View style={{ width: 260, borderRightWidth: 1, borderRightColor: t.border }}>
+              <Sidebar />
+            </View>
+          )}
+          <View style={{ flex: 1, backgroundColor: t.bg }}>
+            <Slot />
+          </View>
+        </View>
+        {!isWide && sidebarOpen && (
+          <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' }}>
+            <View style={{ width: Math.min(300, width * 0.82), backgroundColor: t.sidebar, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12 }}>
+              <Sidebar />
+            </View>
+            <Pressable style={{ flex: 1, backgroundColor: t.overlay }} onPress={() => setSidebarOpen(false)} />
+          </View>
+        )}
+        <CaptureModal visible={capture} route={path} onClose={() => setCapture(false)} />
+      </SafeAreaView>
+    </ShellContext.Provider>
+  );
+}

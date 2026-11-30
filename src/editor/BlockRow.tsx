@@ -1,0 +1,473 @@
+import { router } from 'expo-router';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, Text, TextInput, TextStyle, View } from 'react-native';
+import { useCell, useRow } from 'tinybase/ui-react';
+import { addBlock, Block, BlockType, convertToSubpage, getBlock, updateBlock } from '@/data/model';
+import { pickImage } from '@/lib/images';
+import { InlineMarkdown } from '@/lib/markdown';
+import { mono, Theme, useTheme } from '@/ui/theme';
+import {
+  applyShortcut, backspaceAtStart, filterOptions, focusReq, indent, nextTextBlock, prevTextBlock, splitLines,
+} from './editor';
+import { useEditor } from './EditorContext';
+import { ImageBlock } from './ImageBlock';
+
+const INDENT = 26;
+
+function textStyle(type: BlockType, t: Theme): TextStyle {
+  const base: TextStyle = { color: t.text, fontSize: 16, lineHeight: 24 };
+  switch (type) {
+    case 'h1':
+      return { ...base, fontSize: 28, lineHeight: 36, fontWeight: '700' };
+    case 'h2':
+      return { ...base, fontSize: 22, lineHeight: 30, fontWeight: '600' };
+    case 'h3':
+      return { ...base, fontSize: 18, lineHeight: 26, fontWeight: '600' };
+    case 'code':
+      return { ...base, fontFamily: mono, fontSize: 14, lineHeight: 21 };
+    default:
+      return base;
+  }
+}
+
+const PLACEHOLDER: Partial<Record<BlockType, string>> = {
+  h1: 'Heading 1',
+  h2: 'Heading 2',
+  h3: 'Heading 3',
+  bullet: 'List',
+  numbered: 'List',
+  todo: 'To-do',
+  task: 'Space to-do',
+  quote: 'Quote',
+  code: 'Code',
+};
+
+function hasFocus(el: any): boolean {
+  if (!el) return false;
+  if (typeof el.isFocused === 'function') return el.isFocused();
+  return typeof document !== 'undefined' && document.activeElement === el;
+}
+
+function setCaret(input: any, pos: number) {
+  if (!input) return;
+  if (typeof input.setSelectionRange === 'function') input.setSelectionRange(pos, pos);
+  else input.setSelection?.(pos, pos);
+}
+
+function Checkbox({ checked, round, onToggle, t }: { checked: boolean; round?: boolean; onToggle: () => void; t: Theme }) {
+  return (
+    <Pressable onPress={onToggle} hitSlop={8} style={{ paddingTop: 3, paddingRight: 8 }}>
+      <View
+        style={{
+          width: 18,
+          height: 18,
+          borderRadius: round ? 9 : 3,
+          borderWidth: 1.5,
+          borderColor: checked ? t.accent : round ? t.accent : t.muted,
+          backgroundColor: checked ? t.accent : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {checked && <Text style={{ color: '#fff', fontSize: 12, lineHeight: 14, fontWeight: '700' }}>✓</Text>}
+      </View>
+    </Pressable>
+  );
+}
+
+const BULLETS = ['•', '◦', '▪'];
+
+function SubpageLink({ pageId, t, onLongPress }: { pageId: string; t: Theme; onLongPress: () => void }) {
+  const title = (useCell('pages', pageId, 'title') as string | undefined) || 'Untitled';
+  return (
+    <Pressable
+      onPress={() => router.push(`/page/${pageId}` as any)}
+      onLongPress={onLongPress}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 3 }}
+    >
+      <Text style={{ fontSize: 16 }}>📄</Text>
+      <Text style={{ color: t.text, fontSize: 16, fontWeight: '500', textDecorationLine: 'underline', textDecorationColor: t.border } as any}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
+function SlashMenu({ query, active, onPick, t }: { query: string; active: number; onPick: (type: BlockType) => void; t: Theme }) {
+  const options = filterOptions(query);
+  return (
+    <View
+      style={{
+        marginTop: 4,
+        backgroundColor: t.card,
+        borderWidth: 1,
+        borderColor: t.border,
+        borderRadius: 8,
+        paddingVertical: 4,
+        maxWidth: 320,
+        shadowColor: '#000',
+        shadowOpacity: 0.08,
+        shadowRadius: 10,
+        elevation: 3,
+      }}
+    >
+      {options.length === 0 && <Text style={{ color: t.muted, padding: 10, fontSize: 14 }}>No matching blocks</Text>}
+      {options.map((o, i) => (
+        <Pressable
+          key={o.type}
+          onPress={() => onPick(o.type)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            paddingHorizontal: 10,
+            paddingVertical: 6,
+            backgroundColor: i === active ? t.hover : 'transparent',
+          }}
+        >
+          <View style={{ width: 30, height: 30, borderRadius: 5, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: t.text, fontSize: 13 }}>{o.icon}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: t.text, fontSize: 14 }}>{o.label}</Text>
+            <Text style={{ color: t.muted, fontSize: 12 }}>{o.hint}</Text>
+          </View>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+export const BlockRow = memo(function BlockRow({
+  id,
+  number,
+  containerWidth,
+}: {
+  id: string;
+  number: number;
+  containerWidth: number;
+}) {
+  const t = useTheme();
+  const editor = useEditor();
+  const row = useRow('blocks', id) as unknown as Block;
+  const type = (row.type ?? 'text') as BlockType;
+  const text = (row.text as string) ?? '';
+  const indentLevel = Number(row.indent ?? 0);
+  const focused = editor.focus?.id === id;
+  const inputRef = useRef<any>(null);
+  const sel = useRef({ start: 0, end: 0 });
+  const softBreak = useRef(false);
+  const [hover, setHover] = useState(false);
+  const [slashIndex, setSlashIndex] = useState(0);
+
+  const slashOpen = focused && type === 'text' && text.startsWith('/') && !text.includes(' ', 1) && text.length < 24;
+  const slashQuery = slashOpen ? text.slice(1) : '';
+
+  // Focus + caret placement whenever this block is asked to take focus.
+  useEffect(() => {
+    if (!focused || !editor.focus) return;
+    const caret = editor.focus.caret === 'end' ? text.length : Math.min(editor.focus.caret, text.length);
+    const tryFocus = (retry: boolean) => {
+      const el = inputRef.current;
+      if (!el) return;
+      if (retry && hasFocus(el)) return; // user is already typing – don't move the caret
+      el.focus();
+      setCaret(el, caret);
+      sel.current = { start: caret, end: caret };
+    };
+    tryFocus(false);
+    const h = setTimeout(() => tryFocus(true), 30);
+    return () => clearTimeout(h);
+  }, [focused, editor.focus?.n]);
+
+  useEffect(() => setSlashIndex(0), [slashQuery]);
+
+  const focusMe = (caret: number | 'end' = 'end') => editor.setFocus(focusReq(id, caret));
+
+  async function pick(newType: BlockType) {
+    const b = getBlock(id);
+    if (!b) return;
+    if (newType === 'divider') {
+      updateBlock(id, { type: 'divider', text: '' });
+      const next = addBlock(b.pageId, id, { indent: b.indent });
+      editor.setFocus(focusReq(next, 0));
+    } else if (newType === 'page') {
+      const child = convertToSubpage(id);
+      editor.setFocus(null);
+      router.push(`/page/${child}?focusTitle=1` as any);
+    } else if (newType === 'image') {
+      updateBlock(id, { text: '' });
+      editor.setFocus(null);
+      const img = await pickImage().catch(() => null);
+      if (img) {
+        updateBlock(id, { type: 'image', image: img.src, imageAspect: img.aspect, imageWidth: 1 });
+        const next = addBlock(b.pageId, id, { indent: b.indent });
+        editor.setFocus(focusReq(next, 0));
+      } else {
+        editor.setFocus(focusReq(id, 0));
+      }
+    } else {
+      updateBlock(id, { type: newType, text: '' });
+      editor.setFocus(focusReq(id, 0));
+    }
+  }
+
+  function onChangeText(value: string) {
+    if (type !== 'code' && value.includes('\n')) {
+      if (slashOpen) {
+        const options = filterOptions(slashQuery);
+        if (options[slashIndex]) pick(options[slashIndex].type);
+        return;
+      }
+      if (softBreak.current) {
+        softBreak.current = false;
+        updateBlock(id, { text: value });
+        return;
+      }
+      const f = splitLines(id, value);
+      if (f) editor.setFocus(f);
+      return;
+    }
+    const f = applyShortcut(id, text, value);
+    if (f) return editor.setFocus(f);
+    updateBlock(id, { text: value });
+  }
+
+  function onKeyPress(e: any) {
+    const key: string = e.nativeEvent.key;
+    const ne = e.nativeEvent;
+    const { start, end } = sel.current;
+    if (slashOpen) {
+      const n = filterOptions(slashQuery).length;
+      if (key === 'ArrowDown') {
+        e.preventDefault?.();
+        return setSlashIndex((i) => (i + 1) % Math.max(1, n));
+      }
+      if (key === 'ArrowUp') {
+        e.preventDefault?.();
+        return setSlashIndex((i) => (i - 1 + n) % Math.max(1, n));
+      }
+      if (key === 'Escape') {
+        e.preventDefault?.();
+        return updateBlock(id, { text: '' });
+      }
+    }
+    if (key === 'Enter') {
+      if (type === 'code' && (ne.metaKey || ne.ctrlKey)) {
+        e.preventDefault?.();
+        const b = getBlock(id)!;
+        const next = addBlock(b.pageId, id, { indent: b.indent });
+        return editor.setFocus(focusReq(next, 0));
+      }
+      if (type !== 'code' && ne.shiftKey) softBreak.current = true;
+      return;
+    }
+    if (key === 'Backspace' && start === 0 && end === 0) {
+      const f = backspaceAtStart(id);
+      if (f) {
+        e.preventDefault?.();
+        editor.setFocus(f);
+      }
+      return;
+    }
+    if (key === 'Tab') {
+      e.preventDefault?.();
+      indent(id, ne.shiftKey ? -1 : 1);
+      return;
+    }
+    if (key === 'ArrowUp' && start === 0 && end === 0) {
+      const p = prevTextBlock(id);
+      if (p) {
+        e.preventDefault?.();
+        editor.setFocus(focusReq(p, 'end'));
+      }
+      return;
+    }
+    if (key === 'ArrowDown' && start === text.length && end === text.length) {
+      const n = nextTextBlock(id);
+      if (n) {
+        e.preventDefault?.();
+        editor.setFocus(focusReq(n, 0));
+      }
+      return;
+    }
+    if (key === 'Escape') {
+      inputRef.current?.blur();
+    }
+  }
+
+  const style = textStyle(type, t);
+  const checked = !!row.checked;
+  const doneStyle: TextStyle = (type === 'todo' || type === 'task') && checked ? { color: t.muted, textDecorationLine: 'line-through' } : {};
+  const placeholder = PLACEHOLDER[type] ?? (focused ? "Type '/' for commands" : '');
+
+  const renderText = () => {
+    // The hidden mirror gives the input its height on every platform.
+    return (
+      <View style={{ flex: 1, minWidth: 0 }}>
+        {focused ? (
+          <View>
+            <Text style={[style, { opacity: 0 }]}>{(text || placeholder || ' ') + (text.endsWith('\n') ? ' ' : '')}</Text>
+            <TextInput
+              ref={inputRef}
+              value={text}
+              onChangeText={onChangeText}
+              onKeyPress={onKeyPress}
+              onSelectionChange={(e) => (sel.current = e.nativeEvent.selection)}
+              onBlur={() => {
+                setTimeout(() => {
+                  if (editor.getFocusId() === id && !hasFocus(inputRef.current)) {
+                    editor.setFocus(null);
+                  }
+                }, 150);
+              }}
+              multiline
+              scrollEnabled={false}
+              submitBehavior="newline"
+              autoCorrect={type !== 'code'}
+              autoCapitalize={type === 'code' ? 'none' : 'sentences'}
+              spellCheck={type !== 'code'}
+              placeholder={placeholder}
+              placeholderTextColor={t.faint}
+              style={[
+                style,
+                doneStyle,
+                {
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  padding: 0,
+                  margin: 0,
+                  textAlignVertical: 'top',
+                  includeFontPadding: false,
+                },
+                Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none', overflow: 'hidden' } as any) : null,
+              ]}
+            />
+          </View>
+        ) : (
+          <Pressable onPress={() => focusMe('end')} onLongPress={() => editor.openMenu(id)} delayLongPress={350}>
+            {text ? (
+              type === 'code' ? (
+                <Text style={style}>{text}</Text>
+              ) : (
+                <InlineMarkdown text={text} theme={t} style={{ ...style, ...doneStyle }} />
+              )
+            ) : (
+              <Text style={[style, { color: t.faint }]}>{PLACEHOLDER[type] ?? ' '}</Text>
+            )}
+          </Pressable>
+        )}
+        {slashOpen && <SlashMenu query={slashQuery} active={slashIndex} onPick={pick} t={t} />}
+      </View>
+    );
+  };
+
+  let body: React.ReactNode;
+  switch (type) {
+    case 'bullet':
+      body = (
+        <View style={{ flexDirection: 'row' }}>
+          <Text style={[style, { width: 22, textAlign: 'center' }]}>{BULLETS[indentLevel % 3]}</Text>
+          {renderText()}
+        </View>
+      );
+      break;
+    case 'numbered':
+      body = (
+        <View style={{ flexDirection: 'row' }}>
+          <Text style={[style, { minWidth: 22, paddingRight: 4, textAlign: 'right' }]}>{number}.</Text>
+          {renderText()}
+        </View>
+      );
+      break;
+    case 'todo':
+    case 'task':
+      body = (
+        <View style={{ flexDirection: 'row' }}>
+          <Checkbox checked={checked} round={type === 'task'} t={t} onToggle={() => updateBlock(id, { checked: !checked })} />
+          {renderText()}
+        </View>
+      );
+      break;
+    case 'quote':
+      body = (
+        <View style={{ flexDirection: 'row', borderLeftWidth: 3, borderLeftColor: t.text, paddingLeft: 12 }}>{renderText()}</View>
+      );
+      break;
+    case 'code':
+      body = (
+        <View style={{ backgroundColor: t.codeBg, borderRadius: 6, padding: 14 }}>
+          {renderText()}
+          {focused && (
+            <Text style={{ color: t.faint, fontSize: 11, marginTop: 6 }}>
+              {Platform.OS === 'web' ? '⌘/Ctrl + Enter to leave the code block' : 'Use the toolbar to add a block below'}
+            </Text>
+          )}
+        </View>
+      );
+      break;
+    case 'divider':
+      body = (
+        <Pressable onLongPress={() => editor.openMenu(id)} style={{ paddingVertical: 10 }}>
+          <View style={{ height: 1, backgroundColor: t.border }} />
+        </Pressable>
+      );
+      break;
+    case 'image':
+      body = (
+        <ImageBlock
+          id={id}
+          src={String(row.image ?? '')}
+          widthFraction={Number(row.imageWidth ?? 1)}
+          aspect={Number(row.imageAspect ?? 1.5)}
+          containerWidth={containerWidth - indentLevel * INDENT}
+          onLongPress={() => editor.openMenu(id)}
+        />
+      );
+      break;
+    case 'page':
+      body = <SubpageLink pageId={String(row.childPageId)} t={t} onLongPress={() => editor.openMenu(id)} />;
+      break;
+    default:
+      body = renderText();
+  }
+
+  const topSpace = type === 'h1' ? 18 : type === 'h2' ? 14 : type === 'h3' ? 10 : 1;
+  const showGutter = editor.isWide && (hover || focused);
+
+  return (
+    <Pressable
+      onHoverIn={() => setHover(true)}
+      onHoverOut={() => setHover(false)}
+      style={{ flexDirection: 'row', paddingLeft: indentLevel * INDENT, marginTop: topSpace, paddingVertical: 2 }}
+    >
+      {editor.isWide && (
+        <View style={{ position: 'absolute', left: indentLevel * INDENT - 52, top: topSpace > 1 ? 4 : 2, flexDirection: 'row', opacity: showGutter ? 1 : 0 }}>
+          <Pressable
+            accessibilityLabel="Add block below"
+            onPress={() => {
+              const b = getBlock(id)!;
+              const next = addBlock(b.pageId, id, { indent: b.indent });
+              editor.setFocus(focusReq(next, 0));
+            }}
+            style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 4 }}
+          >
+            <Text style={{ color: t.faint, fontSize: 18 }}>＋</Text>
+          </Pressable>
+          <Pressable
+            accessibilityLabel="Block menu"
+            onPress={() => editor.openMenu(id)}
+            style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 4 }}
+          >
+            <Text style={{ color: t.faint, fontSize: 14, letterSpacing: -2 }}>⋮⋮</Text>
+          </Pressable>
+        </View>
+      )}
+      <View style={{ flex: 1, minWidth: 0 }}>{body}</View>
+    </Pressable>
+  );
+});
+
