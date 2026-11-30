@@ -17,7 +17,7 @@ whenever they reconnect. Each user's notes are isolated.
 
 ## Requirements
 
-- A Linux server with a public IP and ~1 GB RAM (the web app is built on the server).
+- A Linux server (amd64 or arm64) with a public IP and ~512 MB RAM free.
 - Docker with the compose plugin (`docker compose version`).
 - A domain or subdomain, e.g. `notes.example.com`, with a DNS **A** (and/or **AAAA**) record
   pointing at the server. Ports **80** and **443** must be open.
@@ -28,11 +28,72 @@ whenever they reconnect. Each user's notes are isolated.
 git clone https://github.com/maxaussprung/simple-notes.git
 cd simple-notes
 cp .env.example .env        # then set DOMAIN=notes.example.com
-docker compose up -d --build
+mkdir -p data && sudo chown 1000:1000 data   # the container runs as an unprivileged user (uid 1000)
+docker compose pull         # prebuilt image from ghcr.io (or: docker compose build)
+docker compose up -d
 ```
 
 Caddy requests the HTTPS certificate on first start; check with `docker compose logs caddy`.
 Open `https://notes.example.com` – you should see the app.
+
+## Automatic deploys on every commit
+
+> **Currently manual-only.** Run it from the repo's Actions tab → *Build & deploy* → *Run workflow*.
+> To run it on every push to `main`, uncomment the `push:` trigger at the top of
+> [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+
+When enabled, every push to `main` runs the workflow:
+
+1. **check** – install + typecheck (a broken commit never ships)
+2. **image** – builds the Docker image (amd64 + arm64) and publishes it to
+   `ghcr.io/maxaussprung/simple-notes` as `:latest` and `:sha-<commit>`
+3. **deploy** – connects to your server over SSH and runs
+   `git pull && docker compose pull notes && docker compose up -d`
+
+Downtime is a few seconds; apps stay usable offline and resync afterwards.
+
+### One-time setup
+
+**1. Make the image public** (or log in on the server instead): after the first workflow run,
+GitHub → your profile → Packages → `simple-notes` → Package settings → Change visibility → Public.
+Private alternative on the server: `docker login ghcr.io` with a token that has `read:packages`.
+
+**2. A deploy user and key on the server** (run on the server):
+
+```bash
+sudo adduser --disabled-password deploy && sudo usermod -aG docker deploy
+sudo -iu deploy git clone https://github.com/maxaussprung/simple-notes.git
+sudo -iu deploy sh -c 'cd simple-notes && cp .env.example .env && mkdir -p data'   # edit DOMAIN
+sudo chown 1000:1000 ~deploy/simple-notes/data
+```
+
+Note: being in the `docker` group gives root-equivalent access on that machine – keep the key safe.
+
+**3. A key pair for GitHub Actions** (run on your Mac):
+
+```bash
+ssh-keygen -t ed25519 -N "" -C "simple-notes deploy" -f ~/.ssh/simple-notes-deploy
+ssh-copy-id -i ~/.ssh/simple-notes-deploy.pub deploy@YOUR_SERVER
+```
+
+**4. GitHub secrets** (repo → Settings → Secrets and variables → Actions, or with `gh`):
+
+```bash
+gh secret set DEPLOY_HOST --body "YOUR_SERVER"            # IP or hostname
+gh secret set DEPLOY_USER --body "deploy"
+gh secret set DEPLOY_PATH --body "simple-notes"           # path relative to the user's home
+gh secret set DEPLOY_SSH_KEY < ~/.ssh/simple-notes-deploy
+ssh-keyscan YOUR_SERVER | gh secret set DEPLOY_KNOWN_HOSTS
+```
+
+Until `DEPLOY_HOST` is set, the workflow only publishes the image and skips the deploy step.
+Watch runs under the repo's **Actions** tab.
+
+### Roll back
+
+```bash
+NOTES_TAG=sha-abc1234 docker compose up -d     # any earlier commit's image
+```
 
 ## Users
 
@@ -54,14 +115,13 @@ On the web app served by your server, the server field is pre-filled.
 - A device with its own notes **merges** them into the account (nothing is lost).
 - **Disconnect** keeps the notes on that device.
 
-## Updating
+## Updating manually
+
+Not needed with automatic deploys. Otherwise:
 
 ```bash
-git pull
-docker compose up -d --build
+git pull && docker compose pull notes && docker compose up -d
 ```
-
-Clients keep working during the restart and resync automatically afterwards.
 
 ## Backups
 

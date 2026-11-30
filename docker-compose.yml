@@ -1,6 +1,9 @@
 # Notes server + automatic HTTPS. See DEPLOY.md.
 services:
   notes:
+    # Published by GitHub Actions on every push to main (see .github/workflows/deploy.yml).
+    # Pin a version with NOTES_TAG=sha-abc1234; build locally instead with `docker compose build`.
+    image: ghcr.io/maxaussprung/simple-notes:${NOTES_TAG:-latest}
     build: .
     restart: unless-stopped
     volumes:

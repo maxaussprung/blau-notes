@@ -1,5 +1,5 @@
-# ---- 1. Build the web app ----
-FROM node:24-slim AS web
+# ---- 1. Build the web app (platform-independent, so always on the build machine's arch) ----
+FROM --platform=$BUILDPLATFORM node:24-slim AS web
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
