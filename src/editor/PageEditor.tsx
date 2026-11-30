@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
 import { addBlock, getBlock, isTextType, liveBlockIds, setPageTitle, updateBlock } from '@/data/model';
@@ -23,6 +24,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
   const titleRef = useRef<any>(null);
+  const insets = useSafeAreaInsets();
 
   const setFocus = (f: FocusRequest | null) => {
     focusRef.current = f;
@@ -85,7 +87,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
 
   return (
     <EditorContext.Provider value={api}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? 46 : 0}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}>
         <ScrollView
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
@@ -104,6 +106,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
                     focusFirstOrCreate();
                   } else setPageTitle(pageId, v);
                 }}
+                submitBehavior={Platform.OS === 'web' ? 'newline' : 'submit'}
+                onSubmitEditing={Platform.OS === 'web' ? undefined : focusFirstOrCreate}
                 placeholder="Untitled"
                 placeholderTextColor={t.faint}
                 multiline

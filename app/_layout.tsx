@@ -2,7 +2,7 @@ import { Slot, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider } from 'tinybase/ui-react';
 import { liveSpaceIds, seedIfEmpty } from '@/data/model';
 import { startPersistence } from '@/data/persist';
@@ -57,6 +57,7 @@ function Shell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentSpaceId, setCurrentSpaceId] = useState(() => liveSpaceIds()[0] ?? '');
   const [capture, setCapture] = useState(false);
+  const insets = useSafeAreaInsets();
 
   // Desktop shortcut: Cmd/Ctrl+Shift+I opens the idea capture from anywhere.
   useEffect(() => {
@@ -98,7 +99,18 @@ function Shell() {
         </View>
         {!isWide && sidebarOpen && (
           <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' }}>
-            <View style={{ width: Math.min(300, width * 0.82), backgroundColor: t.sidebar, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12 }}>
+            <View
+              style={{
+                width: Math.min(300, width * 0.82) + insets.left,
+                paddingTop: insets.top,
+                paddingBottom: insets.bottom,
+                paddingLeft: insets.left,
+                backgroundColor: t.sidebar,
+                shadowColor: '#000',
+                shadowOpacity: 0.2,
+                shadowRadius: 12,
+              }}
+            >
               <Sidebar />
             </View>
             <Pressable style={{ flex: 1, backgroundColor: t.overlay }} onPress={() => setSidebarOpen(false)} />

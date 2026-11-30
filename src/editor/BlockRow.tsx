@@ -151,9 +151,28 @@ export const BlockRow = memo(function BlockRow({
   const editor = useEditor();
   const row = useRow('blocks', id) as unknown as Block;
   const type = (row.type ?? 'text') as BlockType;
-  const text = (row.text as string) ?? '';
+  const storeText = (row.text as string) ?? '';
   const indentLevel = Number(row.indent ?? 0);
   const focused = editor.focus?.id === id;
+
+  // The focused input edits a local draft so keystrokes never wait for a store round-trip
+  // (on iOS a stale controlled value would otherwise fight the native text).
+  // Changes made elsewhere (merge, split, shortcuts) arrive via the store and replace the draft.
+  const [, rerender] = useState(0);
+  const draftRef = useRef(storeText);
+  const lastWritten = useRef(storeText);
+  if (storeText !== lastWritten.current) {
+    // Synchronously adopt external changes so a freshly focused input never mounts with stale text.
+    lastWritten.current = storeText;
+    draftRef.current = storeText;
+  }
+  const text = focused ? draftRef.current : storeText;
+  const writeText = (value: string) => {
+    lastWritten.current = value;
+    draftRef.current = value;
+    rerender((n) => n + 1);
+    updateBlock(id, { text: value });
+  };
   const inputRef = useRef<any>(null);
   const sel = useRef({ start: 0, end: 0 });
   const softBreak = useRef(false);
@@ -166,7 +185,8 @@ export const BlockRow = memo(function BlockRow({
   // Focus + caret placement whenever this block is asked to take focus.
   useEffect(() => {
     if (!focused || !editor.focus) return;
-    const caret = editor.focus.caret === 'end' ? text.length : Math.min(editor.focus.caret, text.length);
+    const len = draftRef.current.length;
+    const caret = editor.focus.caret === 'end' ? len : Math.min(editor.focus.caret, len);
     const tryFocus = (retry: boolean) => {
       const el = inputRef.current;
       if (!el) return;
@@ -212,7 +232,26 @@ export const BlockRow = memo(function BlockRow({
     }
   }
 
+  /** Focus already moved to another block but the OS still delivers keys here (iOS focus handoff lag). */
+  function forwardIfStale(extraText: string | null, submit: boolean): boolean {
+    const owner = editor.getFocusId();
+    if (!owner || owner === id) return false;
+    const target = getBlock(owner);
+    if (!target) return true;
+    if (extraText) updateBlock(owner, { text: target.text + extraText });
+    if (submit) {
+      const f = splitLines(owner, target.text + (extraText ?? '') + '\n');
+      if (f) editor.setFocus(f);
+    }
+    return true;
+  }
+
   function onChangeText(value: string) {
+    if (Platform.OS !== 'web') {
+      const prev = draftRef.current;
+      const extra = value.startsWith(prev) ? value.slice(prev.length) : null;
+      if (forwardIfStale(extra, false)) return;
+    }
     if (type !== 'code' && value.includes('\n')) {
       if (slashOpen) {
         const options = filterOptions(slashQuery);
@@ -221,16 +260,31 @@ export const BlockRow = memo(function BlockRow({
       }
       if (softBreak.current) {
         softBreak.current = false;
-        updateBlock(id, { text: value });
+        writeText(value);
         return;
       }
       const f = splitLines(id, value);
       if (f) editor.setFocus(f);
       return;
     }
-    const f = applyShortcut(id, text, value);
+    const f = applyShortcut(id, draftRef.current, value);
     if (f) return editor.setFocus(f);
-    updateBlock(id, { text: value });
+    writeText(value);
+  }
+
+  // Native: Return arrives as a submit (no newline ever enters the text field), so
+  // there is no race between the native text and our split.
+  function onSubmit() {
+    if (forwardIfStale(null, true)) return;
+    if (slashOpen) {
+      const options = filterOptions(slashQuery);
+      if (options[slashIndex]) pick(options[slashIndex].type);
+      return;
+    }
+    const { start, end } = sel.current;
+    const cur = draftRef.current;
+    const f = splitLines(id, cur.slice(0, start) + '\n' + cur.slice(end));
+    if (f) editor.setFocus(f);
   }
 
   function onKeyPress(e: any) {
@@ -283,7 +337,7 @@ export const BlockRow = memo(function BlockRow({
       }
       return;
     }
-    if (key === 'ArrowDown' && start === text.length && end === text.length) {
+    if (key === 'ArrowDown' && start === draftRef.current.length && end === draftRef.current.length) {
       const n = nextTextBlock(id);
       if (n) {
         e.preventDefault?.();
@@ -310,6 +364,7 @@ export const BlockRow = memo(function BlockRow({
             <Text style={[style, { opacity: 0 }]}>{(text || placeholder || ' ') + (text.endsWith('\n') ? ' ' : '')}</Text>
             <TextInput
               ref={inputRef}
+              autoFocus
               value={text}
               onChangeText={onChangeText}
               onKeyPress={onKeyPress}
@@ -323,7 +378,8 @@ export const BlockRow = memo(function BlockRow({
               }}
               multiline
               scrollEnabled={false}
-              submitBehavior="newline"
+              submitBehavior={Platform.OS !== 'web' && type !== 'code' ? 'submit' : 'newline'}
+              onSubmitEditing={Platform.OS !== 'web' && type !== 'code' ? onSubmit : undefined}
               autoCorrect={type !== 'code'}
               autoCapitalize={type === 'code' ? 'none' : 'sentences'}
               spellCheck={type !== 'code'}

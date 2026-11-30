@@ -8,8 +8,8 @@ Offline-first today, designed for sync and a native desktop app later.
 ```bash
 npm install
 npm run web        # desktop / browser
-npm run ios        # needs a dev build for native modules: npx expo run:ios
-npm run android
+npm run ios        # builds & runs the native app (needs Xcode + CocoaPods: brew install cocoapods)
+npm run android    # builds & runs on Android (needs Android Studio)
 npm run typecheck
 ```
 
