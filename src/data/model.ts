@@ -1,4 +1,5 @@
 import { newId } from '@/lib/id';
+import { SPACE_COLOR_IDS, SpaceColor } from '@/ui/spaceColors';
 import { LIVE_BLOCKS, indexes, store } from './store';
 
 export type BlockType =
@@ -40,7 +41,7 @@ export type Page = {
   updatedAt: number;
 };
 
-export type Space = { rootPageId: string; order: number; trashedAt: number; createdAt: number };
+export type Space = { rootPageId: string; order: number; color: SpaceColor; trashedAt: number; createdAt: number };
 
 export const TEXT_TYPES: BlockType[] = [
   'text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'task', 'quote', 'code',
@@ -116,9 +117,28 @@ export function createSpace(title = 'New space'): { spaceId: string; rootPageId:
   const order = Math.max(0, ...store.getRowIds('spaces').map((id) => Number(store.getCell('spaces', id, 'order') ?? 0))) + 1;
   store.transaction(() => {
     store.setRow('pages', rootPageId, { spaceId, parentBlockId: '', title, createdAt: now(), updatedAt: now() });
-    store.setRow('spaces', spaceId, { rootPageId, order, trashedAt: 0, createdAt: now() });
+    store.setRow('spaces', spaceId, { rootPageId, order, color: nextSpaceColor(), trashedAt: 0, createdAt: now() });
   });
   return { spaceId, rootPageId };
+}
+
+/** First palette color no live space uses yet (cycles once all are taken). */
+function nextSpaceColor(): SpaceColor {
+  const used = store.getRowIds('spaces').map((id) => store.getCell('spaces', id, 'color'));
+  return SPACE_COLOR_IDS.find((c) => !used.includes(c)) ?? SPACE_COLOR_IDS[used.length % SPACE_COLOR_IDS.length];
+}
+
+export function setSpaceColor(spaceId: string, color: SpaceColor) {
+  store.setCell('spaces', spaceId, 'color', color);
+}
+
+/** Older data has no space colors – give each space a distinct one. */
+export function ensureSpaceColors() {
+  store.transaction(() => {
+    for (const id of store.getSortedRowIds('spaces', 'order')) {
+      if (!store.getCell('spaces', id, 'color')) store.setCell('spaces', id, 'color', nextSpaceColor());
+    }
+  });
 }
 
 export function trashSpace(spaceId: string) {

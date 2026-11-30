@@ -5,6 +5,7 @@ import { useCell, useRow } from 'tinybase/ui-react';
 import { addBlock, Block, BlockType, convertToSubpage, getBlock, updateBlock } from '@/data/model';
 import { pickImage } from '@/lib/images';
 import { InlineMarkdown } from '@/lib/markdown';
+import { usePageSpaceColor } from '@/ui/spaceColors';
 import { mono, Theme, useTheme } from '@/ui/theme';
 import {
   applyShortcut, backspaceAtStart, filterOptions, focusReq, indent, nextTextBlock, prevTextBlock, splitLines,
@@ -54,7 +55,8 @@ function setCaret(input: any, pos: number) {
   else input.setSelection?.(pos, pos);
 }
 
-function Checkbox({ checked, round, onToggle, t }: { checked: boolean; round?: boolean; onToggle: () => void; t: Theme }) {
+function Checkbox({ checked, round, color, onToggle, t }: { checked: boolean; round?: boolean; color?: string; onToggle: () => void; t: Theme }) {
+  const c = color ?? t.accent;
   return (
     <Pressable onPress={onToggle} hitSlop={8} style={{ paddingTop: 3, paddingRight: 8 }}>
       <View
@@ -63,8 +65,8 @@ function Checkbox({ checked, round, onToggle, t }: { checked: boolean; round?: b
           height: 18,
           borderRadius: round ? 9 : 3,
           borderWidth: 1.5,
-          borderColor: checked ? t.accent : round ? t.accent : t.muted,
-          backgroundColor: checked ? t.accent : 'transparent',
+          borderColor: checked || round ? c : t.muted,
+          backgroundColor: checked ? c : 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
         }}
@@ -154,6 +156,7 @@ export const BlockRow = memo(function BlockRow({
   const storeText = (row.text as string) ?? '';
   const indentLevel = Number(row.indent ?? 0);
   const focused = editor.focus?.id === id;
+  const spaceColor = usePageSpaceColor(row.pageId as string | undefined);
 
   // The focused input edits a local draft so keystrokes never wait for a store round-trip
   // (on iOS a stale controlled value would otherwise fight the native text).
@@ -443,7 +446,7 @@ export const BlockRow = memo(function BlockRow({
     case 'task':
       body = (
         <View style={{ flexDirection: 'row' }}>
-          <Checkbox checked={checked} round={type === 'task'} t={t} onToggle={() => updateBlock(id, { checked: !checked })} />
+          <Checkbox checked={checked} round={type === 'task'} color={type === 'task' ? spaceColor : undefined} t={t} onToggle={() => updateBlock(id, { checked: !checked })} />
           {renderText()}
         </View>
       );

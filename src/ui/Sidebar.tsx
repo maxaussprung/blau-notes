@@ -1,11 +1,12 @@
 import { router, usePathname } from 'expo-router';
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
 import { useCell, useRowIds, useSliceRowIds, useTable } from 'tinybase/ui-react';
-import { createSpace, isPageAlive, liveSpaceIds, trashSpace } from '@/data/model';
+import { createSpace, isPageAlive, liveSpaceIds, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { IconButton, Row, SectionLabel } from './primitives';
 import { useShell } from './shell';
+import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
 import { useTheme } from './theme';
 
 function go(path: string, close: () => void) {
@@ -61,9 +62,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
   return (
     <View>
       <Row onPress={() => setOpen(!open)} style={{ paddingVertical: 8 }}>
-        <View style={{ width: 22, height: 22, borderRadius: 5, backgroundColor: t.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <SpaceInitial pageId={rootPageOf(currentSpaceId)} />
-        </View>
+        <SpaceBadge spaceId={currentSpaceId} />
         <PageTitle pageId={rootPageOf(currentSpaceId)} style={{ fontWeight: '600' }} />
         <Text style={{ color: t.muted, fontSize: 11 }}>{open ? '▲' : '▼'}</Text>
       </Row>
@@ -79,6 +78,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
                 go(`/page/${rootPageOf(sid)}`, close);
               }}
             >
+              <SpaceBadge spaceId={sid} size={16} />
               <PageTitle pageId={rootPageOf(sid)} />
               {spaces.length > 1 && (
                 <IconButton
@@ -97,6 +97,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
               )}
             </Row>
           ))}
+          <SpaceColorPicker spaceId={currentSpaceId} />
           <Row
             onPress={() => {
               const { spaceId, rootPageId } = createSpace('');
@@ -117,9 +118,42 @@ function rootPageOf(spaceId: string): string {
   return String(store.getCell('spaces', spaceId, 'rootPageId') ?? '');
 }
 
-function SpaceInitial({ pageId }: { pageId: string }) {
-  const title = (useCell('pages', pageId, 'title') as string | undefined) || '?';
-  return <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{[...title.trim()][0]?.toUpperCase() ?? '?'}</Text>;
+/** Rounded square in the space's color with the space's initial. */
+function SpaceBadge({ spaceId, size = 22 }: { spaceId: string; size?: number }) {
+  const color = useSpaceColor(spaceId);
+  const title = (useCell('pages', rootPageOf(spaceId), 'title') as string | undefined) || '?';
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 4.5, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: '#fff', fontSize: size * 0.55, fontWeight: '700' }}>{[...title.trim()][0]?.toUpperCase() ?? '?'}</Text>
+    </View>
+  );
+}
+
+/** Swatches to change the current space's color. */
+function SpaceColorPicker({ spaceId }: { spaceId: string }) {
+  const t = useTheme();
+  const current = (useCell('spaces', spaceId, 'color') as SpaceColor | undefined) ?? 'blue';
+  const dark = useColorScheme() === 'dark';
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 10, paddingVertical: 8 }}>
+      {SPACE_COLOR_IDS.map((c) => (
+        <Pressable
+          key={c}
+          accessibilityLabel={`${SPACE_COLORS[c].label} space color`}
+          onPress={() => setSpaceColor(spaceId, c)}
+          hitSlop={4}
+          style={{
+            width: 20,
+            height: 20,
+            borderRadius: 10,
+            backgroundColor: dark ? SPACE_COLORS[c].dark : SPACE_COLORS[c].light,
+            borderWidth: 2,
+            borderColor: c === current ? t.text : 'transparent',
+          }}
+        />
+      ))}
+    </View>
+  );
 }
 
 function OpenTaskCount() {

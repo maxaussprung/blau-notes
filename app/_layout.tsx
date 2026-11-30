@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider } from 'tinybase/ui-react';
-import { liveSpaceIds, seedIfEmpty } from '@/data/model';
+import { ensureSpaceColors, liveSpaceIds, seedIfEmpty } from '@/data/model';
 import { startPersistence } from '@/data/persist';
 import { indexes, store } from '@/data/store';
 import { CaptureModal } from '@/ui/CaptureModal';
@@ -22,6 +22,7 @@ export default function RootLayout() {
       .then((p) => {
         persister = p;
         seedIfEmpty();
+        ensureSpaceColors();
       })
       .catch((e) => {
         console.error('Failed to load notes', e);

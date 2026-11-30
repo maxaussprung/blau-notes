@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, useColorScheme, View } from 'react-native';
 import { useTable } from 'tinybase/ui-react';
 import { isPageAlive, liveSpaceIds, pagePath, updateBlock } from '@/data/model';
 import { store } from '@/data/store';
 import { InlineMarkdown } from '@/lib/markdown';
 import { Header } from '@/ui/Header';
+import { resolveSpaceColor } from '@/ui/spaceColors';
 import { useTheme } from '@/ui/theme';
 
 type Item = { id: string; text: string; checked: boolean; pageId: string };
@@ -15,7 +16,8 @@ export default function TodosScreen() {
   const t = useTheme();
   const blocks = useTable('blocks');
   const pages = useTable('pages');
-  useTable('spaces');
+  const spaces = useTable('spaces');
+  const dark = useColorScheme() === 'dark';
   const [showDone, setShowDone] = useState(false);
 
   const bySpace = new Map<string, Map<string, Item[]>>();
@@ -62,11 +64,15 @@ export default function TodosScreen() {
           .filter((s) => bySpace.has(s))
           .map((spaceId) => {
             const root = String(store.getCell('spaces', spaceId, 'rootPageId'));
+            const color = resolveSpaceColor(spaces[spaceId]?.color, dark);
             return (
               <View key={spaceId} style={{ marginBottom: 20 }}>
-                <Text style={{ color: t.muted, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6, marginBottom: 6 }}>
-                  {title(root)}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                  <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: color }} />
+                  <Text style={{ color, fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                    {title(root)}
+                  </Text>
+                </View>
                 {[...bySpace.get(spaceId)!.entries()].map(([pageId, items]) => (
                   <View key={pageId} style={{ marginBottom: 10 }}>
                     <Pressable onPress={() => router.push(`/page/${pageId}` as any)}>
@@ -79,8 +85,8 @@ export default function TodosScreen() {
                         <Pressable hitSlop={8} onPress={() => updateBlock(it.id, { checked: !it.checked })} style={{ paddingTop: 3, paddingRight: 10 }}>
                           <View
                             style={{
-                              width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: t.accent,
-                              backgroundColor: it.checked ? t.accent : 'transparent', alignItems: 'center', justifyContent: 'center',
+                              width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: color,
+                              backgroundColor: it.checked ? color : 'transparent', alignItems: 'center', justifyContent: 'center',
                             }}
                           >
                             {it.checked && <Text style={{ color: '#fff', fontSize: 12, lineHeight: 14, fontWeight: '700' }}>✓</Text>}
