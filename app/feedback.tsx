@@ -6,6 +6,7 @@ import {
   deleteFeedback, Feedback, FeedbackKind, FeedbackStatus, feedbackToMarkdown, KIND_LABEL, parseContext, STATUS_LABEL,
   updateFeedback,
 } from '@/data/feedback';
+import { isDesktopApp } from '@/lib/openUrl';
 import { Header } from '@/ui/Header';
 import { Button } from '@/ui/primitives';
 import { useShell } from '@/ui/shell';
@@ -74,11 +75,11 @@ export default function FeedbackScreen() {
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
           <Button label={`📋 Copy ${openIds.length} open for agent`} onPress={() => exportOpen('copy')} />
-          {Platform.OS === 'web' ? (
-            <Button label="⬇︎ Download .md" onPress={() => exportOpen('download')} />
-          ) : (
+          {Platform.OS !== 'web' ? (
             <Button label="↗︎ Share" onPress={() => exportOpen('share')} />
-          )}
+          ) : !isDesktopApp ? (
+            <Button label="⬇︎ Download .md" onPress={() => exportOpen('download')} />
+          ) : null}
           {openIds.length > 0 && <Button label="Mark open as handed off" onPress={markHandedOff} />}
         </View>
         {!!notice && <Text style={{ color: t.accent, marginTop: 8, fontSize: 13 }}>{notice}</Text>}

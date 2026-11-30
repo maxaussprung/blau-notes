@@ -13,6 +13,21 @@ npm run android    # builds & runs on Android (needs Android Studio)
 npm run typecheck
 ```
 
+### Desktop app (macOS, Windows, Linux)
+
+The desktop app is the web build in a native [Tauri](https://tauri.app) window (~11 MB).
+Needs Rust (`brew install rustup && rustup default stable`, then add
+`/opt/homebrew/opt/rustup/bin` to your `PATH`).
+
+```bash
+npm run web            # terminal 1: dev server on :8081
+npm run desktop        # terminal 2: desktop window with live reload
+npm run desktop:build  # release build → src-tauri/target/release/bundle/
+```
+
+Pushing a version tag (`git tag v1.0.0 && git push origin v1.0.0`) builds installers for
+macOS (universal), Windows and Linux on GitHub Actions and attaches them to a draft release.
+
 ## Concepts
 
 - **Space** – a workspace. Each space *is* a root page (the space's name is the root page's title).
@@ -60,7 +75,7 @@ npm run typecheck
 
 - **Shared spaces** between users: sync each space on its own channel with a member list.
 - **End-to-end encryption** of note contents before they reach the server.
-- **Desktop app**: wrap the web build in Tauri (or Electron).
+- **Desktop**: code signing / notarization and auto-updates (`tauri-plugin-updater`).
 - **Images on web** are stored as downscaled data URLs; move to blob storage when sync arrives.
 
 ## License

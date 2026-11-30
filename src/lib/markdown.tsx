@@ -1,5 +1,6 @@
 import React from 'react';
-import { Linking, Text, TextStyle } from 'react-native';
+import { Text, TextStyle } from 'react-native';
+import { openUrl } from './openUrl';
 import { mono, Theme } from '@/ui/theme';
 
 type Token =
@@ -54,7 +55,7 @@ export function InlineMarkdown({ text, theme, style }: { text: string; theme: Th
               <Text
                 key={i}
                 style={{ color: theme.accent, textDecorationLine: 'underline' }}
-                onPress={() => Linking.openURL(tok.href).catch(() => {})}
+                onPress={() => openUrl(tok.href)}
               >
                 {tok.v}
               </Text>
