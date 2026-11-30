@@ -197,11 +197,6 @@ export function Sidebar() {
             <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>To-dos</Text>
             <OpenTaskCount />
           </Row>
-          <Row active={path === '/feedback'} onPress={() => go('/feedback', close)}>
-            <Text style={{ fontSize: 14 }}>💬</Text>
-            <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
-            <OpenFeedbackCount />
-          </Row>
           <Row active={path === '/trash'} onPress={() => go('/trash', close)}>
             <Text style={{ fontSize: 14 }}>🗑</Text>
             <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Trash</Text>
@@ -212,15 +207,20 @@ export function Sidebar() {
         {rootPageId ? <TreeNode key={rootPageId} pageId={rootPageId} depth={0} close={close} /> : null}
       </ScrollView>
       <View style={{ borderTopWidth: 1, borderTopColor: t.border, padding: 8 }}>
-        <Row
-          onPress={() => {
-            close();
-            openCapture();
-          }}
-        >
+        {/* Feedback: the row opens the list, ＋ captures a new idea right away. */}
+        <Row active={path === '/feedback'} onPress={() => go('/feedback', close)}>
           <Text style={{ fontSize: 14 }}>💡</Text>
-          <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Capture an idea</Text>
-          {isWide && <Text style={{ color: t.faint, fontSize: 12 }}>⌘⇧I</Text>}
+          <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
+          <OpenFeedbackCount />
+          <IconButton
+            label="＋"
+            size={16}
+            title={isWide ? 'Capture an idea (⌘⇧I)' : 'Capture an idea'}
+            onPress={() => {
+              close();
+              openCapture();
+            }}
+          />
         </Row>
         <Row active={path === '/settings'} onPress={() => go('/settings', close)}>
           <Text style={{ fontSize: 14 }}>⚙️</Text>
