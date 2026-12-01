@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { CheckBox } from '@/ui/CheckBox';
-import React, { memo, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, Text, TextInput, TextStyle, View } from 'react-native';
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Platform, Pressable, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
 import {
   addBlock, Block, BlockType, ClipBlock, convertToSubpage, convertToTable, getBlock, insertPasted, isTextType, pasteClipBlocks, PasteBlock, removeBlock,
@@ -18,7 +18,7 @@ import { DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
 import { mono, Theme, useTheme } from '@/ui/theme';
 import {
-  applyShortcut, backspaceAtStart, filterOptions, focusReq, indent, lastSelection, nextTextBlock, prevTextBlock, splitLines,
+  applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, nextTextBlock, prevTextBlock, splitLines,
 } from './editor';
 import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
 import { useEditor } from './EditorContext';
@@ -115,7 +115,6 @@ function SlashMenu({ query, active, onPick, t }: { query: string; active: number
         elevation: 3,
       }}
     >
-      {options.length === 0 && <Text style={{ color: t.muted, padding: 10, fontSize: 14 }}>No matching blocks</Text>}
       {options.map((o, i) => (
         <Pressable
           key={o.type}
@@ -200,7 +199,9 @@ export const BlockRow = memo(function BlockRow({
   }, []);
   const [slashIndex, setSlashIndex] = useState(0);
 
-  const slashOpen = focused && type === 'text' && text.startsWith('/') && !text.includes(' ', 1) && text.length < 24;
+  // No matching block type: the menu closes, so Enter etc. act as usual (`/etc` is just text).
+  const slashOpen =
+    focused && type === 'text' && text.startsWith('/') && !text.includes(' ', 1) && text.length < 24 && filterOptions(text.slice(1)).length > 0;
   const slashQuery = slashOpen ? text.slice(1) : '';
 
   // Page picker: `[[query` or `@query` right before the caret. Esc dismisses that trigger.
@@ -433,10 +434,12 @@ export const BlockRow = memo(function BlockRow({
       if (f) editor.setFocus(f);
       return;
     }
-    const f = applyShortcut(id, draftRef.current, value);
-    if (f) return editor.setFocus(f);
     // Web: the caret after this change (the page picker reads it on this render).
     const el = inputRef.current;
+    const caretNow =
+      Platform.OS === 'web' && typeof el?.selectionStart === 'number' ? el.selectionStart : sel.current.start + value.length - draftRef.current.length;
+    const f = applyShortcut(id, draftRef.current, value, caretNow);
+    if (f) return editor.setFocus(f);
     if (Platform.OS === 'web' && typeof el?.selectionStart === 'number') setCaretPos(el.selectionStart);
     writeText(value);
   }
@@ -455,6 +458,29 @@ export const BlockRow = memo(function BlockRow({
     const cur = draftRef.current;
     const f = splitLines(id, cur.slice(0, start) + '\n' + cur.slice(end));
     if (f) editor.setFocus(f);
+  }
+
+  /** Selection to restore once the input shows a value we changed (code indentation). */
+  const pendingSel = useRef<{ start: number; end: number } | null>(null);
+  useLayoutEffect(() => {
+    const p = pendingSel.current;
+    const el = inputRef.current;
+    if (!p || !el) return;
+    pendingSel.current = null;
+    if (typeof el.setSelectionRange === 'function') el.setSelectionRange(p.start, p.end);
+    else el.setSelection?.(p.start, p.end);
+    sel.current = p;
+  });
+
+  function indentCode(outdent: boolean) {
+    const el = inputRef.current;
+    const live = typeof el?.selectionStart === 'number';
+    const start: number = live ? el.selectionStart : sel.current.start;
+    const end: number = live ? el.selectionEnd : sel.current.end;
+    const r = codeIndent(draftRef.current, start, end, outdent);
+    if (r.text !== draftRef.current) writeText(r.text);
+    pendingSel.current = { start: r.start, end: r.end };
+    rerender((n) => n + 1);
   }
 
   function onKeyPress(e: any) {
@@ -515,6 +541,8 @@ export const BlockRow = memo(function BlockRow({
     }
     if (key === 'Tab') {
       e.preventDefault?.();
+      // Code: Tab / Shift+Tab indent the caret's (or selected) lines; Esc then Tab leaves the block.
+      if (type === 'code') return indentCode(ne.shiftKey);
       indent(id, ne.shiftKey ? -1 : 1);
       return;
     }
@@ -547,7 +575,7 @@ export const BlockRow = memo(function BlockRow({
   const doneStyle: TextStyle = (type === 'todo' || type === 'task') && checked ? { color: t.muted, textDecorationLine: 'line-through' } : {};
   const placeholder = PLACEHOLDER[type] ?? (focused ? "Type '/' for commands" : '');
 
-  const renderText = () => {
+  const renderText = (footer: React.ReactNode) => {
     // The hidden mirror gives the input its height on every platform.
     return (
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -613,62 +641,55 @@ export const BlockRow = memo(function BlockRow({
             )}
           </Pressable>
         )}
+        {footer}
         {slashOpen && <SlashMenu query={slashQuery} active={slashIndex} onPick={pick} t={t} />}
         {pickerOpen && <PagePicker options={pickOptions} active={pickIndex} onPick={pickPage} onHover={setPickIndex} />}
       </View>
     );
   };
 
+  // Every text type renders the same element tree (wrapper › [marker] › text › [extra]), so changing
+  // the type (Markdown shortcut, slash menu, toolbar) keeps the focused TextInput mounted: the caret
+  // and keystrokes typed during the change stay in this block.
   let body: React.ReactNode;
+  let marker: React.ReactNode = null;
+  let extra: React.ReactNode = null;
+  let footer: React.ReactNode = null;
+  let wrap: ViewStyle = { flexDirection: 'row' };
   switch (type) {
     case 'bullet':
-      body = (
-        <View style={{ flexDirection: 'row' }}>
-          <Text style={[style, { width: 22, textAlign: 'center' }]}>{BULLETS[indentLevel % 3]}</Text>
-          {renderText()}
-        </View>
-      );
+      marker = <Text style={[style, { width: 22, textAlign: 'center' }]}>{BULLETS[indentLevel % 3]}</Text>;
       break;
     case 'numbered':
-      body = (
-        <View style={{ flexDirection: 'row' }}>
-          <Text style={[style, { minWidth: 22, paddingRight: 4, textAlign: 'right' }]}>{number}.</Text>
-          {renderText()}
-        </View>
-      );
+      marker = <Text style={[style, { minWidth: 22, paddingRight: 4, textAlign: 'right' }]}>{number}.</Text>;
       break;
     case 'todo':
     case 'task':
-      body = (
-        <View style={{ flexDirection: 'row' }}>
-          <Checkbox checked={checked} round={type === 'task'} color={type === 'task' ? spaceColor : undefined} t={t} onToggle={() => updateBlock(id, { checked: !checked })} />
-          {renderText()}
+      marker = <Checkbox checked={checked} round={type === 'task'} color={type === 'task' ? spaceColor : undefined} t={t} onToggle={() => updateBlock(id, { checked: !checked })} />;
+      extra = (
+        <>
           {type === 'task' && !!row.due && (
             <View style={{ height: style.lineHeight, justifyContent: 'center', marginLeft: 8, flexShrink: 0 }}>
               <DueLabel due={String(row.due)} checked={checked} spaceColor={spaceColor} onPress={() => setDueOpen(true)} />
             </View>
           )}
           {dueOpen && <DueDateModal blockId={id} onClose={() => setDueOpen(false)} />}
-        </View>
+        </>
       );
       break;
     case 'quote':
-      body = (
-        <View style={{ flexDirection: 'row', borderLeftWidth: 3, borderLeftColor: t.text, paddingLeft: 12 }}>{renderText()}</View>
-      );
+      wrap = { flexDirection: 'row', borderLeftWidth: 3, borderLeftColor: t.text, paddingLeft: 12 };
       break;
     case 'code':
-      body = (
-        <View style={{ backgroundColor: t.codeBg, borderRadius: 6, padding: 14 }}>
-          {renderText()}
-          {focused && (
-            <Text style={{ color: t.muted, fontSize: 11, marginTop: 6 }}>
-              {Platform.OS === 'web' ? '⌘/Ctrl + Enter to leave the code block' : 'Use the toolbar to add a block below'}
-            </Text>
-          )}
-        </View>
+      wrap = { flexDirection: 'row', backgroundColor: t.codeBg, borderRadius: 6, padding: 14 };
+      footer = focused && (
+        <Text style={{ color: t.muted, fontSize: 11, marginTop: 6 }}>
+          {Platform.OS === 'web' ? 'Tab indents · ⌘/Ctrl + Enter to leave the code block' : 'Use the toolbar to add a block below'}
+        </Text>
       );
       break;
+  }
+  switch (type) {
     case 'divider':
       body = (
         <Pressable onLongPress={() => editor.openMenu(id)} style={{ paddingVertical: 10 }}>
@@ -695,7 +716,13 @@ export const BlockRow = memo(function BlockRow({
       body = <SubpageLink pageId={String(row.childPageId)} t={t} onLongPress={() => editor.openMenu(id)} />;
       break;
     default:
-      body = renderText();
+      body = (
+        <View style={wrap}>
+          {marker}
+          {renderText(footer)}
+          {extra}
+        </View>
+      );
   }
 
   const topSpace = type === 'h1' ? 18 : type === 'h2' ? 14 : type === 'h3' ? 10 : 1;
