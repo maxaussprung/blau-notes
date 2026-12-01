@@ -9,7 +9,11 @@ export function Row({
   active,
   style,
   children,
+  accessibilityRole,
+  accessibilityLabel,
 }: {
+  accessibilityRole?: 'button' | 'link';
+  accessibilityLabel?: string;
   onPress?: () => void;
   onLongPress?: () => void;
   active?: boolean;
@@ -20,6 +24,8 @@ export function Row({
   const [hover, setHover] = useState(false);
   return (
     <Pressable
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       onLongPress={onLongPress}
       onHoverIn={() => setHover(true)}

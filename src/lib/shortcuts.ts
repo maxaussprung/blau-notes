@@ -1,0 +1,229 @@
+/**
+ * Keyboard shortcuts & Markdown reference – the single list shown on the Shortcuts screen
+ * (Settings → Keyboard shortcuts & Markdown, ⌘/Ctrl+/, Help → Keyboard Shortcuts in the desktop app).
+ *
+ * When you add or change a key handler or a Markdown shortcut, update this list too. The handlers live in
+ * src/editor/{BlockRow,PageEditor,TableBlock,LinkPicker}.tsx, src/editor/editor.ts (SHORTCUTS, BLOCK_OPTIONS),
+ * app/_layout.tsx and src-tauri/src/lib.rs (menu accelerators).
+ */
+import { router } from 'expo-router';
+import { Platform } from 'react-native';
+
+/**
+ * A key name. `Mod` is ⌘ on Apple platforms and Ctrl elsewhere; `Shift`/`Alt` are drawn as ⇧/⌥ there.
+ * Anything else is shown as written (`Enter`, `Tab`, `Esc`, `↑`, `K`, …).
+ */
+export type Key = string;
+/** Keys pressed together, optionally only on Apple (`apple`) or other (`other`) platforms. */
+export type Combo = { keys: Key[]; only?: 'apple' | 'other' };
+
+export type Shortcut = {
+  /** Alternative key combos ("or"). */
+  keys?: Combo[];
+  /** Alternative things to type (Markdown, `/command`, …), shown in mono. */
+  type?: string[];
+  /** A gesture or action that isn't a key or text (e.g. "Shift-click ⋮⋮"). */
+  action?: string;
+  /** What it does. */
+  does: string;
+  /** Extra detail: where it works, conditions. */
+  note?: string;
+};
+
+export type ShortcutGroup = { id: string; title: string; intro?: string; items: Shortcut[] };
+
+const k = (...keys: Key[]): Combo => ({ keys });
+
+export const SHORTCUT_GROUPS: ShortcutGroup[] = [
+  {
+    id: 'general',
+    title: 'General',
+    items: [
+      { keys: [k('Mod', '/')], does: 'Show this list of shortcuts' },
+      { keys: [k('Mod', 'Z')], does: 'Undo', note: 'One history for all blocks, tables and the page title.' },
+      { keys: [k('Mod', 'Shift', 'Z'), { keys: ['Ctrl', 'Y'], only: 'other' }], does: 'Redo' },
+      { keys: [k('Mod', 'Shift', 'I')], does: 'Send feedback' },
+      { keys: [k('Mod', 'N')], does: 'New page', note: 'Desktop app: a sub-page of the open page (or of the space).' },
+      { keys: [k('Mod', ',')], does: 'Open Settings', note: 'Desktop app.' },
+      { keys: [k('Esc')], does: 'Close a menu, picker or dialog' },
+    ],
+  },
+  {
+    id: 'writing',
+    title: 'Writing & blocks',
+    items: [
+      { keys: [k('Enter')], does: 'New block below', note: 'Lists, checkboxes and to-dos continue; on an empty item it ends the list (or outdents).' },
+      { keys: [k('Shift', 'Enter')], does: 'Line break inside the block' },
+      { keys: [k('Tab'), k('Shift', 'Tab')], does: 'Indent / outdent the block', note: 'At most one level deeper than the block above.' },
+      {
+        keys: [k('Backspace')],
+        does: 'At the start of a block: turn it into text, outdent, then merge with the block above',
+      },
+      { keys: [k('↑'), k('↓')], does: 'Previous / next block', note: 'With the caret at the start / end of the text.' },
+      { keys: [k('Esc')], does: 'Stop editing and select the block' },
+      { keys: [k('Enter')], does: 'In the page title: go to the first block' },
+      { keys: [k('Tab'), k('Shift', 'Tab')], does: 'Code block: indent / outdent the selected lines' },
+      { keys: [k('Mod', 'Enter')], does: 'Code block: leave it (new block below)', note: 'Enter adds a line inside the code block.' },
+      { type: ['/'], does: 'Block menu: type to filter, ↑ ↓ to choose, Enter to pick, Esc to cancel' },
+    ],
+  },
+  {
+    id: 'selection',
+    title: 'Selecting blocks',
+    intro: 'Desktop and web. On a phone: block menu → Select.',
+    items: [
+      { keys: [k('Esc')], does: 'While typing: select the block you are editing' },
+      { action: 'Shift-click', does: 'Select a range of blocks', note: 'On the ⋮⋮ handle or the block.' },
+      { action: '⌘/Ctrl-click', does: 'Add or remove a block from the selection', note: 'On the ⋮⋮ handle or the block.' },
+      { action: 'Drag from empty space', does: 'Select the blocks the rectangle crosses', note: 'Hold Shift to add to the selection.' },
+      { keys: [k('↑'), k('↓')], does: 'Select the previous / next block' },
+      { keys: [k('Shift', '↑'), k('Shift', '↓')], does: 'Extend the selection' },
+      { keys: [k('Enter')], does: 'Edit the selected block' },
+      { keys: [k('Backspace'), k('Delete')], does: 'Move the selected blocks to the Trash' },
+      { keys: [k('Mod', 'C'), k('Mod', 'X')], does: 'Copy / cut the blocks', note: 'Cut moves them to the Trash; other apps get Markdown and HTML.' },
+      { keys: [k('Mod', 'V')], does: 'Paste blocks after the selection', note: 'Also into another page.' },
+      { keys: [k('Esc')], does: 'Clear the selection' },
+    ],
+  },
+  {
+    id: 'tables',
+    title: 'Tables',
+    intro: 'Insert with /table. Desktop: hover for ＋ row / column; phone: long-press a cell or ⋯ in the toolbar.',
+    items: [
+      { keys: [k('Tab'), k('Shift', 'Tab')], does: 'Next / previous cell', note: 'Tab in the last cell adds a row.' },
+      { keys: [k('Enter')], does: 'Cell below', note: 'From the last row: the block below.' },
+      { keys: [k('Shift', 'Enter')], does: 'Line break inside the cell' },
+      { keys: [k('↑'), k('↓'), k('←'), k('→')], does: 'Move between cells', note: 'With the caret at the edge of the text.' },
+      { keys: [k('Esc')], does: 'Stop editing and select the table' },
+      { keys: [k('Mod', 'K')], does: 'Link the selected text in a cell' },
+    ],
+  },
+  {
+    id: 'links',
+    title: 'Links',
+    items: [
+      { keys: [k('Mod', 'K')], does: 'Link the selected text, or insert a link', note: 'Paste a URL or search pages. Not in code blocks. Phone: 🔗 in the toolbar.' },
+      { type: ['[[', '@'], does: 'Link to a page: pick with ↑ ↓ and Enter or Tab, Esc to dismiss', note: '“New page …” creates a sub-page here and links it.' },
+      { action: 'Paste a URL over selected text', does: 'Turns the text into a link' },
+      { type: ['https://…', 'www.…'], does: 'Shown as a link, text unchanged' },
+    ],
+  },
+  {
+    id: 'markdown',
+    title: 'Markdown while typing',
+    intro: 'Type at the start of an empty or plain text block.',
+    items: [
+      { type: ['# '], does: 'Heading 1 (large heading)' },
+      { type: ['## '], does: 'Heading 2' },
+      { type: ['### '], does: 'Heading 3' },
+      { type: ['- ', '* ', '+ '], does: 'Bulleted list' },
+      { type: ['1. ', '1) '], does: 'Numbered list' },
+      { type: ['[] ', '[ ] '], does: 'Checkbox (stays on this page)' },
+      { type: ['[x] '], does: 'Checked checkbox' },
+      { type: ['() '], does: 'To-do (also listed in To-dos, can have a due date)' },
+      { type: ['> '], does: 'Quote' },
+      { type: ['```'], does: 'Code block' },
+      { type: ['---'], does: 'Divider' },
+    ],
+  },
+  {
+    id: 'inline',
+    title: 'Inline formatting',
+    intro: 'Shown formatted when you leave the block; the Markdown stays editable.',
+    items: [
+      { type: ['**bold**', '__bold__'], does: 'Bold' },
+      { type: ['*italic*', '_italic_'], does: 'Italic' },
+      { type: ['~~strike~~'], does: 'Strikethrough' },
+      { type: ['`code`'], does: 'Inline code' },
+      { type: ['[text](https://…)'], does: 'Link with your own text' },
+      { type: ['<https://…>'], does: 'Link showing the address' },
+      { type: ['\\*'], does: 'A literal * (backslash escapes any Markdown character)' },
+      {
+        action: 'Paste Markdown or rich text',
+        does: 'Becomes blocks: headings, lists, checkboxes, quotes, code, dividers, images, links and tables',
+        note: 'From Markdown, Claude, Jira, Confluence, Google Docs or a web page.',
+      },
+    ],
+  },
+  {
+    id: 'slash',
+    title: 'Slash commands',
+    intro: 'Type / in an empty text block, then a name – Enter picks the highlighted one.',
+    items: [
+      { type: ['/text'], does: 'Plain text' },
+      { type: ['/h1', '/h2', '/h3'], does: 'Heading 1–3' },
+      { type: ['/page'], does: 'Sub-page inside this page' },
+      { type: ['/todo'], does: 'To-do (shows in To-dos, can have a due date)' },
+      { type: ['/checkbox'], does: 'Checkbox (stays on this page)' },
+      { type: ['/bullet'], does: 'Bulleted list' },
+      { type: ['/numbered'], does: 'Numbered list' },
+      { type: ['/quote'], does: 'Quote' },
+      { type: ['/code'], does: 'Code block' },
+      { type: ['/image'], does: 'Upload an image' },
+      { type: ['/table'], does: 'Table (3×3 with a header row)' },
+      { type: ['/divider'], does: 'Divider' },
+    ],
+  },
+];
+
+/** macOS, iOS and iPadOS show ⌘ ⇧ ⌥; everything else Ctrl, Shift, Alt. */
+export const isApple =
+  Platform.OS === 'ios' ||
+  (Platform.OS === 'web' && typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent));
+
+const APPLE: Record<string, string> = { Mod: '⌘', Shift: '⇧', Alt: '⌥', Ctrl: '⌃' };
+const OTHER: Record<string, string> = { Mod: 'Ctrl' };
+
+/** How a key is labelled on this platform. */
+export function keyLabel(key: Key, apple = isApple): string {
+  return (apple ? APPLE : OTHER)[key] ?? key;
+}
+
+/** Combos that apply on this platform. */
+export function combosFor(s: Shortcut, apple = isApple): Combo[] {
+  return (s.keys ?? []).filter((c) => !c.only || c.only === (apple ? 'apple' : 'other'));
+}
+
+/** e.g. "⌘⇧I" on Apple, "Ctrl+Shift+I" elsewhere – for inline hints and tooltips. */
+export function comboText(keys: Key[], apple = isApple): string {
+  return keys.map((x) => keyLabel(x, apple)).join(apple ? '' : '+');
+}
+
+/** Groups (and their items) matching a search query; a group title match keeps the whole group. */
+export function filterShortcuts(query: string, apple = isApple): ShortcutGroup[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return SHORTCUT_GROUPS;
+  const hay = (s: Shortcut) =>
+    [
+      s.does,
+      s.note ?? '',
+      s.action ?? '',
+      ...(s.type ?? []),
+      ...combosFor(s, apple).flatMap((c) => [c.keys.join(' '), c.keys.map((x) => keyLabel(x, apple)).join(' '), comboText(c.keys, apple)]),
+    ]
+      .join(' ')
+      .toLowerCase();
+  const out: ShortcutGroup[] = [];
+  for (const g of SHORTCUT_GROUPS) {
+    const title = g.title.toLowerCase();
+    const items = g.items.filter((s) => words.every((w) => title.includes(w) || hay(s).includes(w)));
+    if (items.length) out.push({ ...g, items });
+  }
+  return out;
+}
+
+export const SHORTCUTS_PATH = '/shortcuts';
+
+/** Back to where the user came from (Settings when the screen was opened directly). */
+export function closeShortcuts() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/settings' as any);
+}
+
+/** ⌘/Ctrl+/ and Help → Keyboard Shortcuts: open the list, or close it when it is already open. */
+export function toggleShortcuts(path: string) {
+  // Web: the address bar is current even before React re-renders (fast repeated presses).
+  const now = Platform.OS === 'web' && typeof location !== 'undefined' ? location.pathname : path;
+  if (now === SHORTCUTS_PATH) closeShortcuts();
+  else router.push(SHORTCUTS_PATH as any);
+}

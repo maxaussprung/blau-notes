@@ -140,7 +140,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     history: (_dir: 'undo' | 'redo') => {},
   });
 
-  // Web/desktop keyboard + mouse selection:
+  // Web/desktop keyboard + mouse selection (listed for users in src/lib/shortcuts.ts – keep it current):
   //  - Shift/Cmd-click a block (text or handle) selects; Esc while typing selects the edited block
   //  - with a selection: ↑/↓ move it, Shift+↑/↓ extend it, Enter edits, Backspace/Delete → Trash, Esc clears
   useEffect(() => {

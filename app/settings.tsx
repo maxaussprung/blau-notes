@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useValue } from 'tinybase/ui-react';
@@ -7,7 +8,8 @@ import { LOCAL, localStore, STATUS } from '@/data/local';
 import { normalizeServer, USER_NAME } from '@/data/sync';
 import { BackupSection } from '@/ui/BackupSection';
 import { Header } from '@/ui/Header';
-import { Button } from '@/ui/primitives';
+import { comboText } from '@/lib/shortcuts';
+import { Button, Row } from '@/ui/primitives';
 import { SyncDot, SYNC_LABEL } from '@/ui/SyncStatus';
 import { useTheme } from '@/ui/theme';
 
@@ -171,6 +173,25 @@ export default function SettingsScreen() {
           Disconnecting keeps all notes on this device. The access key is stored only on this device.
         </Text>
         <BackupSection />
+
+        <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 32 }}>Help</Text>
+        <Row
+          accessibilityRole="button"
+          accessibilityLabel="Keyboard shortcuts & Markdown"
+          onPress={() => router.push('/shortcuts' as any)}
+          style={{ marginTop: 10, borderWidth: 1, borderColor: t.border, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, gap: 12 }}
+        >
+          <Text style={{ fontSize: 18, color: t.muted }} accessibilityElementsHidden importantForAccessibility="no">
+            ⌨
+          </Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ color: t.text, fontSize: 15, fontWeight: '500' }}>Keyboard shortcuts & Markdown</Text>
+            <Text style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>
+              What each key, Markdown shortcut and /command does{Platform.OS === 'web' ? ` · ${comboText(['Mod', '/'])}` : ''}
+            </Text>
+          </View>
+          <Text style={{ color: t.faint, fontSize: 18 }}>›</Text>
+        </Row>
 
         <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 32 }}>About</Text>
         <Text style={{ color: t.muted, fontSize: 14, marginTop: 4 }}>
