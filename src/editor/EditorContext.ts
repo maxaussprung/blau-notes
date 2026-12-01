@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { FocusRequest } from './editor';
+import type { LinkTarget } from './LinkPicker';
 
 export type EditorApi = {
   pageId: string;
@@ -8,6 +9,10 @@ export type EditorApi = {
   getFocusId: () => string | undefined;
   setFocus: (f: FocusRequest | null) => void;
   openMenu: (blockId: string) => void;
+  /** ⌘/Ctrl+K dialog: link the target's selection to a URL or a page. */
+  openLink: (target: LinkTarget) => void;
+  /** "Link…" from the block menu / phone toolbar: the block's last selection. */
+  openBlockLink: (blockId: string) => void;
   /** Short toast at the top of the editor. */
   notify: (message: string) => void;
   /** Blocks currently showing hover affordances (desktop). */

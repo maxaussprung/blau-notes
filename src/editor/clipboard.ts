@@ -26,6 +26,7 @@ function inlineHtml(md: string): string {
     .replace(/~~([^~]+)~~/g, '<s>$1</s>')
     .replace(/(^|[^*\w])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>')
     .replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/\[([^\]]+)\]\(page:[^)\s]+\)/g, '$1') // page link: its title (the href only means something here)
     .replace(/\n/g, '<br>');
 }
 

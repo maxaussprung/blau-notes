@@ -12,13 +12,15 @@ import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
 import { selectableText, webData } from '@/lib/desktop';
 import { pickImage } from '@/lib/images';
+import { asUrl, linkMarkdown, pageTrigger, wrapLink } from '@/lib/links';
 import { InlineMarkdown } from '@/lib/markdown';
 import { DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
 import { mono, Theme, useTheme } from '@/ui/theme';
 import {
-  applyShortcut, backspaceAtStart, filterOptions, focusReq, indent, nextTextBlock, prevTextBlock, splitLines,
+  applyShortcut, backspaceAtStart, filterOptions, focusReq, indent, lastSelection, nextTextBlock, prevTextBlock, splitLines,
 } from './editor';
+import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
 import { useEditor } from './EditorContext';
 import { DragHandle } from './DragHandle';
 import { ImageBlock } from './ImageBlock';
@@ -201,6 +203,61 @@ export const BlockRow = memo(function BlockRow({
   const slashOpen = focused && type === 'text' && text.startsWith('/') && !text.includes(' ', 1) && text.length < 24;
   const slashQuery = slashOpen ? text.slice(1) : '';
 
+  // Page picker: `[[query` or `@query` right before the caret. Esc dismisses that trigger.
+  const [caretPos, setCaretPos] = useState(0);
+  const [pickIndex, setPickIndex] = useState(0);
+  const [dismissedAt, setDismissedAt] = useState(-1);
+  const trigger =
+    focused && !slashOpen && isTextType(type) && type !== 'code' && (text.includes('[[') || text.includes('@'))
+      ? pageTrigger(text, Math.min(caretPos, text.length))
+      : null;
+  const pickOptions: LinkOption[] = trigger && trigger.start !== dismissedAt ? linkOptions(trigger.query, { create: true }) : [];
+  // `@` closes when nothing matches and a space was typed (it was just an "@" in a sentence).
+  const pickerOpen =
+    !!trigger && trigger.start !== dismissedAt &&
+    (trigger.kind === '[[' || pickOptions.some((o) => o.kind === 'page') || !trigger.query.includes(' '));
+  const pickerKey = trigger ? `${trigger.start}:${trigger.query}` : '';
+  const [seenPickerKey, setSeenPickerKey] = useState('');
+  if (pickerKey !== seenPickerKey) {
+    // A new query highlights the first option again (state reset during render, no effect).
+    setSeenPickerKey(pickerKey);
+    setPickIndex(0);
+  }
+
+  /** Replace the trigger text with a link to the chosen page (a new sub-page is created first). */
+  function pickPage(o: LinkOption | undefined) {
+    if (!trigger || !o) return;
+    const cur = draftRef.current;
+    const end = Math.min(caretPos, cur.length);
+    const link = optionHref(o, id);
+    if (!link) return;
+    const md = linkMarkdown(link.label, link.href);
+    const tail = cur.slice(end);
+    const sep = tail.startsWith(' ') ? '' : ' ';
+    const value = cur.slice(0, trigger.start) + md + sep + tail;
+    const caret = trigger.start + md.length + sep.length;
+    writeText(value);
+    setCaretPos(caret);
+    editor.setFocus(focusReq(id, caret));
+  }
+
+  /** ⌘/Ctrl+K: link the selection (or insert a link at the caret). */
+  function openLinkDialog() {
+    const el = inputRef.current;
+    // Web: read the live selection (onSelectionChange can lag behind a keyboard/mouse selection).
+    const { start, end } = typeof el?.selectionStart === 'number' ? { start: el.selectionStart, end: el.selectionEnd } : sel.current;
+    editor.openLink({
+      text: draftRef.current,
+      start,
+      end,
+      afterBlockId: id,
+      apply: (value, caret) => {
+        updateBlock(id, { text: value });
+        editor.setFocus(focusReq(id, caret));
+      },
+    });
+  }
+
   // Focus + caret placement whenever this block is asked to take focus.
   useEffect(() => {
     if (!focused || !editor.focus) return;
@@ -281,7 +338,7 @@ export const BlockRow = memo(function BlockRow({
     if (empty && type === 'text') removeBlock(id);
     const last = getBlock(r.ids[r.ids.length - 1] ?? '');
     editor.setFocus(last && isTextType(last.type) ? focusReq(r.ids[r.ids.length - 1], 'end') : null);
-    if (r.asTitles) editor.notify(`${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} pasted as title only.`);
+    if (r.asTitles) editor.notify(`${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} pasted as a link.`);
   }
 
   function pasteBlocks(blocks: PasteBlock[], before: string, after: string) {
@@ -305,6 +362,15 @@ export const BlockRow = memo(function BlockRow({
       const html = e.clipboardData?.getData('text/html') ?? '';
       const before = el.value.slice(0, el.selectionStart ?? 0);
       const after = el.value.slice(el.selectionEnd ?? 0);
+      // A URL pasted over selected text links that text.
+      const href = asUrl(text);
+      if (href && (el.selectionEnd ?? 0) > (el.selectionStart ?? 0) && !html.includes('<img')) {
+        e.preventDefault();
+        const r = wrapLink(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0, href);
+        writeText(r.text);
+        editor.setFocus(focusReq(id, r.caret));
+        return;
+      }
       // Markdown in text/plain (Claude's copy button, .md files) or rich text/html (Jira,
       // Confluence, a selection in Claude chat or a web page) – whichever kept more structure.
       const choice = choosePaste(text, html ? htmlToBlocks(html) : null, before.trim() === '');
@@ -324,6 +390,17 @@ export const BlockRow = memo(function BlockRow({
       const prev = draftRef.current;
       const extra = value.startsWith(prev) ? value.slice(prev.length) : null;
       if (forwardIfStale(extra, false)) return;
+      // A URL pasted over selected text links that text.
+      const { start: s0, end: s1 } = sel.current;
+      if (type !== 'code' && s1 > s0) {
+        const inserted = value.slice(s0, value.length - (prev.length - s1));
+        const href = asUrl(inserted);
+        if (href && value === prev.slice(0, s0) + inserted + prev.slice(s1)) {
+          const r = wrapLink(prev, s0, s1, href);
+          writeText(r.text);
+          return editor.setFocus(focusReq(id, r.caret));
+        }
+      }
       // Native paste: find the inserted chunk; multi-line or Markdown-at-start → blocks.
       if (type !== 'code' && value.length - prev.length > 1) {
         let p = 0;
@@ -338,6 +415,10 @@ export const BlockRow = memo(function BlockRow({
       }
     }
     if (type !== 'code' && value.includes('\n')) {
+      // Enter (a single new line) while the page picker is open picks the highlighted page.
+      if (pickerOpen && !softBreak.current && value.length === draftRef.current.length + 1) {
+        return pickPage(pickOptions[pickIndex]);
+      }
       if (slashOpen) {
         const options = filterOptions(slashQuery);
         if (options[slashIndex]) pick(options[slashIndex].type);
@@ -354,6 +435,9 @@ export const BlockRow = memo(function BlockRow({
     }
     const f = applyShortcut(id, draftRef.current, value);
     if (f) return editor.setFocus(f);
+    // Web: the caret after this change (the page picker reads it on this render).
+    const el = inputRef.current;
+    if (Platform.OS === 'web' && typeof el?.selectionStart === 'number') setCaretPos(el.selectionStart);
     writeText(value);
   }
 
@@ -361,6 +445,7 @@ export const BlockRow = memo(function BlockRow({
   // there is no race between the native text and our split.
   function onSubmit() {
     if (forwardIfStale(null, true)) return;
+    if (pickerOpen) return pickPage(pickOptions[pickIndex]);
     if (slashOpen) {
       const options = filterOptions(slashQuery);
       if (options[slashIndex]) pick(options[slashIndex].type);
@@ -376,6 +461,25 @@ export const BlockRow = memo(function BlockRow({
     const key: string = e.nativeEvent.key;
     const ne = e.nativeEvent;
     const { start, end } = sel.current;
+    if ((key === 'k' || key === 'K') && (ne.metaKey || ne.ctrlKey) && !ne.altKey && type !== 'code') {
+      e.preventDefault?.();
+      return openLinkDialog();
+    }
+    if (pickerOpen) {
+      const n = Math.max(1, pickOptions.length);
+      if (key === 'ArrowDown' || key === 'ArrowUp') {
+        e.preventDefault?.();
+        return setPickIndex((i) => (i + (key === 'ArrowDown' ? 1 : n - 1)) % n);
+      }
+      if (key === 'Escape') {
+        e.preventDefault?.();
+        return setDismissedAt(trigger!.start);
+      }
+      if (key === 'Tab') {
+        e.preventDefault?.();
+        return pickPage(pickOptions[pickIndex]);
+      }
+    }
     if (slashOpen) {
       const n = filterOptions(slashQuery).length;
       if (key === 'ArrowDown') {
@@ -456,7 +560,12 @@ export const BlockRow = memo(function BlockRow({
               value={text}
               onChangeText={onChangeText}
               onKeyPress={onKeyPress}
-              onSelectionChange={(e) => (sel.current = e.nativeEvent.selection)}
+              onSelectionChange={(e) => {
+                const s = e.nativeEvent.selection;
+                sel.current = s;
+                lastSelection[id] = s;
+                if (s.end !== caretPos && (draftRef.current.includes('[[') || draftRef.current.includes('@'))) setCaretPos(s.end);
+              }}
               onBlur={() => {
                 setTimeout(() => {
                   if (editor.getFocusId() === id && !hasFocus(inputRef.current)) {
@@ -505,6 +614,7 @@ export const BlockRow = memo(function BlockRow({
           </Pressable>
         )}
         {slashOpen && <SlashMenu query={slashQuery} active={slashIndex} onPick={pick} t={t} />}
+        {pickerOpen && <PagePicker options={pickOptions} active={pickIndex} onPick={pickPage} onHover={setPickIndex} />}
       </View>
     );
   };

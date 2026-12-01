@@ -41,6 +41,7 @@
     "desktop:build": "tauri build",
     "test:paste": "node --experimental-strip-types --no-warnings scripts/check-paste-markdown.ts && node --experimental-strip-types --no-warnings scripts/check-paste-html.ts",
     "test:tables": "node --experimental-strip-types --no-warnings scripts/check-markdown-table.ts",
+    "test:links": "node --experimental-strip-types --no-warnings scripts/check-links.ts",
     "lint": "expo lint"
   },
   "private": true,

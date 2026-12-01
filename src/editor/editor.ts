@@ -11,6 +11,9 @@ export type FocusRequest = { id: string; caret: number | 'end'; n: number };
 
 const CONTINUING: BlockType[] = ['bullet', 'numbered', 'todo', 'task'];
 
+/** Last text selection of each block while editing ("Link…" in the block menu / toolbar uses it). */
+export const lastSelection: Record<string, { start: number; end: number }> = {};
+
 let seq = 0;
 export const focusReq = (id: string, caret: number | 'end'): FocusRequest => ({ id, caret, n: ++seq });
 

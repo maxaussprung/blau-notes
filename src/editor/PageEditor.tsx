@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { router } from 'expo-router';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
 import {
-  addBlock, blockGroup, clipBlocks, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, pasteClipBlocks, setPageTitle,
+  addBlock, backlinks, blockGroup, clipBlocks, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, pasteClipBlocks, setPageTitle,
   trashBlocks, updateBlock,
 } from '@/data/model';
 import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
@@ -13,8 +14,9 @@ import { useShell } from '@/ui/shell';
 import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
 import { BlockRow } from './BlockRow';
-import { FocusRequest, focusReq, indent } from './editor';
+import { FocusRequest, focusReq, indent, lastSelection } from './editor';
 import { EditorApi, EditorContext } from './EditorContext';
+import { LinkDialog, LinkTarget } from './LinkPicker';
 
 const MAX_WIDTH = 720;
 
@@ -27,6 +29,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const [focus, setFocusState] = useState<FocusRequest | null>(null);
   const focusRef = useRef<FocusRequest | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
   const [width, setWidth] = useState(0);
   const titleRef = useRef<any>(null);
   const titleBoxRef = useRef<any>(null);
@@ -183,7 +186,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
           `Cut ${plural(items.length)} to the Trash – paste with ⌘/Ctrl+V` + (pages ? ' (sub-pages move along)' : '') + '.',
         );
       } else {
-        live.current.notify(`Copied ${plural(items.length)}` + (pages ? ' – sub-pages paste as their title' : '') + '.');
+        live.current.notify(`Copied ${plural(items.length)}` + (pages ? ' – sub-pages paste as links' : '') + '.');
       }
     };
     const onPaste = (e: ClipboardEvent) => {
@@ -197,7 +200,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       if (!target) return;
       const r = pasteClipBlocks(target.pageId, group[group.length - 1], items, getBlock(group[0])?.indent ?? 0);
       live.current.selectIds(r.ids);
-      if (r.asTitles) live.current.notify(`Pasted ${plural(r.ids.length)}; ${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} as title only.`);
+      if (r.asTitles) live.current.notify(`Pasted ${plural(r.ids.length)}; ${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} as links.`);
     };
 
     // Marquee: press in the empty area around the blocks (mouse only) and drag to select the
@@ -551,6 +554,23 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     moveGroup(d.group, d.beforeId);
   };
 
+  /** "Link…" for a text block: its last selection (or the end of the text). */
+  const openBlockLink = (blockId: string) => {
+    const b = getBlock(blockId);
+    if (!b || !isTextType(b.type) || b.type === 'code') return;
+    const s = lastSelection[blockId] ?? { start: b.text.length, end: b.text.length };
+    setLinkTarget({
+      text: b.text,
+      start: Math.min(s.start, b.text.length),
+      end: Math.min(s.end, b.text.length),
+      afterBlockId: blockId,
+      apply: (text: string, caret: number) => {
+        updateBlock(blockId, { text });
+        setFocus(focusReq(blockId, caret));
+      },
+    });
+  };
+
   const api: EditorApi = useMemo(
     () => ({
       pageId,
@@ -558,6 +578,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       getFocusId: () => focusRef.current?.id,
       setFocus,
       openMenu: (id) => setMenuFor(id),
+      openLink: setLinkTarget,
+      openBlockLink,
       notify,
       isWide,
       reorderMode,
@@ -674,6 +696,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
               )}
             </View>
             <Pressable onPress={clickBelow} style={{ flexGrow: 1, minHeight: 160 }} accessibilityLabel="Add a block" />
+            <Backlinks pageId={pageId} />
           </View>
           {marquee && (
             <View
@@ -718,6 +741,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
               const b = getBlock(focus!.id)!;
               setFocus(focusReq(addBlock(pageId, focus!.id, { indent: b.indent }), 0));
             }}
+            onLink={isTextType(focusedBlock.type) && focusedBlock.type !== 'code' ? () => openBlockLink(focus!.id) : undefined}
             onMenu={() => setMenuFor(focus!.id)}
             onDone={() => setFocus(null)}
           />
@@ -727,12 +751,14 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         blockId={menuFor}
         onClose={() => setMenuFor(null)}
         onReorder={!isWide ? () => setReorderMode(true) : undefined}
+        onLink={openBlockLink}
         onSelect={(id) => {
           setFocus(null);
           if (!isWide) setSelecting(true);
           selectBlock(id, 'only');
         }}
       />
+      <LinkDialog target={linkTarget} onClose={() => setLinkTarget(null)} />
     </EditorContext.Provider>
   );
 }
@@ -743,6 +769,7 @@ function EditToolbar(p: {
   onToggleCheckbox: () => void;
   onToggleTask: () => void;
   onNewBelow: () => void;
+  onLink?: () => void;
   onMenu: () => void;
   onDone: () => void;
 }) {
@@ -760,6 +787,7 @@ function EditToolbar(p: {
         <B label="☐" a11y="Toggle checkbox" onPress={p.onToggleCheckbox} />
         <B label="◎" a11y="Toggle to-do" onPress={p.onToggleTask} />
         <B label="↵" a11y="New block below" onPress={p.onNewBelow} />
+        {p.onLink && B({ label: '🔗', a11y: 'Link', onPress: p.onLink })}
         <B label="⋯" a11y="Block menu" onPress={p.onMenu} />
       </ScrollView>
       <Pressable onPress={p.onDone} style={{ paddingHorizontal: 14, paddingVertical: 10 }}>
@@ -812,6 +840,48 @@ function DragGhost({ id, top, count }: { id: string; top: number; count: number 
         {label}
       </Text>
       {count > 1 && <Text style={{ color: t.muted, fontSize: 12 }}>+{count - 1}</Text>}
+    </View>
+  );
+}
+
+/** "Linked from": live pages whose blocks or table cells link to this page (updates live). */
+function Backlinks({ pageId }: { pageId: string }) {
+  const t = useTheme();
+  // Re-read when blocks, cells or pages change; scanning text for "(page:<id>)" is cheap.
+  useTable('blocks');
+  useTable('tableCells');
+  useTable('pages');
+  useTable('spaces');
+  const list = backlinks(pageId);
+  if (!list.length) return null;
+  return (
+    <View style={{ borderTopWidth: 1, borderTopColor: t.border, marginTop: 8, paddingTop: 12, paddingBottom: 8 }}>
+      <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', marginBottom: 4 }}>
+        {`Linked from ${list.length} page${list.length === 1 ? '' : 's'}`}
+      </Text>
+      {list.map((p) => (
+        <Pressable
+          key={p.id}
+          accessibilityRole="link"
+          onPress={() => router.push(`/page/${p.id}` as any)}
+          style={({ hovered, pressed }: any) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 6,
+            paddingVertical: 6,
+            paddingHorizontal: 6,
+            marginHorizontal: -6,
+            borderRadius: 6,
+            backgroundColor: hovered || pressed ? t.hover : 'transparent',
+          })}
+        >
+          <Text style={{ fontSize: 13 }}>📄</Text>
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
+            <Text style={{ color: t.text, fontWeight: '500' }}>{p.path[p.path.length - 1]}</Text>
+            {p.path.length > 1 && <Text style={{ color: t.muted }}>{'  ' + p.path.slice(0, -1).join(' / ')}</Text>}
+          </Text>
+        </Pressable>
+      ))}
     </View>
   );
 }

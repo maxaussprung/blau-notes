@@ -16,11 +16,13 @@ export function BlockMenu({
   onClose,
   onReorder,
   onSelect,
+  onLink,
 }: {
   blockId: string | null;
   onClose: () => void;
   onReorder?: () => void;
   onSelect?: (id: string) => void;
+  onLink?: (id: string) => void;
 }) {
   const t = useTheme();
   const row = useRow('blocks', blockId ?? '__none__');
@@ -76,6 +78,7 @@ export function BlockMenu({
                   </Text>
                 </Pressable>
               )}
+              {onLink && isTextType(type) && type !== 'code' && Item({ label: '🔗  Link…', onPress: () => onLink(blockId) })}
               {onSelect && <Item label="☑︎  Select" onPress={() => onSelect(blockId)} />}
               {onReorder && <Item label="⇅  Drag to reorder" onPress={onReorder} />}
               <Item label="↑  Move up" onPress={() => moveBlock(blockId, -1)} />

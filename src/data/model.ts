@@ -1,10 +1,12 @@
 import { todayKey } from '@/lib/dueDate';
 import { newId } from '@/lib/id';
+import { linkMarkdown, linksToPage, matchScore, pageHref, pageLinkIds } from '@/lib/links';
 import { SPACE_COLOR_IDS, SpaceColor } from '@/ui/spaceColors';
 import { LIVE_BLOCKS, indexes, store } from './store';
 import { deleteTableData, fillTable, tableText } from './tables';
 
 export * from './tables';
+export { linkMarkdown, pageHref, pageIdOf, pageLinkIds, wrapLink } from '@/lib/links';
 
 export type BlockType =
   | 'text'
@@ -443,6 +445,60 @@ export function allPages(): { id: string; path: string[]; spaceId: string }[] {
     .sort((a, b) => a.path.join('/').localeCompare(b.path.join('/')));
 }
 
+// ---------- page links ----------
+// `[Title](page:<id>)` in block text or table cells (src/lib/links.ts). A link never owns its target:
+// only a `page` block does (childPageId), so links are ignored by trash, move, paste and delete.
+
+/** What a page link points at: a live page, one in the Trash (or under a trashed parent), or nothing. */
+export function pageLinkState(pageId: string): { state: 'live' | 'trashed' | 'missing'; title: string } {
+  const page = getPage(pageId);
+  if (!page) return { state: 'missing', title: '' };
+  return { state: isPageAlive(pageId) ? 'live' : 'trashed', title: String(page.title ?? '') };
+}
+
+/** Pages linked from a page's live blocks and table cells. */
+export function pageLinksOf(pageId: string): string[] {
+  const out = new Set<string>();
+  for (const id of liveBlockIds(pageId)) {
+    for (const p of pageLinkIds(String(store.getCell('blocks', id, 'text') ?? ''))) out.add(p);
+  }
+  for (const key of store.getRowIds('tableCells')) {
+    const blockId = String(store.getCell('tableCells', key, 'blockId') ?? '');
+    const b = getBlock(blockId);
+    if (!b || b.pageId !== pageId || b.trashedAt) continue;
+    for (const p of pageLinkIds(String(store.getCell('tableCells', key, 'text') ?? ''))) out.add(p);
+  }
+  return [...out];
+}
+
+/** Live pages (other than itself) whose live blocks or table cells link to `pageId`, sorted by path. */
+export function backlinks(pageId: string): { id: string; path: string[] }[] {
+  const sources = new Set<string>();
+  const consider = (blockId: string, text: string) => {
+    if (!linksToPage(text, pageId)) return;
+    const b = getBlock(blockId);
+    if (b && !b.trashedAt && b.pageId !== pageId) sources.add(b.pageId);
+  };
+  for (const id of store.getRowIds('blocks')) consider(id, String(store.getCell('blocks', id, 'text') ?? ''));
+  for (const key of store.getRowIds('tableCells')) {
+    consider(String(store.getCell('tableCells', key, 'blockId') ?? ''), String(store.getCell('tableCells', key, 'text') ?? ''));
+  }
+  return [...sources]
+    .filter((id) => isPageAlive(id))
+    .map((id) => ({ id, path: pagePath(id).map((p) => getPage(p)?.title || 'Untitled') }))
+    .sort((a, b) => a.path.join('/').localeCompare(b.path.join('/')));
+}
+
+/** Live pages matching a title query (any space), best matches first – for the link picker. */
+export function searchPages(query: string, limit = 8): { id: string; title: string; path: string[] }[] {
+  return allPages()
+    .map((p) => ({ ...p, title: p.path[p.path.length - 1], score: matchScore(p.path[p.path.length - 1], query) }))
+    .filter((p) => p.score > 0)
+    .sort((a, b) => b.score - a.score || a.path.length - b.path.length || a.title.localeCompare(b.title))
+    .slice(0, limit)
+    .map(({ id, title, path }) => ({ id, title, path }));
+}
+
 export type PasteBlock = {
   type: BlockType;
   text: string;
@@ -538,7 +594,7 @@ export function clipBlocks(ids: string[]): ClipBlock[] {
 /**
  * Paste copied blocks after `afterId` (null = top of the page), indented relative to `baseIndent`.
  * A page has exactly one owner block, so sub-pages are never duplicated: one that was cut (its
- * block is still in the Trash) moves here; otherwise it becomes a text line with its title.
+ * block is still in the Trash) moves here; otherwise it becomes a text line linking to it (`page:`).
  */
 export function pasteClipBlocks(
   pageId: string, afterId: string | null, items: ClipBlock[], baseIndent: number,
@@ -560,7 +616,12 @@ export function pasteClipBlocks(
           continue;
         }
         asTitles++;
-        last = addBlock(pageId, last, { type: 'text', text: `📄 ${it.subpage?.title || 'Untitled'}`, indent });
+        // Not moved: a link to the page (which never owns it), or just its title if it's gone.
+        const target = it.subpage?.pageId;
+        const text = target && getPage(target)
+          ? linkMarkdown(it.subpage?.title || 'Untitled', pageHref(target))
+          : `📄 ${it.subpage?.title || 'Untitled'}`;
+        last = addBlock(pageId, last, { type: 'text', text, indent });
         ids.push(last);
         continue;
       }

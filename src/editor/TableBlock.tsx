@@ -18,6 +18,7 @@ import {
 } from '@/data/model';
 import { indexes, TABLE_COLS, TABLE_ROWS } from '@/data/store';
 import { selectableText, webData } from '@/lib/desktop';
+import { asUrl, wrapLink } from '@/lib/links';
 import { InlineMarkdown } from '@/lib/markdown';
 import { Theme, useTheme } from '@/ui/theme';
 import { focusReq, nextTextBlock, prevTextBlock } from './editor';
@@ -98,9 +99,29 @@ const Cell = memo(function Cell({
   const inputRef = useRef<any>(null);
   const sel = useRef({ start: 0, end: 0 });
   const textRef = useRef(text);
+  const writeRef = useRef(write);
   useEffect(() => {
     textRef.current = text;
+    writeRef.current = write;
   });
+
+  // Web: a URL pasted over selected text links that text.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!active || Platform.OS !== 'web' || !el?.addEventListener) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const href = asUrl(e.clipboardData?.getData('text/plain') ?? '');
+      const a = el.selectionStart ?? 0;
+      const b = el.selectionEnd ?? 0;
+      if (!href || b <= a) return;
+      e.preventDefault();
+      const r = wrapLink(el.value, a, b, href);
+      writeRef.current(r.text);
+      setTimeout(() => setCaret(el, r.caret), 0);
+    };
+    el.addEventListener('paste', onPaste);
+    return () => el.removeEventListener('paste', onPaste);
+  }, [active]);
 
   useEffect(() => {
     if (!active) return;
@@ -152,12 +173,14 @@ const Cell = memo(function Cell({
               onSelectionChange={(e) => (sel.current = e.nativeEvent.selection)}
               onKeyPress={(e: any) => {
                 const ne = e.nativeEvent;
+                const el = inputRef.current;
+                const live = typeof el?.selectionStart === 'number' ? { start: el.selectionStart, end: el.selectionEnd } : sel.current;
                 const handled = onKey(pos, {
                   key: ne.key,
                   shift: !!ne.shiftKey,
                   mod: !!(ne.metaKey || ne.ctrlKey),
-                  start: sel.current.start,
-                  end: sel.current.end,
+                  start: live.start,
+                  end: live.end,
                   text: draft,
                 });
                 if (handled) e.preventDefault?.();
@@ -266,6 +289,19 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
     const lastR = rs.length - 1;
     const lastC = cs.length - 1;
     const collapsed = k.start === k.end;
+    if ((k.key === 'k' || k.key === 'K') && k.mod) {
+      editor.openLink({
+        text: k.text,
+        start: k.start,
+        end: k.end,
+        afterBlockId: id,
+        apply: (value, caret) => {
+          setCellText(id, r, c, value);
+          go(r, c, caret);
+        },
+      });
+      return true;
+    }
     switch (k.key) {
       case 'Tab':
         if (k.shift) {
