@@ -109,7 +109,7 @@ export function pageIdOf(path: string): string | undefined {
   return m && getPage(m[1]) ? m[1] : undefined;
 }
 
-const TYPE_NAME: Record<string, string> = { todo: 'checkbox', task: 'space checkbox', page: 'sub-page' };
+const TYPE_NAME: Record<string, string> = { todo: 'checkbox', task: 'to-do', page: 'sub-page' };
 
 /** e.g. "h1 (12 chars) · checkbox ✓ (40) · ↳ bullet (8) · code (3 lines)" – types only, never text. */
 function structure(pageId: string): string {
@@ -136,8 +136,8 @@ function blockMarkdown(b: Block, n: number, id: string): string {
     case 'h3': return `### ${text}`;
     case 'bullet': return `${pad}- ${text}`;
     case 'numbered': return `${pad}${n}. ${text}`;
-    case 'todo':
-    case 'task': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}`;
+    case 'todo': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}`;
+    case 'task': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}${b.due ? ` (due ${b.due})` : ''}`;
     case 'quote': return `${pad}> ${text}`;
     case 'code': return '```\n' + b.text + '\n```';
     case 'divider': return '---';

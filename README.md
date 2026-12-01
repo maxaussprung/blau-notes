@@ -42,7 +42,7 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
 
 - **Space** – a workspace. Each space *is* a root page (the space's name is the root page's title).
 - **Page** – a list of blocks. A **sub-page is a block** inside its parent page; nothing exists loose.
-- **Blocks** – text, H1–H3, bulleted/numbered lists, checkbox, **space checkbox**, quote, code, divider,
+- **Blocks** – text, H1–H3, bulleted/numbered lists, checkbox, **to-do**, quote, code, divider,
   image (drag the right edge to resize), table, sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile toolbar).
 - **Table** – `/table` inserts 3×3 with a header row. Cells hold inline Markdown (Shift+Enter for a line break).
   Tab / Shift+Tab move between cells (Tab in the last cell adds a row), Enter goes to the cell below (from the last
@@ -50,8 +50,13 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
   (header row, delete row / column); phone: long-press a cell or ⋯ in the toolbar. Wide tables scroll sideways.
   Pasted Markdown / HTML tables (Jira, Confluence, Claude, Google Docs) become table blocks; copying a table block
   gives a Markdown table, an HTML table, and the exact cells for pasting back into the app.
-- **Space checkbox** – a checkbox that also appears in the global **To-dos** view (sidebar), grouped by space and page.
-  Completed ones are hidden by default (toggle "Show completed").
+- **To-do** (round, in the space's colour) – unlike a plain **checkbox**, which stays on its page, a to-do also
+  appears in the global **To-dos** view (sidebar), grouped by space and page. Completed ones are hidden by default
+  (toggle "Show completed"). A to-do can have a **due date** (block menu → Due date…, or the date / calendar button in
+  To-dos): shown after its text as "Today", "Tomorrow", "Mon 8 Dec" or "3 Dec" – in the space's colour when due today,
+  red when overdue, grey otherwise. Stored as a plain `YYYY-MM-DD` date (`due` cell, no time zone). To-dos lists open
+  ones by due date (overdue, today, later, then undated) and pages with the most urgent to-do first. Copying a to-do
+  gives `- [ ] text (due 2026-12-08)`.
 - **Backups** – Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder
   (iOS: Files app → Notes → Backups; desktop/Chromium: a folder you choose). Keeps the last 30.
 - **Trash** – deleting a block, sub-page or space moves it to the Trash; restoring brings it back in place with
@@ -73,7 +78,7 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
 | `- ` / `* ` | bulleted list |
 | `1. ` | numbered list |
 | `[] ` | checkbox |
-| `() ` | space checkbox |
+| `() ` | to-do (also `/todo`) |
 | `> ` | quote |
 | ```` ``` ```` | code block (⌘/Ctrl+Enter to leave) |
 | `---` | divider |

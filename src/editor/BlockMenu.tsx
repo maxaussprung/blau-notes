@@ -1,13 +1,16 @@
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRow } from 'tinybase/ui-react';
 import { BlockType, isTextType, moveBlock, trashBlock, updateBlock } from '@/data/model';
+import { formatDue, isDateKey } from '@/lib/dueDate';
+import { DuePicker, setDue } from '@/ui/DueDate';
+import { usePageSpaceColor } from '@/ui/spaceColors';
 import { useTheme } from '@/ui/theme';
 import { BLOCK_OPTIONS, indent } from './editor';
 import { TableMenuItems } from './TableBlock';
 
-/** Block actions: turn into, move, indent, resize, delete (→ Trash). */
+/** Block actions: due date (to-dos), turn into, move, indent, resize, delete (→ Trash). */
 export function BlockMenu({
   blockId,
   onClose,
@@ -22,6 +25,11 @@ export function BlockMenu({
   const t = useTheme();
   const row = useRow('blocks', blockId ?? '__none__');
   const type = row.type as BlockType | undefined;
+  const spaceColor = usePageSpaceColor(row.pageId as string | undefined);
+  // "Due date…" swaps the menu for the date picker in the same dialog.
+  const [pickingFor, setPickingFor] = useState<string | null>(null);
+  const picking = !!blockId && pickingFor === blockId;
+  const due = String(row.due ?? '');
 
   const Item = ({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) => (
     <Pressable
@@ -45,9 +53,29 @@ export function BlockMenu({
           onPress={() => {}}
           style={{ backgroundColor: t.card, borderRadius: 12, width: '100%', maxWidth: 360, maxHeight: '85%', alignSelf: 'center', overflow: 'hidden' }}
         >
-          {blockId && type && (
+          {blockId && type && picking && (
+            <DuePicker
+              value={due}
+              color={spaceColor}
+              onPick={(k) => {
+                setDue(blockId, k);
+                onClose();
+              }}
+            />
+          )}
+          {blockId && type && !picking && (
             <ScrollView>
               {type === 'page' && <Item label="📄  Open page" onPress={() => router.push(`/page/${row.childPageId}` as any)} />}
+              {type === 'task' && (
+                <Pressable
+                  onPress={() => setPickingFor(blockId)}
+                  style={({ pressed }) => ({ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: pressed ? t.hover : 'transparent' })}
+                >
+                  <Text style={{ color: t.text, fontSize: 15 }}>
+                    {`📅  Due date…${isDateKey(due) ? `  (${formatDue(due)})` : ''}`}
+                  </Text>
+                </Pressable>
+              )}
               {onSelect && <Item label="☑︎  Select" onPress={() => onSelect(blockId)} />}
               {onReorder && <Item label="⇅  Drag to reorder" onPress={onReorder} />}
               <Item label="↑  Move up" onPress={() => moveBlock(blockId, -1)} />

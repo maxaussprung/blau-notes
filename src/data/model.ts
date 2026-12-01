@@ -1,3 +1,4 @@
+import { todayKey } from '@/lib/dueDate';
 import { newId } from '@/lib/id';
 import { SPACE_COLOR_IDS, SpaceColor } from '@/ui/spaceColors';
 import { LIVE_BLOCKS, indexes, store } from './store';
@@ -12,8 +13,8 @@ export type BlockType =
   | 'h3'
   | 'bullet'
   | 'numbered'
-  | 'todo' // normal checkbox – lives only on its page
-  | 'task' // space checkbox – also listed in the global To-do view
+  | 'todo' // "Checkbox" – lives only on its page
+  | 'task' // "To-do" – also listed in the global To-dos view, can have a due date
   | 'quote'
   | 'code'
   | 'divider'
@@ -26,6 +27,8 @@ export type Block = {
   type: BlockType;
   text: string;
   checked: boolean;
+  /** to-do ('task'): due date 'YYYY-MM-DD' (no time, timezone-stable), '' = none (src/lib/dueDate.ts). */
+  due: string;
   indent: number;
   order: number;
   childPageId: string;
@@ -62,7 +65,7 @@ export function getBlock(id: string): Block | undefined {
   if (!store.hasRow('blocks', id)) return undefined;
   const r = store.getRow('blocks', id) as Partial<Block>;
   return {
-    pageId: '', type: 'text', text: '', checked: false, indent: 0, order: 0, childPageId: '',
+    pageId: '', type: 'text', text: '', checked: false, due: '', indent: 0, order: 0, childPageId: '',
     image: '', imageWidth: 1, imageAspect: 1.5, tableHeader: false, trashedAt: 0, createdAt: 0, updatedAt: 0,
     ...r,
   } as Block;
@@ -446,6 +449,8 @@ export type PasteBlock = {
   indent: number;
   checked?: boolean;
   image?: string;
+  /** to-do: due date 'YYYY-MM-DD'. */
+  due?: string;
   /** table: rows of cell text and whether the first row is a header. */
   rows?: string[][];
   header?: boolean;
@@ -520,6 +525,7 @@ export function clipBlocks(ids: string[]): ClipBlock[] {
   return group.map((id) => {
     const b = getBlock(id)!;
     const base: ClipBlock = { type: b.type, text: b.text, indent: b.indent - min, checked: b.checked };
+    if (b.type === 'task' && b.due) return { ...base, due: b.due };
     if (b.type === 'image') return { ...base, image: b.image, imageWidth: b.imageWidth, imageAspect: b.imageAspect };
     if (b.type === 'table') return { ...base, rows: tableText(id), header: b.tableHeader };
     if (b.type === 'page') {
@@ -562,6 +568,7 @@ export function pasteClipBlocks(
         type: it.type, text: it.text, indent, checked: !!it.checked,
         ...(it.type === 'image' ? { image: it.image ?? '', imageWidth: it.imageWidth ?? 1, imageAspect: it.imageAspect ?? 1.5 } : {}),
         ...(it.type === 'table' ? { tableHeader: !!it.header } : {}),
+        ...(it.type === 'task' && it.due ? { due: it.due } : {}),
       });
       fillPastedTable(last, it);
       ids.push(last);
@@ -602,8 +609,8 @@ export function seedIfEmpty(): string | undefined {
     add('h1', 'Welcome 👋');
     add('text', 'This space is a **root page**. Everything you create lives inside a page – nothing is loose.');
     add('text', 'Type `/` in an empty block to pick a block type, or use shortcuts like `#`, `-`, `1.`, `[]`, `()`, `>` followed by a space.');
-    add('task', 'Try a space checkbox – it also shows up in **To-dos** in the sidebar');
-    add('todo', 'Normal checkboxes stay on their page');
+    add('task', 'Try a to-do – it also shows up in **To-dos** in the sidebar. Tap its due date to change it', { due: todayKey() });
+    add('todo', 'Checkboxes stay on their page');
     add('bullet', 'Press Tab / Shift+Tab (or the toolbar on mobile) to indent');
     add('bullet', 'Like this', { indent: 1 });
     const sub = addSubpage(rootPageId, last, 'Getting started');

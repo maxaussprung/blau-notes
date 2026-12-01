@@ -5,15 +5,35 @@ import { Pressable, ScrollView, Text, useColorScheme, View } from 'react-native'
 import { useTable } from 'tinybase/ui-react';
 import { isPageAlive, liveSpaceIds, pagePath, updateBlock } from '@/data/model';
 import { store } from '@/data/store';
+import { dueStatus, isDateKey } from '@/lib/dueDate';
 import { InlineMarkdown } from '@/lib/markdown';
+import { DueDateModal, DueLabel, useToday } from '@/ui/DueDate';
 import { Header } from '@/ui/Header';
 import { Toggle } from '@/ui/Toggle';
+import { CalendarIcon } from '@/ui/icons';
 import { resolveSpaceColor } from '@/ui/spaceColors';
 import { useTheme } from '@/ui/theme';
 
-type Item = { id: string; text: string; checked: boolean; pageId: string };
+type Item = { id: string; text: string; checked: boolean; pageId: string; due: string; order: number };
 
-/** All space checkboxes from every space, grouped by space and page. */
+/**
+ * Open before completed; then by due date (overdue → today → later, as 'YYYY-MM-DD' sorts by date);
+ * undated after dated; ties keep their order on the page.
+ */
+function compareItems(a: Item, b: Item): number {
+  if (a.checked !== b.checked) return a.checked ? 1 : -1;
+  if (!a.checked && a.due !== b.due) {
+    if (!a.due) return 1;
+    if (!b.due) return -1;
+    return a.due < b.due ? -1 : 1;
+  }
+  return a.order - b.order;
+}
+
+/** Earliest open due date of a list ('' if none) – pages with the most urgent to-do come first. */
+const earliest = (items: Item[]) => items.find((i) => !i.checked && i.due)?.due ?? '';
+
+/** All to-dos from every space, grouped by space and page, most urgent first within each space. */
 export default function TodosScreen() {
   const t = useTheme();
   const blocks = useTable('blocks');
@@ -21,24 +41,37 @@ export default function TodosScreen() {
   const spaces = useTable('spaces');
   const dark = useColorScheme() === 'dark';
   const [showDone, setShowDone] = useState(false);
+  const [dueFor, setDueFor] = useState<string | null>(null);
+  const today = useToday();
 
   const bySpace = new Map<string, Map<string, Item[]>>();
   let open = 0;
   let done = 0;
+  let overdue = 0;
   for (const [id, b] of Object.entries(blocks)) {
     if (b.type !== 'task' || b.trashedAt) continue;
     const pageId = String(b.pageId);
     if (!isPageAlive(pageId)) continue;
     b.checked ? done++ : open++;
+    if (dueStatus(b.due, !!b.checked, today) === 'overdue') overdue++;
     if (b.checked && !showDone) continue;
     const spaceId = String(pages[pageId]?.spaceId ?? '');
     if (!bySpace.has(spaceId)) bySpace.set(spaceId, new Map());
     const byPage = bySpace.get(spaceId)!;
     if (!byPage.has(pageId)) byPage.set(pageId, []);
-    byPage.get(pageId)!.push({ id, text: String(b.text ?? ''), checked: !!b.checked, pageId });
+    byPage.get(pageId)!.push({
+      id, text: String(b.text ?? ''), checked: !!b.checked, pageId, due: isDateKey(b.due) ? b.due : '', order: Number(b.order ?? 0),
+    });
   }
-  for (const byPage of bySpace.values())
-    for (const list of byPage.values()) list.sort((a, b) => Number(blocks[a.id].order) - Number(blocks[b.id].order));
+  for (const byPage of bySpace.values()) for (const list of byPage.values()) list.sort(compareItems);
+  /** Pages of a space: the one with the earliest open due date first, undated pages after (in page order). */
+  const pagesOf = (spaceId: string) =>
+    [...bySpace.get(spaceId)!.entries()].sort(([pa, a], [pb, b]) => {
+      const ea = earliest(a);
+      const eb = earliest(b);
+      if (ea !== eb) return !ea ? 1 : !eb ? -1 : ea < eb ? -1 : 1;
+      return 0; // stable: undated pages keep their order
+    });
 
   const spaceOrder = liveSpaceIds();
   const title = (pageId: string) => String(pages[pageId]?.title || 'Untitled');
@@ -54,7 +87,7 @@ export default function TodosScreen() {
       <ScrollView contentContainerStyle={{ padding: 20, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
         <Text style={{ color: t.text, fontSize: 30, fontWeight: '700' }}>To-dos</Text>
         <Text style={{ color: t.muted, fontSize: 14, marginTop: 4, marginBottom: 16 }}>
-          {open} open · Space checkboxes from all your pages. Add one on any page with “/space” or “() ”.
+          {open} open{overdue ? ` · ${overdue} overdue` : ''} · To-dos from all your pages, the most urgent first. Add one on any page with “/todo” or “() ”.
         </Text>
         {bySpace.size === 0 && (
           <Text style={{ color: t.muted, fontSize: 15, marginTop: 24 }}>Nothing to do{done && !showDone ? ' – all done 🎉' : ''}.</Text>
@@ -72,7 +105,7 @@ export default function TodosScreen() {
                     {title(root)}
                   </Text>
                 </View>
-                {[...bySpace.get(spaceId)!.entries()].map(([pageId, items]) => (
+                {pagesOf(spaceId).map(([pageId, items]) => (
                   <View key={pageId} style={{ marginBottom: 10 }}>
                     <Pressable onPress={() => router.push(`/page/${pageId}` as any)}>
                       <Text style={{ color: t.muted, fontSize: 13, marginBottom: 2 }}>
@@ -96,6 +129,21 @@ export default function TodosScreen() {
                             }}
                           />
                         </Pressable>
+                        <View style={{ height: 24, justifyContent: 'center', marginLeft: 8, flexShrink: 0 }}>
+                          {it.due ? (
+                            <DueLabel due={it.due} checked={it.checked} spaceColor={color} onPress={() => setDueFor(it.id)} fontSize={14} />
+                          ) : (
+                            <Pressable
+                              onPress={() => setDueFor(it.id)}
+                              hitSlop={8}
+                              accessibilityRole="button"
+                              accessibilityLabel="Set due date"
+                              style={({ hovered, pressed }: any) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered || pressed ? t.hover : 'transparent' })}
+                            >
+                              <CalendarIcon size={15} color={t.faint} />
+                            </Pressable>
+                          )}
+                        </View>
                       </View>
                     ))}
                   </View>
@@ -104,6 +152,7 @@ export default function TodosScreen() {
             );
           })}
       </ScrollView>
+      <DueDateModal blockId={dueFor} onClose={() => setDueFor(null)} />
     </View>
   );
 }
