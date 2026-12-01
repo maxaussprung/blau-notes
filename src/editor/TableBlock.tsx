@@ -7,6 +7,8 @@
  *  Shift+Enter       line break inside the cell
  *  ←/→ at text edge  previous / next cell;  ↑/↓ on the first / last line: cell above / below
  *  Esc               stop editing and select the table block
+ * Paste: a spreadsheet range (TSV), a Markdown/HTML table or a table block fills cells from the
+ * current one (adding rows/columns as needed); other text pastes into the cell.
  * Desktop: hover shows ＋ bars (add row / column) and a small toolbar (header row, delete row /
  * column for the active cell). Phone: long-press a cell or the toolbar's ⋯ → block menu items.
  */
@@ -16,10 +18,13 @@ import { useCell, useSliceRowIds } from 'tinybase/ui-react';
 import {
   addBlock, Axis, cellKey, deleteTableAxis, getBlock, insertTableAxis, setCellText, setTableHeader,
 } from '@/data/model';
-import { indexes, TABLE_COLS, TABLE_ROWS } from '@/data/store';
+import { indexes, store, TABLE_COLS, TABLE_ROWS } from '@/data/store';
+import { pastedGrid } from '@/lib/cellPaste';
 import { selectableText, webData } from '@/lib/desktop';
 import { asUrl, wrapLink } from '@/lib/links';
 import { InlineMarkdown } from '@/lib/markdown';
+import { htmlToBlocks } from '@/lib/pasteHtml';
+import { readBlocks } from './clipboard';
 import { Theme, useTheme } from '@/ui/theme';
 import { focusReq, nextTextBlock, prevTextBlock } from './editor';
 import { useEditor } from './EditorContext';
@@ -62,7 +67,7 @@ const cellText = (header: boolean, t: Theme): TextStyle => ({
 type KeyInfo = { key: string; shift: boolean; mod: boolean; start: number; end: number; text: string };
 
 const Cell = memo(function Cell({
-  blockId, r, c, width, header, active, caret, n, onKey, onSubmit, onPress, onLongPress, onFocusChange, onHover,
+  blockId, r, c, width, header, active, caret, n, onKey, onSubmit, onPress, onLongPress, onFocusChange, onHover, onPasteGrid,
 }: {
   blockId: string;
   r: string;
@@ -79,6 +84,8 @@ const Cell = memo(function Cell({
   onLongPress: () => void;
   onFocusChange: (pos: CellPos, focused: boolean) => void;
   onHover: (pos: CellPos) => void;
+  /** Fill cells from this one with a pasted grid. */
+  onPasteGrid: (pos: CellPos, grid: string[][]) => void;
 }) {
   const t = useTheme();
   const stored = (useCell('tableCells', cellKey(r, c), 'text') as string | undefined) ?? '';
@@ -100,28 +107,47 @@ const Cell = memo(function Cell({
   const sel = useRef({ start: 0, end: 0 });
   const textRef = useRef(text);
   const writeRef = useRef(write);
+  const gridRef = useRef(onPasteGrid);
   useEffect(() => {
     textRef.current = text;
     writeRef.current = write;
+    gridRef.current = onPasteGrid;
   });
 
-  // Web: a URL pasted over selected text links that text.
+  // Web: a URL pasted over selected text links that text; a table / spreadsheet range fills cells.
   useEffect(() => {
     const el = inputRef.current;
     if (!active || Platform.OS !== 'web' || !el?.addEventListener) return;
     const onPaste = (e: ClipboardEvent) => {
-      const href = asUrl(e.clipboardData?.getData('text/plain') ?? '');
+      const dt = e.clipboardData;
+      if (!dt) return;
+      const plain = dt.getData('text/plain') ?? '';
+      const href = asUrl(plain);
       const a = el.selectionStart ?? 0;
       const b = el.selectionEnd ?? 0;
-      if (!href || b <= a) return;
+      if (href && b > a) {
+        e.preventDefault();
+        const r = wrapLink(el.value, a, b, href);
+        writeRef.current(r.text);
+        setTimeout(() => setCaret(el, r.caret), 0);
+        return;
+      }
+      const own = readBlocks(dt);
+      const html = dt.getData('text/html');
+      const grid =
+        own?.length === 1 && own[0].type === 'table' && own[0].rows
+          ? own[0].rows
+          : own
+            ? null
+            : pastedGrid(plain, html ? htmlToBlocks(html) : null);
+      if (!grid || (grid.length === 1 && grid[0].length <= 1)) return;
       e.preventDefault();
-      const r = wrapLink(el.value, a, b, href);
-      writeRef.current(r.text);
-      setTimeout(() => setCaret(el, r.caret), 0);
+      e.stopPropagation();
+      gridRef.current({ r, c }, grid);
     };
     el.addEventListener('paste', onPaste);
     return () => el.removeEventListener('paste', onPaste);
-  }, [active]);
+  }, [active, r, c]);
 
   useEffect(() => {
     if (!active) return;
@@ -346,6 +372,23 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
     return false;
   }
 
+  /** Pasted grid → cells from `pos` rightwards/downwards, adding rows and columns as needed. */
+  function pasteGrid(pos: CellPos, grid: string[][]) {
+    const rs = [...rows];
+    const cs = [...cols];
+    const ri = Math.max(0, rs.indexOf(pos.r));
+    const ci = Math.max(0, cs.indexOf(pos.c));
+    const width = Math.max(...grid.map((g) => g.length));
+    store.transaction(() => {
+      while (rs.length < ri + grid.length) rs.push(insertTableAxis(id, 'tableRows', rs[rs.length - 1]));
+      while (cs.length < ci + width) cs.push(insertTableAxis(id, 'tableCols', cs[cs.length - 1]));
+      grid.forEach((row, i) => row.forEach((v, j) => setCellText(id, rs[ri + i], cs[ci + j], v)));
+    });
+    const lastR = rs[ri + grid.length - 1];
+    const lastC = cs[ci + (grid[grid.length - 1].length || 1) - 1];
+    go(lastR, lastC, 'end');
+  }
+
   // Native Return: move down like Enter.
   const onSubmit = (pos: CellPos) => onKey(pos, { key: 'Enter', shift: false, mod: false, start: 0, end: 0, text: '' });
 
@@ -463,6 +506,7 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
                       onLongPress={() => editor.openMenu(id)}
                       onFocusChange={onFocusChange}
                       onHover={onHover}
+                      onPasteGrid={pasteGrid}
                     />
                   ))}
                 </View>

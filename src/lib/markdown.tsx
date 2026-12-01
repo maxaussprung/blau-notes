@@ -4,10 +4,10 @@ import { Text, TextStyle } from 'react-native';
 import { pageLinkState } from '@/data/model';
 import { store } from '@/data/store';
 import { openUrl } from './openUrl';
-import { pageIdOf, tokenize } from './links';
+import { type Inline, pageIdOf, parseInline, safeHref } from './links';
 import { mono, Theme } from '@/ui/theme';
 
-export { tokenize } from './links';
+export { parseInline, tokenize } from './links';
 
 /** Current title + liveness of a link target, re-rendered when either changes. */
 function usePageLink(pageId: string): string {
@@ -47,43 +47,45 @@ function PageLink({ pageId, theme }: { pageId: string; theme: Theme }) {
   );
 }
 
-/** Renders inline markdown (bold, italic, code, strike, links, page links, bare URLs) as nested <Text>. */
+/** Renders inline markdown (nested bold, italic, code, strike, links, page links, bare URLs) as nested <Text>. */
 export function InlineMarkdown({ text, theme, style }: { text: string; theme: Theme; style?: TextStyle }) {
-  const tokens = tokenize(text);
-  return (
-    <Text style={style}>
-      {tokens.map((tok, i) => {
-        switch (tok.t) {
-          case 'bold':
-            return <Text key={i} style={{ fontWeight: '700' }}>{tok.v}</Text>;
-          case 'italic':
-            return <Text key={i} style={{ fontStyle: 'italic' }}>{tok.v}</Text>;
-          case 'strike':
-            return <Text key={i} style={{ textDecorationLine: 'line-through' }}>{tok.v}</Text>;
-          case 'code':
-            return (
-              <Text key={i} style={{ fontFamily: mono, backgroundColor: theme.codeBg, color: theme.danger, fontSize: (style?.fontSize ?? 16) * 0.88 }}>
-                {tok.v}
-              </Text>
-            );
-          case 'link': {
-            const pageId = pageIdOf(tok.href);
-            if (pageId) return <PageLink key={i} pageId={pageId} theme={theme} />;
-            return (
-              <Text
-                key={i}
-                accessibilityRole="link"
-                style={{ color: theme.accent, textDecorationLine: 'underline' }}
-                onPress={() => openUrl(tok.href)}
-              >
-                {tok.v}
-              </Text>
-            );
-          }
-          default:
-            return tok.v;
+  const fontSize = style?.fontSize ?? 16;
+  const render = (nodes: Inline[]): React.ReactNode[] =>
+    nodes.map((n, i) => {
+      switch (n.t) {
+        case 'text':
+          return n.v;
+        case 'bold':
+          return <Text key={i} style={{ fontWeight: '700' }}>{render(n.c)}</Text>;
+        case 'italic':
+          return <Text key={i} style={{ fontStyle: 'italic' }}>{render(n.c)}</Text>;
+        case 'strike':
+          return <Text key={i} style={{ textDecorationLine: 'line-through' }}>{render(n.c)}</Text>;
+        case 'code':
+          return (
+            <Text key={i} style={{ fontFamily: mono, backgroundColor: theme.codeBg, color: theme.danger, fontSize: fontSize * 0.88 }}>
+              {n.v}
+            </Text>
+          );
+        case 'link': {
+          const pageId = pageIdOf(n.href);
+          if (pageId) return <PageLink key={i} pageId={pageId} theme={theme} />;
+          const label = n.c.length ? render(n.c) : n.href;
+          const href = safeHref(n.href);
+          // Not an openable scheme (javascript:, data:, relative…): plain text, nothing to press.
+          if (!href) return <Text key={i}>{label}</Text>;
+          return (
+            <Text
+              key={i}
+              accessibilityRole="link"
+              style={{ color: theme.accent, textDecorationLine: 'underline' }}
+              onPress={() => openUrl(href)}
+            >
+              {label}
+            </Text>
+          );
         }
-      })}
-    </Text>
-  );
+      }
+    });
+  return <Text style={style}>{render(parseInline(text))}</Text>;
 }

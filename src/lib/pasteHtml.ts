@@ -3,6 +3,7 @@
  * The converter only needs a tiny DOM subset (see DomNode), so it runs on a DOMParser document
  * in the browser and on a minimal parsed tree in the node check script. No app imports.
  */
+import { safeHref } from './links.ts';
 import { looksLikeMarkdown, parseMarkdown, type PastedBlock, tableToBlocks } from './pasteMarkdown.ts';
 
 export type DomNode = {
@@ -19,7 +20,30 @@ const BLOCK = new Set([
   'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'HR', 'HTML', 'LI', 'MAIN', 'NAV', 'OL', 'P',
   'PRE', 'SECTION', 'SUMMARY', 'TABLE', 'TBODY', 'TD', 'TFOOT', 'TH', 'THEAD', 'TR', 'UL',
 ]);
-const SKIP = new Set(['HEAD', 'SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'META', 'LINK', 'TITLE', 'SVG', 'BUTTON', 'COLGROUP', 'CANVAS']);
+const SKIP_TAGS = new Set([
+  'HEAD', 'SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'META', 'LINK', 'TITLE', 'SVG', 'BUTTON', 'COLGROUP', 'CANVAS', 'NAV',
+  'IFRAME', 'OBJECT', 'EMBED', 'SELECT', 'TEXTAREA', 'DIALOG',
+]);
+/**
+ * Page chrome and invisible things that a selection drags along: hidden elements, navigation,
+ * screen-reader-only text, "[edit]" section links, print-hidden bits, Wikipedia navboxes ("v t e"),
+ * short descriptions and reference back-links ("^ a b").
+ */
+const NOISE_CLASS =
+  /(?:^|\s)(?:mw-editsection|editsection|noprint|mw-empty-elt|navbox|navbar|shortdescription|mw-cite-backlink|mw-jump-link|toc|sr-only|visually-hidden|screen-reader-text|hidden)(?:\s|$)/i;
+const HIDDEN_STYLE = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i;
+const skipped = (n: DomNode) => {
+  if (n.nodeType !== 1) return false;
+  if (SKIP_TAGS.has(n.nodeName.toUpperCase())) return true;
+  const a = (k: string) => n.getAttribute?.(k) ?? null;
+  return (
+    a('hidden') !== null ||
+    a('aria-hidden') === 'true' ||
+    /^(navigation|banner|search|toolbar|menu|menubar)$/i.test(a('role') ?? '') ||
+    HIDDEN_STYLE.test(a('style') ?? '') ||
+    NOISE_CLASS.test(a('class') ?? '')
+  );
+};
 /** Children of a list item that become their own blocks under the item. */
 const STRUCTURAL = new Set(['UL', 'OL', 'PRE', 'TABLE', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR']);
 
@@ -31,12 +55,24 @@ const hasClass = (n: DomNode, re: RegExp) => re.test(attr(n, 'class') ?? '');
 const clean = (s: string) =>
   s.replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{2,}/g, '\n').trim();
 const imageSrc = (n: DomNode) => {
-  const src = attr(n, 'src') ?? '';
+  const src = (attr(n, 'src') ?? '').trim();
+  if (/^\/\/[^/]/.test(src)) return 'https:' + src; // protocol-relative (Wikipedia thumbnails)
   return /^(https?:\/\/|data:image\/)/i.test(src) ? src : null;
+};
+/** An href safe inside `[…](href)`: spaces encoded, parentheses only when unbalanced. */
+const hrefForMarkdown = (href: string) => {
+  const h = href.replace(/ /g, '%20');
+  return (h.match(/\(/g)?.length ?? 0) === (h.match(/\)/g)?.length ?? 0) ? h : h.replace(/\(/g, '%28').replace(/\)/g, '%29');
+};
+/** A link target worth keeping: http(s), mailto, tel (protocol-relative → https). Never javascript:/data:/… */
+const linkHref = (n: DomNode) => {
+  const raw = (attr(n, 'href') ?? '').trim();
+  const href = safeHref(/^\/\/[^/]/.test(raw) ? 'https:' + raw : raw);
+  return href && /^(https?:|mailto:|tel:)/i.test(href) ? href : null;
 };
 
 function some(n: DomNode, test: (d: DomNode) => boolean): boolean {
-  return kids(n).some((c) => isEl(c) && (test(c) || some(c, test)));
+  return kids(n).some((c) => isEl(c) && !skipped(c) && (test(c) || some(c, test)));
 }
 const hasBlockInside = (n: DomNode) => some(n, (d) => BLOCK.has(name(d)) || attr(d, 'data-task-state') !== null);
 
@@ -45,7 +81,8 @@ const isTaskList = (n: DomNode) =>
   attr(n, 'data-task-list-local-id') !== null || hasClass(n, /\b(inline-task-list|task-list|contains-task-list)\b/);
 const isList = (n: DomNode) => name(n) === 'UL' || name(n) === 'OL' || attr(n, 'data-task-list-local-id') !== null;
 
-type Marks = { b?: boolean; i?: boolean; s?: boolean; code?: boolean; link?: boolean };
+/** `cell`: inside a table cell, where lists become "• " lines (depth = list nesting). */
+type Marks = { b?: boolean; i?: boolean; s?: boolean; code?: boolean; link?: boolean; cell?: boolean; depth?: number };
 type Ctx = { indent: number; quote: boolean };
 
 function wrap(inner: string, m: string): string {
@@ -59,7 +96,7 @@ function wrap(inner: string, m: string): string {
 /** Raw text (code): keeps whitespace, <br> and line elements become newlines. */
 function rawText(n: DomNode): string {
   if (n.nodeType === 3) return (n.nodeValue ?? '').replace(/ /g, ' ');
-  if (!isEl(n) || SKIP.has(name(n))) return '';
+  if (!isEl(n) || skipped(n)) return '';
   if (name(n) === 'BR') return '\n';
   const inner = kids(n).map(rawText).join('');
   return BLOCK.has(name(n)) && inner && !inner.endsWith('\n') ? inner + '\n' : inner;
@@ -70,7 +107,7 @@ function inline(n: DomNode, m: Marks, images: PastedBlock[]): string {
   if (n.nodeType === 3) return (n.nodeValue ?? '').replace(/\s+/g, ' ');
   if (!isEl(n)) return '';
   const tag = name(n);
-  if (SKIP.has(tag) || tag === 'INPUT') return '';
+  if (skipped(n) || tag === 'INPUT') return '';
   if (tag === 'BR') return '\n';
   if (tag === 'IMG') {
     const src = imageSrc(n);
@@ -101,19 +138,37 @@ function inline(n: DomNode, m: Marks, images: PastedBlock[]): string {
       return t.trim() ? wrap(t, '`') : t;
     }
     case 'A': {
-      const href = attr(n, 'href') ?? '';
+      const href = linkHref(n);
       const text = inner({ ...m, link: true });
-      if (m.link || !/^(https?:|mailto:)/i.test(href) || !text.trim()) return text;
+      if (m.link || !href || !text.trim()) return text;
       const lead = text.match(/^\s*/)![0];
       const trail = text.match(/\s*$/)![0];
-      return `${lead}[${text.trim()}](${href.replace(/\)/g, '%29').replace(/ /g, '%20')})${trail}`;
+      return `${lead}[${text.trim()}](${hrefForMarkdown(href)})${trail}`;
     }
-    default: {
-      const s = inner(m);
-      // Block elements met while flattening (e.g. two <p> in one list item) are separate lines.
-      return BLOCK.has(tag) ? `\n${s}\n` : s;
+    case 'UL':
+    case 'OL': {
+      if (!m.cell) break;
+      // A list in a table cell: one "• item" (or "1. item") line per item, nested lists marked "◦".
+      const depth = m.depth ?? 0;
+      let k = 0;
+      const lines = kids(n).map((c) => {
+        if (!isEl(c) || skipped(c)) return '';
+        if (name(c) !== 'LI') return inline(c, { ...m, depth: depth + 1 }, images);
+        k++;
+        const mark = name(n) === 'OL' ? `${k}. ` : depth ? '◦ ' : '• ';
+        const body = kids(c).map((d) => inline(d, { ...m, depth: depth + 1 }, images)).join('');
+        const [first, ...rest] = body.replace(/^\s+/, '').split('\n');
+        return `\n${mark}${first}${rest.length ? '\n' + rest.join('\n') : ''}\n`;
+      });
+      return `\n${lines.join('')}\n`;
     }
+    case 'DT':
+      // Definition terms label what follows (Wikipedia's "Studio albums").
+      return `\n${wrap(inner(m), '**')}\n`;
   }
+  const s = inner(m);
+  // Block elements met while flattening (e.g. two <p> in one list item) are separate lines.
+  return BLOCK.has(tag) ? `\n${s}\n` : s;
 }
 
 class Converter {
@@ -138,7 +193,7 @@ class Converter {
         run.push(c);
         continue;
       }
-      if (!isEl(c) || SKIP.has(name(c))) continue;
+      if (!isEl(c) || skipped(c)) continue;
       const tag = name(c);
       if (BLOCK.has(tag) || tag === 'IMG' || attr(c, 'data-task-state') !== null || attr(c, 'data-task-list-local-id') !== null) {
         flush();
@@ -189,6 +244,13 @@ class Converter {
         return this.item(el, ctx, false, false);
       case 'TABLE':
         return this.table(el, ctx);
+      case 'DT': {
+        const images: PastedBlock[] = [];
+        const s = clean(kids(el).map((c) => inline(c, {}, images)).join(''));
+        if (s) this.out.push({ type: ctx.quote ? 'quote' : 'text', text: s.includes('\n') ? s : wrap(s, '**'), indent: ctx.indent });
+        for (const img of images) this.out.push({ ...img, indent: ctx.indent });
+        return;
+      }
       case 'IMG': {
         const src = imageSrc(el);
         if (src) this.out.push({ type: 'image', text: attr(el, 'alt') ?? '', indent: ctx.indent, image: src });
@@ -203,7 +265,7 @@ class Converter {
     const ordered = name(el) === 'OL';
     const tasks = isTaskList(el);
     for (const c of kids(el)) {
-      if (!isEl(c) || SKIP.has(name(c))) continue;
+      if (!isEl(c) || skipped(c)) continue;
       // Invalid but common: a nested list directly inside the list.
       if (isList(c)) this.list(c, { ...ctx, indent: Math.min(MAX_INDENT, ctx.indent + 1) });
       else if (name(c) === 'LI' || attr(c, 'data-task-state') !== null) this.item(c, ctx, ordered, tasks);
@@ -252,22 +314,41 @@ class Converter {
   }
 
   table(el: DomNode, ctx: Ctx) {
-    const rows: string[][] = [];
-    let header = false;
+    const trs: { cells: DomNode[]; inHead: boolean }[] = [];
     const walk = (n: DomNode, inHead: boolean) => {
       for (const c of kids(n)) {
-        if (!isEl(c)) continue;
+        if (!isEl(c) || skipped(c)) continue;
         const tag = name(c);
-        if (tag === 'TABLE') continue; // nested tables stay inside their cell's text
-        if (tag === 'TR') {
-          const cells = kids(c).filter((d) => isEl(d) && (name(d) === 'TD' || name(d) === 'TH'));
-          if (!rows.length) header = inHead || (cells.length > 0 && cells.every((d) => name(d) === 'TH'));
-          rows.push(cells.map((d) => clean(inline(d, {}, [])).replace(/\n+/g, ' ')));
-        } else walk(c, inHead || tag === 'THEAD');
+        if (tag === 'TABLE') continue; // nested tables belong to their cell
+        if (tag === 'TR') trs.push({ cells: kids(c).filter((d) => isEl(d) && !skipped(d) && (name(d) === 'TD' || name(d) === 'TH')), inHead });
+        else if (tag !== 'TD' && tag !== 'TH') walk(c, inHead || tag === 'THEAD');
       }
     };
     walk(el, false);
+    const cells = trs.flatMap((r) => r.cells);
+    if (!cells.length) return this.blocks(kids(el), ctx);
+
+    // A table used for layout (columns of lists, figures, headings): its cells are just content.
+    const structured = (d: DomNode) => /^(H[1-6]|TABLE|FIGURE|DL)$/.test(name(d));
+    const layout =
+      /^(presentation|none)$/i.test(attr(el, 'role') ?? '') ||
+      cells.some((d) => some(d, structured)) ||
+      (trs.length === 1 && cells.some((d) => some(d, (x) => isList(x) || name(x) === 'P')));
+    if (layout) {
+      for (const d of cells) this.blocks(kids(d), ctx);
+      return;
+    }
+
+    const images: PastedBlock[] = [];
+    const rows: string[][] = [];
+    let header = false;
+    for (const r of trs) {
+      if (!rows.length) header = r.inHead || (r.cells.length > 0 && r.cells.every((d) => name(d) === 'TH'));
+      rows.push(r.cells.map((d) => clean(inline(d, { cell: true }, images))));
+    }
     this.out.push(...tableToBlocks(rows, { header, indent: ctx.indent }));
+    // Images in cells (infobox pictures) follow the table.
+    for (const img of images) this.out.push({ ...img, indent: ctx.indent });
   }
 }
 
