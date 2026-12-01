@@ -14,12 +14,20 @@ import { useShell } from '@/ui/shell';
 import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
 import { BlockRow } from './BlockRow';
-import { FocusRequest, focusReq, indent, lastSelection } from './editor';
+import { FocusRequest, focusReq, indent, lastSelection, moveBlocksBy } from './editor';
+import { afterModalsClose, tabbables, tabFrom } from './focus';
+import { tableCell } from './TableBlock';
 import { EditorApi, EditorContext } from './EditorContext';
 import { LinkDialog, LinkTarget } from './LinkPicker';
 import { redo, setUndoFocusSource, startUndo, undo } from './undo';
 
 const MAX_WIDTH = 720;
+
+/** Where keyboard focus goes when the block menu closes: the caret, the selection or a focused block. */
+type Restore =
+  | { kind: 'edit'; id: string; caret: number }
+  | { kind: 'select'; ids: string[] }
+  | { kind: 'el'; id: string; el: HTMLElement };
 
 export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: string; focusBlockId?: string; focusTitle?: boolean }) {
   const t = useTheme();
@@ -29,7 +37,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const title = (useCell('pages', pageId, 'title') as string | undefined) ?? '';
   const [focus, setFocusState] = useState<FocusRequest | null>(null);
   const focusRef = useRef<FocusRequest | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
+  // Block menu: the blocks it acts on, and where keyboard focus goes back to when it closes
+  // (null: opened by pointer – focus stays as it was).
+  const [menu, setMenu] = useState<{ ids: string[]; restore: Restore | null; order: string[] } | null>(null);
+  const [moveRequest, setMoveRequest] = useState(0);
+  const setMenuFor = (id: string | null) => setMenu(id ? { ids: [id], restore: null, order: [] } : null);
   const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
   const [width, setWidth] = useState(0);
   const titleRef = useRef<any>(null);
@@ -138,6 +150,10 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     clearSelection, modifierClick, moveSelection, notify, selectIds,
     setFocus: (_f: FocusRequest | null) => {},
     history: (_dir: 'undo' | 'redo') => {},
+    keyboardMenu: (): boolean => false,
+    keyboardMove: (_dir: -1 | 1): boolean => false,
+    focusRowStop: (_id: string) => {},
+    neighbour: (_ids: string[], _order?: string[]): string | null => null,
   });
 
   // Web/desktop keyboard + mouse selection:
@@ -167,28 +183,92 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       e.stopPropagation();
       live.current.history(k === 'y' || e.shiftKey ? 'redo' : 'undo');
     };
+    const inEditor = () => {
+      const a = document.activeElement as HTMLElement | null;
+      return !!a && (a === catcher.current || !!scrollNode()?.contains(a));
+    };
+    // The ContextMenu key / Shift+F10 also fire a contextmenu event: not the browser's menu then.
+    let menuKeyAt = 0;
+    const onContextMenu = (e: MouseEvent) => {
+      if (Date.now() - menuKeyAt < 800) e.preventDefault();
+    };
+    // Block shortcuts (capture phase: react-native-web's text fields stop their key events bubbling).
+    const onShortcutKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || modalOpen()) return;
+      const mod = e.metaKey || e.ctrlKey;
+      // ⌘/Ctrl+. · ContextMenu · Shift+F10: block menu for the selection / edited / focused block.
+      const menuKey =
+        (mod && !e.altKey && !e.shiftKey && e.key === '.') || e.key === 'ContextMenu' || (e.shiftKey && !mod && !e.altKey && e.key === 'F10');
+      if (menuKey && inEditor()) {
+        if (live.current.keyboardMenu()) {
+          e.preventDefault();
+          e.stopPropagation();
+          menuKeyAt = Date.now();
+        }
+        return;
+      }
+      // ⌘/Ctrl+Shift+↑/↓ or Alt+Shift+↑/↓: move the selection / edited / focused block.
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.shiftKey && (mod || e.altKey) && inEditor()) {
+        if (live.current.keyboardMove(e.key === 'ArrowUp' ? -1 : 1)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+    };
     const onKey = (e: KeyboardEvent) => {
       mods.current = { shift: e.shiftKey, meta: e.metaKey || e.ctrlKey };
       if (e.type !== 'keydown' || e.defaultPrevented) return;
-      const sel = selectedRef.current;
       // An open menu/picker (RNW Modal, closes itself on keyup) takes this Esc; the next one clears.
-      if (!sel.length || modalOpen()) return;
-      if (e.key === 'Escape') return live.current.clearSelection();
+      if (modalOpen()) return;
+      const mod = e.metaKey || e.ctrlKey;
+      const sel = selectedRef.current;
+      if (!sel.length) return;
+      if (e.key === 'Escape') {
+        // Back to the block's own tab stop, so Tab carries on from there.
+        const at = head.current && sel.includes(head.current) ? head.current : sel[sel.length - 1];
+        live.current.clearSelection();
+        if (!typing()) live.current.focusRowStop(at);
+        return;
+      }
       if (typing()) return;
+      if (e.key === 'Tab' && !mod && !e.altKey) {
+        // Leave the selection like any focused block: to the next / previous tab stop around it.
+        const ids = blockIdsRef.current.filter((id) => sel.includes(id));
+        const from = rowViews.current[e.shiftKey ? ids[0] : ids[ids.length - 1]] as HTMLElement | undefined;
+        const next = from ? tabFrom(from, e.shiftKey, catcher.current) : null;
+        e.preventDefault();
+        live.current.clearSelection();
+        if (next) next.focus();
+        return;
+      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         live.current.moveSelection(e.key === 'ArrowDown' ? 1 : -1, e.shiftKey);
-      } else if (e.key === 'Enter') {
+      } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.altKey && !mod && sel.length === 1 && getBlock(sel[0])?.type === 'image') {
+        // Alt+←/→: a selected image gets narrower / wider (steps of 10%).
+        e.preventDefault();
+        const b = getBlock(sel[0])!;
+        const w = Math.round((b.imageWidth ?? 1) * 10) / 10 + (e.key === 'ArrowRight' ? 0.1 : -0.1);
+        updateBlock(sel[0], { imageWidth: Math.max(0.2, Math.min(1, Math.round(w * 10) / 10)) });
+        live.current.notify(`Image width ${Math.round(Math.max(0.2, Math.min(1, w)) * 100)}%`);
+      } else if (e.key === 'Enter' && !mod) {
         e.preventDefault();
         const target = head.current ?? sel[sel.length - 1];
-        live.current.clearSelection();
         const b = getBlock(target);
-        if (b && (isTextType(b.type) || b.type === 'table')) live.current.setFocus(focusReq(target, 'end')); // a table edits a cell
+        if (b && (isTextType(b.type) || b.type === 'table')) {
+          live.current.clearSelection();
+          live.current.setFocus(focusReq(target, 'end')); // a table edits a cell
+        } else if (b?.type === 'page' && b.childPageId) {
+          live.current.clearSelection();
+          router.push(`/page/${b.childPageId}` as any);
+        } // image / divider: stays selected (⌘/Ctrl+. for its menu)
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
         e.preventDefault();
         const n = expandSelection(sel).length;
+        const next = live.current.neighbour(sel);
         trashBlocks(sel);
         live.current.clearSelection(`Moved ${n} block${n === 1 ? '' : 's'} to the Trash.`);
+        if (next) live.current.selectIds([next]); // keyboard focus stays on the page
       }
     };
 
@@ -202,10 +282,12 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       writeBlocks(e.clipboardData, items);
       const pages = items.filter((b) => b.type === 'page').length;
       if (e.type === 'cut') {
+        const next = live.current.neighbour(sel);
         trashBlocks(sel);
         live.current.clearSelection(
           `Cut ${plural(items.length)} to the Trash – paste with ⌘/Ctrl+V` + (pages ? ' (sub-pages move along)' : '') + '.',
         );
+        if (next) live.current.selectIds([next]); // keyboard focus stays on the page
       } else {
         live.current.notify(`Copied ${plural(items.length)}` + (pages ? ' – sub-pages paste as links' : '') + '.');
       }
@@ -390,8 +472,10 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     };
 
     window.addEventListener('keydown', onHistoryKey, true);
+    window.addEventListener('keydown', onShortcutKey, true);
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
+    window.addEventListener('contextmenu', onContextMenu, true);
     document.addEventListener('beforeinput', onBeforeInput, true);
     document.addEventListener('copy', onCopy);
     document.addEventListener('cut', onCopy);
@@ -402,8 +486,10 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     for (const t of ['pointerup', 'mouseup', 'click'] as const) window.addEventListener(t, onUp, true);
     return () => {
       window.removeEventListener('keydown', onHistoryKey, true);
+      window.removeEventListener('keydown', onShortcutKey, true);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);
+      window.removeEventListener('contextmenu', onContextMenu, true);
       document.removeEventListener('beforeinput', onBeforeInput, true);
       document.removeEventListener('copy', onCopy);
       document.removeEventListener('cut', onCopy);
@@ -485,8 +571,108 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       selectIds([r.id]);
     }
   };
+
+  /** The block whose row contains `el` (a block's text, cell, checkbox…). */
+  const rowOf = (el: Element | null) =>
+    el ? Object.keys(rowViews.current).find((b) => (rowViews.current[b] as any)?.contains?.(el)) ?? null : null;
+
+  /** Keyboard focus on a block's tab stop (its text; else its first focusable part). */
+  const focusRowStop = (id: string) => {
+    const row = rowViews.current[id] as HTMLElement | undefined;
+    if (!row?.querySelector) return;
+    const el = row.querySelector<HTMLElement>('[data-blockstop]') ?? tabbables(row)[0];
+    el?.focus();
+  };
+
+  /** The closest block after (else before) `ids` in `order` that stays on the page. */
+  const neighbour = (ids: string[], order: string[] = blockIdsRef.current): string | null => {
+    const gone = new Set([...ids, ...expandSelection(ids)]);
+    const alive = new Set(liveBlockIds(pageId));
+    const at = ids.map((id) => order.indexOf(id)).filter((i) => i >= 0);
+    if (!at.length) return null;
+    const ok = (id: string | undefined) => !!id && !gone.has(id) && alive.has(id);
+    for (let i = Math.max(...at) + 1; i < order.length; i++) if (ok(order[i])) return order[i];
+    for (let i = Math.min(...at) - 1; i >= 0; i--) if (ok(order[i])) return order[i];
+    return null;
+  };
+
+  /** Edit a block again at `caret` (a table: its last active cell); other blocks get selected. */
+  const editAt = (id: string, caret: number) => {
+    const b = getBlock(id);
+    if (!b) return;
+    if (isTextType(b.type)) setFocus(focusReq(id, Math.min(caret, b.text.length)));
+    else if (b.type === 'table') setFocus(focusReq(id, caret, tableCell(id)));
+    else selectIds([id]);
+  };
+
+  const restoreFocus = (r: Restore, order: string[]) => {
+    const alive = new Set(liveBlockIds(pageId));
+    const fallback = (ids: string[]) => {
+      const n = neighbour(ids, order);
+      if (n) selectIds([n]);
+      else titleRef.current?.focus();
+    };
+    if (r.kind === 'edit') return alive.has(r.id) ? editAt(r.id, r.caret) : fallback([r.id]);
+    if (r.kind === 'select') {
+      const ids = r.ids.filter((id) => alive.has(id));
+      return ids.length ? selectIds(ids) : fallback(r.ids);
+    }
+    if (r.el.isConnected) r.el.focus();
+    else if (alive.has(r.id)) focusRowStop(r.id);
+    else fallback([r.id]);
+  };
+
+  const closeMenu = (restore = true) => {
+    const m = menu;
+    setMenu(null);
+    if (restore && m?.restore) {
+      const r = m.restore;
+      afterModalsClose(() => restoreFocus(r, m.order));
+    }
+  };
+
+  /** ⌘/Ctrl+. (ContextMenu, Shift+F10): menu for the selection, the edited block or the focused block. */
+  const keyboardMenu = (): boolean => {
+    const order = [...blockIdsRef.current];
+    const sel = selectedRef.current;
+    if (sel.length) {
+      const ids = order.filter((id) => sel.includes(id));
+      setMenu({ ids, restore: { kind: 'select', ids }, order });
+      return true;
+    }
+    const a = document.activeElement as any;
+    const id = rowOf(a);
+    if (!id) return false;
+    const field = a.tagName === 'TEXTAREA' || a.tagName === 'INPUT';
+    const restore: Restore = field ? { kind: 'edit', id, caret: a.selectionStart ?? 0 } : { kind: 'el', id, el: a };
+    setMenu({ ids: [id], restore, order });
+    return true;
+  };
+
+  /** ⌘/Ctrl+Shift+↑/↓ (Alt+Shift+↑/↓): move the selection, the edited block or the focused block. */
+  const keyboardMove = (dir: -1 | 1): boolean => {
+    const sel = selectedRef.current;
+    if (sel.length) {
+      moveBlocksBy(blockIdsRef.current.filter((id) => sel.includes(id)), dir);
+      return true;
+    }
+    const a = document.activeElement as any;
+    const id = rowOf(a);
+    if (!id) return false;
+    const field = a.tagName === 'TEXTAREA' || a.tagName === 'INPUT';
+    const caret = field ? (a.selectionStart ?? 0) : 0;
+    if (!moveBlocksBy([id], dir)) return true;
+    // The row's DOM node moves, which drops focus: take it back.
+    if (field) editAt(id, caret);
+    else setTimeout(() => focusRowStop(id), 0);
+    return true;
+  };
+
   useEffect(() => {
-    live.current = { clearSelection, modifierClick, moveSelection, notify, selectIds, setFocus, history: runHistory };
+    live.current = {
+      clearSelection, modifierClick, moveSelection, notify, selectIds, setFocus, history: runHistory,
+      keyboardMenu, keyboardMove, focusRowStop, neighbour,
+    };
   });
   useEffect(() => {
     startUndo();
@@ -795,7 +981,14 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
           )}
         </ScrollView>
         {(selected.length > 0 || selecting) && (
-          <SelectionBar pageId={pageId} selected={selected} floating={isWide} onDone={clearSelection} />
+          <SelectionBar
+            pageId={pageId}
+            selected={selected}
+            floating={isWide}
+            onDone={clearSelection}
+            moveRequest={moveRequest}
+            onRefocus={() => afterModalsClose(() => selectedRef.current.length && selectIds(selectedRef.current))}
+          />
         )}
         {!!toast && (
           <View
@@ -830,8 +1023,10 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         )}
       </KeyboardAvoidingView>
       <BlockMenu
-        blockId={menuFor}
-        onClose={() => setMenuFor(null)}
+        blockIds={menu?.ids ?? null}
+        onClose={closeMenu}
+        instant={!!menu?.restore}
+        onMoveTo={menu?.restore?.kind === 'select' ? () => setMoveRequest((n) => n + 1) : undefined}
         onReorder={!isWide ? () => setReorderMode(true) : undefined}
         onLink={openBlockLink}
         onSelect={(id) => {

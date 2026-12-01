@@ -22,6 +22,22 @@ function usePageLink(pageId: string): string {
   return useSyncExternalStore(subscribe, snap, snap);
 }
 
+/**
+ * Enter / Space on a focused link opens it. Links are nested <Text>s with role="link", which
+ * react-native-web leaves to the browser (it expects a real <a href>), so nothing fired by keyboard.
+ */
+export function linkKeyProps(open: () => void): object {
+  return {
+    onKeyDown: (e: any) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      e.stopPropagation(); // not the block text around it (that would start editing)
+      open();
+    },
+  };
+}
+
 /** `[Title](page:id)`: the target's current title with a page mark; muted + struck through when trashed. */
 function PageLink({ pageId, theme }: { pageId: string; theme: Theme }) {
   const [state, ...rest] = usePageLink(pageId).split('\n');
@@ -30,10 +46,12 @@ function PageLink({ pageId, theme }: { pageId: string; theme: Theme }) {
     return <Text style={{ color: theme.faint, fontStyle: 'italic' }}>Deleted page</Text>;
   }
   const trashed = state === 'trashed';
+  const open = () => router.push(`/page/${pageId}` as any);
   return (
     <Text
       accessibilityRole="link"
-      onPress={() => router.push(`/page/${pageId}` as any)}
+      onPress={open}
+      {...linkKeyProps(open)}
       style={{
         color: trashed ? theme.muted : theme.text,
         fontWeight: '500',
@@ -80,6 +98,7 @@ export function InlineMarkdown({ text, theme, style }: { text: string; theme: Th
               accessibilityRole="link"
               style={{ color: theme.accent, textDecorationLine: 'underline' }}
               onPress={() => openUrl(href)}
+              {...linkKeyProps(() => openUrl(href))}
             >
               {label}
             </Text>

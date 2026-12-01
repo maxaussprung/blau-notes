@@ -7,6 +7,8 @@
  *  Shift+Enter       line break inside the cell
  *  ←/→ at text edge  previous / next cell;  ↑/↓ on the first / last line: cell above / below
  *  Esc               stop editing and select the table block
+ *  ⌘/Ctrl+Alt+↑/↓    add a row above / below;  ⌘/Ctrl+Alt+←/→ add a column left / right
+ *  ⌘/Ctrl+.          table menu (add / delete row or column, header row) – also the ContextMenu key
  * Paste: a spreadsheet range (TSV), a Markdown/HTML table or a table block fills cells from the
  * current one (adding rows/columns as needed); other text pastes into the cell.
  * Desktop: hover shows ＋ bars (add row / column) and a small toolbar (header row, delete row /
@@ -38,6 +40,35 @@ const BAR = 18; // hover ＋ bars (desktop)
 /** Last active (or hovered) cell of each table: the block menu's row/column actions apply to it. */
 const lastCell: Record<string, CellPos> = {};
 
+/** The cell to go back to after the table menu (the last active one, or the cell an action added). */
+export const tableCell = (blockId: string): CellPos | undefined => lastCell[blockId];
+
+/** Insert a row / column next to `at` (before it or after it); the new cell becomes the menu's target. */
+export function addTableAxis(blockId: string, axis: Axis, at: CellPos, before: boolean): CellPos {
+  const list = tableAxisIds(blockId, axis);
+  const ref = axis === 'tableRows' ? at.r : at.c;
+  const i = list.indexOf(ref);
+  const after = before ? (i > 0 ? list[i - 1] : null) : ref;
+  const id = insertTableAxis(blockId, axis, after);
+  const cell = axis === 'tableRows' ? { r: id, c: at.c } : { r: at.r, c: id };
+  lastCell[blockId] = cell;
+  return cell;
+}
+
+/** Delete the row / column of `at`; the menu's target moves to the neighbouring one. */
+export function deleteTableAxisAt(blockId: string, axis: Axis, at: CellPos) {
+  const list = tableAxisIds(blockId, axis);
+  const victim = axis === 'tableRows' ? at.r : at.c;
+  const i = list.indexOf(victim);
+  if (!deleteTableAxis(blockId, axis, victim)) return;
+  const next = list[i + 1] ?? list[i - 1];
+  lastCell[blockId] = axis === 'tableRows' ? { r: next, c: at.c } : { r: at.r, c: next };
+}
+
+function tableAxisIds(blockId: string, axis: Axis): string[] {
+  return indexes.getSliceRowIds(axis === 'tableRows' ? TABLE_ROWS : TABLE_COLS, blockId);
+}
+
 function targetCell(blockId: string, rows: string[], cols: string[]): CellPos | null {
   const last = lastCell[blockId];
   if (last && rows.includes(last.r) && cols.includes(last.c)) return last;
@@ -64,7 +95,7 @@ const cellText = (header: boolean, t: Theme): TextStyle => ({
   fontWeight: header ? '600' : '400',
 });
 
-type KeyInfo = { key: string; shift: boolean; mod: boolean; start: number; end: number; text: string };
+type KeyInfo = { key: string; shift: boolean; mod: boolean; alt?: boolean; start: number; end: number; text: string };
 
 const Cell = memo(function Cell({
   blockId, r, c, width, header, active, caret, n, onKey, onSubmit, onPress, onLongPress, onFocusChange, onHover, onPasteGrid,
@@ -179,7 +210,6 @@ const Cell = memo(function Cell({
         borderBottomWidth: HAIR,
         borderColor: t.border,
         backgroundColor: header ? t.sidebar : 'transparent',
-        outlineStyle: 'none',
       } as any}
       // The whole cell (not just its text) is the tap target.
       onPress={active ? undefined : () => onPress(pos)}
@@ -187,7 +217,13 @@ const Cell = memo(function Cell({
       delayLongPress={350}
       accessibilityLabel={active ? undefined : 'Table cell'}
     >
-      <View style={{ paddingHorizontal: 8, paddingVertical: 6, flexGrow: 1 }}>
+      <View
+        style={[
+          { paddingHorizontal: 8, paddingVertical: 6, flexGrow: 1 },
+          // The cell being edited: a visible ring (the text field itself draws none).
+          active && Platform.OS === 'web' ? ({ outlineStyle: 'solid', outlineWidth: 2, outlineColor: t.accent, outlineOffset: -2 } as any) : null,
+        ]}
+      >
         {active ? (
           <View>
             <Text style={[style, { opacity: 0 }]}>{(text || ' ') + (text.endsWith('\n') ? ' ' : '')}</Text>
@@ -205,6 +241,7 @@ const Cell = memo(function Cell({
                   key: ne.key,
                   shift: !!ne.shiftKey,
                   mod: !!(ne.metaKey || ne.ctrlKey),
+                  alt: !!ne.altKey,
                   start: live.start,
                   end: live.end,
                   text: draft,
@@ -275,7 +312,9 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
     const fromBelow = focus.caret === 'end';
     const base = picked && picked.focusN === focus.n
       ? picked
-      : { r: fromBelow ? rows[rows.length - 1] : rows[0], c: cols[0], caret: fromBelow ? ('end' as const) : 0, n: -focus.n };
+      : focus.cell
+        ? { ...focus.cell, caret: focus.caret, n: -focus.n }
+        : { r: fromBelow ? rows[rows.length - 1] : rows[0], c: cols[0], caret: fromBelow ? ('end' as const) : 0, n: -focus.n };
     active = {
       ...base,
       r: rows.includes(base.r) ? base.r : rows[rows.length - 1],
@@ -328,6 +367,15 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
       });
       return true;
     }
+    // ⌘/Ctrl+Alt+arrows: add a row above / below, a column left / right (and edit its cell).
+    if (k.mod && k.alt && !k.shift && k.key.startsWith('Arrow')) {
+      const axis: Axis = k.key === 'ArrowUp' || k.key === 'ArrowDown' ? 'tableRows' : 'tableCols';
+      const cell = addTableAxis(id, axis, { r, c }, k.key === 'ArrowUp' || k.key === 'ArrowLeft');
+      go(cell.r, cell.c, 0);
+      return true;
+    }
+    // Other modified arrows (⌘/Ctrl+Shift+↑/↓ moves the block; word / line jumps) aren't cell moves.
+    if (k.key.startsWith('Arrow') && (k.mod || k.alt)) return false;
     switch (k.key) {
       case 'Tab':
         if (k.shift) {
@@ -573,12 +621,14 @@ export function TableMenuItems({
   const ci = cols.indexOf(at.c) + 1;
   return (
     <>
-      <Label>Table</Label>
-      <Item label="↓  Add row below" onPress={() => insertTableAxis(blockId, 'tableRows', at.r)} />
-      <Item label="→  Add column to the right" onPress={() => insertTableAxis(blockId, 'tableCols', at.c)} />
+      <Label>{`Table · row ${ri}, column ${ci}`}</Label>
+      <Item label="↑  Add row above" onPress={() => addTableAxis(blockId, 'tableRows', at, true)} />
+      <Item label="↓  Add row below" onPress={() => addTableAxis(blockId, 'tableRows', at, false)} />
+      <Item label="←  Add column to the left" onPress={() => addTableAxis(blockId, 'tableCols', at, true)} />
+      <Item label="→  Add column to the right" onPress={() => addTableAxis(blockId, 'tableCols', at, false)} />
       <Item label={header ? '▤  Turn off header row' : '▤  Turn on header row'} onPress={() => setTableHeader(blockId, !header)} />
-      {rows.length > 1 && <Item label={`✕  Delete row ${ri}`} danger onPress={() => deleteTableAxis(blockId, 'tableRows', at.r)} />}
-      {cols.length > 1 && <Item label={`✕  Delete column ${ci}`} danger onPress={() => deleteTableAxis(blockId, 'tableCols', at.c)} />}
+      {rows.length > 1 && <Item label={`✕  Delete row ${ri}`} danger onPress={() => deleteTableAxisAt(blockId, 'tableRows', at)} />}
+      {cols.length > 1 && <Item label={`✕  Delete column ${ci}`} danger onPress={() => deleteTableAxisAt(blockId, 'tableCols', at)} />}
     </>
   );
 }

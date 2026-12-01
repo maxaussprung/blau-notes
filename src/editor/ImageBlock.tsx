@@ -18,6 +18,7 @@ export function ImageBlock({
   aspect,
   containerWidth,
   onLongPress,
+  keyProps,
 }: {
   id: string;
   src: string;
@@ -25,6 +26,8 @@ export function ImageBlock({
   aspect: number;
   containerWidth: number;
   onLongPress: () => void;
+  /** Keyboard handlers for the focusable image (Enter selects it; selected: Alt+←/→ resizes). */
+  keyProps?: object;
 }) {
   const t = useTheme();
   const [hover, setHover] = useState(false);
@@ -83,6 +86,9 @@ export function ImageBlock({
   return (
     <Pressable
       onLongPress={onLongPress}
+      accessibilityRole="image"
+      accessibilityLabel={`Image, ${Math.round(widthFraction * 100)}% wide`}
+      {...keyProps}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
       style={{ width, paddingVertical: 4 }}

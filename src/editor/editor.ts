@@ -3,11 +3,12 @@
  * and return what should be focused next.
  */
 import {
-  addBlock, Block, BlockType, getBlock, isTextType, liveBlockIds, MAX_INDENT, removeBlock, updateBlock,
+  addBlock, Block, BlockType, blockGroup, expandSelection, getBlock, isTextType, liveBlockIds, MAX_INDENT, moveGroup, removeBlock, updateBlock,
 } from '@/data/model';
 import { store } from '@/data/store';
 
-export type FocusRequest = { id: string; caret: number | 'end'; n: number };
+/** `cell`: for a table block, the cell to edit (row / column ids). */
+export type FocusRequest = { id: string; caret: number | 'end'; n: number; cell?: { r: string; c: string } };
 
 const CONTINUING: BlockType[] = ['bullet', 'numbered', 'todo', 'task'];
 
@@ -15,7 +16,44 @@ const CONTINUING: BlockType[] = ['bullet', 'numbered', 'todo', 'task'];
 export const lastSelection: Record<string, { start: number; end: number }> = {};
 
 let seq = 0;
-export const focusReq = (id: string, caret: number | 'end'): FocusRequest => ({ id, caret, n: ++seq });
+export const focusReq = (id: string, caret: number | 'end', cell?: { r: string; c: string }): FocusRequest =>
+  cell ? { id, caret, n: ++seq, cell } : { id, caret, n: ++seq };
+
+/**
+ * Keyboard "Move up / down" (⌘/Ctrl+Shift+↑/↓, Alt+Shift+↑/↓): the blocks (with the blocks indented under
+ * them) move past the block above / below. Returns false when they're already at the top / bottom.
+ */
+export function moveBlocksBy(ids: string[], dir: -1 | 1): boolean {
+  const first = getBlock(ids[0] ?? '');
+  if (!first) return false;
+  const group = ids.length > 1 ? expandSelection(ids) : blockGroup(ids[0]);
+  const all = liveBlockIds(first.pageId);
+  const i0 = all.indexOf(group[0]);
+  const iN = all.indexOf(group[group.length - 1]);
+  if (i0 < 0 || iN < 0) return false;
+  if (dir < 0) {
+    if (i0 === 0) return false;
+    moveGroup(group, all[i0 - 1]);
+  } else {
+    if (iN >= all.length - 1) return false;
+    moveGroup(group, all[iN + 2] ?? null);
+  }
+  return true;
+}
+
+/** The link (`[text](href)`, `<url>` or a bare URL) around `caret` in a block's Markdown, if any. */
+export function linkAt(text: string, caret: number): string | null {
+  const res = [/\[(?:[^\]\\]|\\.)*\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)/g, /<((?:https?|mailto|tel):[^\s<>]+)>/g, /(?:https?:\/\/|www\.)[^\s<>"[\]`]+/gi];
+  for (const re of res) {
+    for (const m of text.matchAll(re)) {
+      const start = m.index ?? 0;
+      if (caret < start || caret > start + m[0].length) continue;
+      const href = m[1] ?? m[0].replace(/[.,;:!?'"*_~]+$/, '');
+      return /^www\./i.test(href) ? `https://${href}` : href;
+    }
+  }
+  return null;
+}
 
 /** Called when the text of a block contains line breaks (Enter or a multi-line paste). */
 export function splitLines(id: string, value: string): FocusRequest | null {

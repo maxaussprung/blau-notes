@@ -12,14 +12,16 @@ import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
 import { selectableText, webData } from '@/lib/desktop';
 import { pickImage } from '@/lib/images';
-import { asUrl, linkMarkdown, pageTrigger, wrapLink } from '@/lib/links';
+import { asUrl, inlineText, linkMarkdown, pageIdOf, pageTrigger, parseInline, safeHref, wrapLink } from '@/lib/links';
+import { openUrl } from '@/lib/openUrl';
 import { InlineMarkdown } from '@/lib/markdown';
 import { DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
 import { mono, Theme, useTheme } from '@/ui/theme';
 import {
-  applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, nextTextBlock, prevTextBlock, splitLines,
+  applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, linkAt, nextTextBlock, prevTextBlock, splitLines,
 } from './editor';
+import { spaceActivates } from './focus';
 import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
 import { useEditor } from './EditorContext';
 import { DragHandle } from './DragHandle';
@@ -70,10 +72,19 @@ function setCaret(input: any, pos: number) {
   else input.setSelection?.(pos, pos);
 }
 
-function Checkbox({ checked, round, color, onToggle, t }: { checked: boolean; round?: boolean; color?: string; onToggle: () => void; t: Theme }) {
+function Checkbox({ checked, round, color, label, onToggle, t }: { checked: boolean; round?: boolean; color?: string; label: string; onToggle: () => void; t: Theme }) {
   const c = color ?? t.accent;
   return (
-    <Pressable onPress={onToggle} hitSlop={8} style={{ paddingTop: 3, paddingRight: 8 }}>
+    <Pressable
+      onPress={onToggle}
+      {...spaceActivates(onToggle)}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked }}
+      aria-checked={checked}
+      accessibilityLabel={label}
+      hitSlop={8}
+      style={{ paddingTop: 3, paddingRight: 8, borderRadius: 4 }}
+    >
       <CheckBox checked={checked} round={round} color={c} ring={round ? c : t.muted} mark={color ? t.onSpace : t.onAccent} />
     </Pressable>
   );
@@ -85,6 +96,7 @@ function SubpageLink({ pageId, t, onLongPress }: { pageId: string; t: Theme; onL
   const title = (useCell('pages', pageId, 'title') as string | undefined) || 'Untitled';
   return (
     <Pressable
+      accessibilityRole="link"
       onPress={() => router.push(`/page/${pageId}` as any)}
       onLongPress={onLongPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 3 }}
@@ -492,6 +504,21 @@ export const BlockRow = memo(function BlockRow({
       e.preventDefault?.();
       return openLinkDialog();
     }
+    // ⌘/Ctrl+Enter with the caret inside a link opens it (code: leaves the block, below).
+    if (key === 'Enter' && (ne.metaKey || ne.ctrlKey) && !ne.shiftKey && !ne.altKey && type !== 'code') {
+      const el = inputRef.current;
+      const caret = typeof el?.selectionStart === 'number' ? el.selectionStart : start;
+      const href = linkAt(draftRef.current, caret);
+      e.preventDefault?.();
+      if (!href) return;
+      const pid = pageIdOf(href);
+      if (pid) return router.push(`/page/${pid}` as any);
+      const safe = safeHref(href);
+      if (safe) openUrl(safe);
+      return;
+    }
+    // ⌘/Ctrl/Alt+Shift+↑/↓ moves the block and ⌘/Ctrl+. opens its menu (PageEditor): not caret moves.
+    if ((key === 'ArrowUp' || key === 'ArrowDown') && ne.shiftKey && (ne.metaKey || ne.ctrlKey || ne.altKey)) return;
     if (pickerOpen) {
       const n = Math.max(1, pickOptions.length);
       if (key === 'ArrowDown' || key === 'ArrowUp') {
@@ -520,6 +547,13 @@ export const BlockRow = memo(function BlockRow({
       if (key === 'Escape') {
         e.preventDefault?.();
         return updateBlock(id, { text: '' });
+      }
+      if (key === 'Tab' && !ne.shiftKey) {
+        // Tab picks the highlighted type, like Enter (and like the page picker).
+        e.preventDefault?.();
+        const options = filterOptions(slashQuery);
+        if (options[slashIndex]) pick(options[slashIndex].type);
+        return;
       }
     }
     if (key === 'Enter') {
@@ -570,6 +604,19 @@ export const BlockRow = memo(function BlockRow({
       editor.selectEditingBlock(id);
     }
   }
+
+  /** Enter / Space on a divider or image (they don't edit): select it – then ⌘/Ctrl+. for its menu, Alt+←/→ resizes. */
+  const selectOnKey =
+    Platform.OS === 'web'
+      ? {
+          onKeyDown: (e: any) => {
+            if ((e.key !== 'Enter' && e.key !== ' ') || e.metaKey || e.ctrlKey || e.altKey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            editor.selectBlock(id, 'only');
+          },
+        }
+      : {};
 
   const style = textStyle(type, t);
   const checked = !!row.checked;
@@ -630,7 +677,12 @@ export const BlockRow = memo(function BlockRow({
             />
           </View>
         ) : (
-          <Pressable onPress={() => focusMe('end')} onLongPress={() => editor.openMenu(id)} delayLongPress={350} {...webData(selectableText)}>
+          <Pressable
+            onPress={() => focusMe('end')}
+            onLongPress={() => editor.openMenu(id)}
+            delayLongPress={350}
+            {...webData({ ...selectableText, blockstop: '' })}
+          >
             {text ? (
               type === 'code' ? (
                 <Text style={style}>{text}</Text>
@@ -666,7 +718,16 @@ export const BlockRow = memo(function BlockRow({
       break;
     case 'todo':
     case 'task':
-      marker = <Checkbox checked={checked} round={type === 'task'} color={type === 'task' ? spaceColor : undefined} t={t} onToggle={() => updateBlock(id, { checked: !checked })} />;
+      marker = (
+        <Checkbox
+          checked={checked}
+          round={type === 'task'}
+          color={type === 'task' ? spaceColor : undefined}
+          label={(type === 'task' ? 'To-do: ' : '') + (inlineText(parseInline(text)).trim() || PLACEHOLDER[type] || '')}
+          t={t}
+          onToggle={() => updateBlock(id, { checked: !checked })}
+        />
+      );
       extra = (
         <>
           {type === 'task' && !!row.due && (
@@ -693,7 +754,12 @@ export const BlockRow = memo(function BlockRow({
   switch (type) {
     case 'divider':
       body = (
-        <Pressable onLongPress={() => editor.openMenu(id)} style={{ paddingVertical: 10 }}>
+        <Pressable
+          onLongPress={() => editor.openMenu(id)}
+          accessibilityLabel="Divider"
+          {...selectOnKey}
+          style={{ paddingVertical: 10 }}
+        >
           <View style={{ height: 1, backgroundColor: t.border }} />
         </Pressable>
       );
@@ -707,6 +773,7 @@ export const BlockRow = memo(function BlockRow({
           aspect={Number(row.imageAspect ?? 1.5)}
           containerWidth={containerWidth - indentLevel * INDENT}
           onLongPress={() => editor.openMenu(id)}
+          keyProps={selectOnKey}
         />
       );
       break;
@@ -739,6 +806,8 @@ export const BlockRow = memo(function BlockRow({
         editor.registerRow(id, view);
       }}
       onLayout={(e) => editor.registerLayout(id, e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
+      // Not a tab stop (it does nothing on Enter): Tab goes block text to block text.
+      tabIndex={-1}
       style={{
         flexDirection: 'row',
         paddingLeft: indentLevel * INDENT,
@@ -778,6 +847,7 @@ export const BlockRow = memo(function BlockRow({
         >
           <Pressable
             accessibilityLabel="Add block below"
+            tabIndex={-1}
             onPress={() => {
               const b = getBlock(id)!;
               const next = addBlock(b.pageId, id, { indent: b.indent });

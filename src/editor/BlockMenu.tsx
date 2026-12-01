@@ -1,30 +1,78 @@
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { createContext, useContext, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRow } from 'tinybase/ui-react';
-import { BlockType, isTextType, moveBlock, trashBlock, updateBlock } from '@/data/model';
+import { BlockType, getBlock, isTextType, moveBlock, trashBlock, trashBlocks, updateBlock } from '@/data/model';
 import { formatDue, isDateKey } from '@/lib/dueDate';
 import { DuePicker, setDue } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
 import { useTheme } from '@/ui/theme';
-import { BLOCK_OPTIONS, indent } from './editor';
+import { BLOCK_OPTIONS, indent, moveBlocksBy } from './editor';
+import { spaceActivates, useMenuKeys } from './focus';
 import { TableMenuItems } from './TableBlock';
 
-/** Block actions: due date (to-dos), turn into, move, indent, resize, delete (→ Trash). */
+type ItemProps = { label: string; onPress: () => void; danger?: boolean; restore?: boolean };
+
+const CloseContext = createContext<(restore?: boolean) => void>(() => {});
+
+const itemStyle = (t: ReturnType<typeof useTheme>) => ({ pressed, focused }: any) => ({
+  paddingHorizontal: 14,
+  paddingVertical: 10,
+  backgroundColor: pressed || focused ? t.hover : 'transparent',
+  outlineStyle: 'none',
+});
+
+/** A menu row: runs its action, then closes the menu (restoring focus unless `restore` is false). */
+function Item({ label, onPress, danger, restore = true }: ItemProps) {
+  const t = useTheme();
+  const onClose = useContext(CloseContext);
+  const run = () => {
+    onPress();
+    onClose(restore);
+  };
+  return (
+    <Pressable accessibilityRole="menuitem" onPress={run} {...spaceActivates(run)} style={itemStyle(t) as any}>
+      <Text style={{ color: danger ? t.danger : t.text, fontSize: 15 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Label({ children }: { children: string }) {
+  const t = useTheme();
+  return <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 2 }}>{children}</Text>;
+}
+
+/**
+ * Block actions: due date (to-dos), turn into, move, indent, resize, delete (→ Trash).
+ * Several blocks (a keyboard selection): move, indent, turn into, Move to…, delete.
+ * Keyboard: opens focused on the first item; ↑/↓ (Home/End) move, Enter/Space pick, Esc closes.
+ * `onClose(false)`: the action moved focus itself (don't restore it).
+ */
 export function BlockMenu({
-  blockId,
+  blockIds,
   onClose,
   onReorder,
   onSelect,
   onLink,
+  onMoveTo,
+  instant,
 }: {
-  blockId: string | null;
-  onClose: () => void;
+  blockIds: string[] | null;
+  onClose: (restore?: boolean) => void;
   onReorder?: () => void;
   onSelect?: (id: string) => void;
   onLink?: (id: string) => void;
+  /** "Move to…" for the selected blocks. */
+  onMoveTo?: () => void;
+  /**
+   * No fade (opened from the keyboard): a fading-out Modal still traps focus, which would pull the
+   * focus handed back to the page into the closing menu.
+   */
+  instant?: boolean;
 }) {
   const t = useTheme();
+  const blockId = blockIds?.length === 1 ? blockIds[0] : null;
+  const many = !!blockIds && blockIds.length > 1;
   const row = useRow('blocks', blockId ?? '__none__');
   const type = row.type as BlockType | undefined;
   const spaceColor = usePageSpaceColor(row.pageId as string | undefined);
@@ -32,29 +80,45 @@ export function BlockMenu({
   const [pickingFor, setPickingFor] = useState<string | null>(null);
   const picking = !!blockId && pickingFor === blockId;
   const due = String(row.due ?? '');
+  const visible = many || (!!blockId && !!type);
+  if (!visible && pickingFor) setPickingFor(null); // reopening the menu shows the menu again
+  const cardRef = useRef<any>(null);
+  useMenuKeys(visible, () => cardRef.current, () => onClose(), [picking, blockIds?.join()]);
 
-  const Item = ({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) => (
-    <Pressable
-      onPress={() => {
-        onPress();
-        onClose();
-      }}
-      style={({ pressed }) => ({ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: pressed ? t.hover : 'transparent' })}
-    >
-      <Text style={{ color: danger ? t.danger : t.text, fontSize: 15 }}>{label}</Text>
-    </Pressable>
-  );
-  const Label = ({ children }: { children: string }) => (
-    <Text style={{ color: t.muted, fontSize: 12, fontWeight: '600', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 2 }}>{children}</Text>
-  );
+  const textIds = many ? blockIds!.filter((id) => isTextType(getBlock(id)?.type ?? 'divider')) : [];
 
   return (
-    <Modal visible={!!blockId && !!type} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: t.overlay, justifyContent: 'center', padding: 16 }}>
+    <CloseContext.Provider value={onClose}>
+    <Modal visible={visible} transparent animationType={instant ? 'none' : 'fade'} onRequestClose={() => onClose()}>
+      <Pressable onPress={() => onClose()} tabIndex={-1} style={{ flex: 1, backgroundColor: t.overlay, justifyContent: 'center', padding: 16 }}>
         <Pressable
+          ref={cardRef}
           onPress={() => {}}
-          style={{ backgroundColor: t.card, borderRadius: 12, width: '100%', maxWidth: 360, maxHeight: '85%', alignSelf: 'center', overflow: 'hidden' }}
+          tabIndex={-1}
+          accessibilityRole="menu"
+          accessibilityLabel={many ? `Actions for ${blockIds!.length} blocks` : 'Block menu'}
+          style={{ backgroundColor: t.card, borderRadius: 12, width: '100%', maxWidth: 360, maxHeight: '85%', alignSelf: 'center', overflow: 'hidden', outlineStyle: 'none' } as any}
         >
+          {many && (
+            <ScrollView>
+              <Label>{`${blockIds!.length} blocks`}</Label>
+              <Item label="↑  Move up" onPress={() => moveBlocksBy(blockIds!, -1)} />
+              <Item label="↓  Move down" onPress={() => moveBlocksBy(blockIds!, 1)} />
+              <Item label="⇥  Indent" onPress={() => blockIds!.forEach((id) => indent(id, 1))} />
+              <Item label="⇤  Outdent" onPress={() => blockIds!.forEach((id) => indent(id, -1))} />
+              {onMoveTo && <Item label="↗  Move to…" restore={false} onPress={onMoveTo} />}
+              {textIds.length > 0 && (
+                <>
+                  <Label>Turn into</Label>
+                  {BLOCK_OPTIONS.filter((o) => isTextType(o.type)).map((o) => (
+                    <Item key={o.type} label={`${o.icon}   ${o.label}`} onPress={() => textIds.forEach((id) => updateBlock(id, { type: o.type }))} />
+                  ))}
+                </>
+              )}
+              <View style={{ height: 1, backgroundColor: t.border, marginVertical: 4 }} />
+              <Item label="🗑  Delete (to Trash)" danger onPress={() => trashBlocks(blockIds!)} />
+            </ScrollView>
+          )}
           {blockId && type && picking && (
             <DuePicker
               value={due}
@@ -67,19 +131,22 @@ export function BlockMenu({
           )}
           {blockId && type && !picking && (
             <ScrollView>
-              {type === 'page' && <Item label="📄  Open page" onPress={() => router.push(`/page/${row.childPageId}` as any)} />}
+              {type === 'page' && <Item label="📄  Open page" restore={false} onPress={() => router.push(`/page/${row.childPageId}` as any)} />}
               {type === 'task' && (
                 <Pressable
+                  accessibilityRole="menuitem"
                   onPress={() => setPickingFor(blockId)}
-                  style={({ pressed }) => ({ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: pressed ? t.hover : 'transparent' })}
+                  {...spaceActivates(() => setPickingFor(blockId))}
+                  style={itemStyle(t) as any}
                 >
                   <Text style={{ color: t.text, fontSize: 15 }}>
                     {`📅  Due date…${isDateKey(due) ? `  (${formatDue(due)})` : ''}`}
                   </Text>
                 </Pressable>
               )}
-              {onLink && isTextType(type) && type !== 'code' && Item({ label: '🔗  Link…', onPress: () => onLink(blockId) })}
-              {onSelect && <Item label="☑︎  Select" onPress={() => onSelect(blockId)} />}
+              {onLink && isTextType(type) && type !== 'code' && <Item label="🔗  Link…" restore={false} onPress={() => onLink(blockId)} />}
+              {onSelect && <Item label="☑︎  Select" restore={false} onPress={() => onSelect(blockId)} />}
+              {onMoveTo && <Item label="↗  Move to…" restore={false} onPress={onMoveTo} />}
               {onReorder && <Item label="⇅  Drag to reorder" onPress={onReorder} />}
               <Item label="↑  Move up" onPress={() => moveBlock(blockId, -1)} />
               <Item label="↓  Move down" onPress={() => moveBlock(blockId, 1)} />
@@ -89,18 +156,34 @@ export function BlockMenu({
                 <>
                   <Label>Image size</Label>
                   <View style={{ flexDirection: 'row', paddingHorizontal: 8 }}>
-                    {[0.25, 0.5, 0.75, 1].map((w) => (
-                      <Pressable
-                        key={w}
-                        onPress={() => {
-                          updateBlock(blockId, { imageWidth: w });
-                          onClose();
-                        }}
-                        style={{ flex: 1, margin: 4, paddingVertical: 8, borderRadius: 6, borderWidth: 1, borderColor: t.border, alignItems: 'center' }}
-                      >
-                        <Text style={{ color: t.text }}>{w * 100}%</Text>
-                      </Pressable>
-                    ))}
+                    {[0.25, 0.5, 0.75, 1].map((w) => {
+                      const run = () => {
+                        updateBlock(blockId, { imageWidth: w });
+                        onClose();
+                      };
+                      return (
+                        <Pressable
+                          key={w}
+                          accessibilityRole="menuitem"
+                          accessibilityLabel={`Image width ${w * 100}%`}
+                          onPress={run}
+                          {...spaceActivates(run)}
+                          style={({ focused }: any) => ({
+                            flex: 1,
+                            margin: 4,
+                            paddingVertical: 8,
+                            borderRadius: 6,
+                            borderWidth: 1,
+                            borderColor: focused ? t.accent : t.border,
+                            backgroundColor: focused ? t.hover : 'transparent',
+                            alignItems: 'center',
+                            outlineStyle: 'none',
+                          }) as any}
+                        >
+                          <Text style={{ color: t.text }}>{w * 100}%</Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
                 </>
               )}
@@ -120,5 +203,6 @@ export function BlockMenu({
         </Pressable>
       </Pressable>
     </Modal>
+    </CloseContext.Provider>
   );
 }

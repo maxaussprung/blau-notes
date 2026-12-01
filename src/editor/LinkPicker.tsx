@@ -3,11 +3,12 @@
  * block menu and the phone toolbar) that takes a URL or a page search. Both insert Markdown through
  * the model: `[text](https://…)` or `[Title](page:<id>)`.
  */
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { addSubpage, getBlock, pageHref, searchPages, wrapLink } from '@/data/model';
 import { asLooseUrl } from '@/lib/links';
 import { Theme, useTheme } from '@/ui/theme';
+import { useFocusOnOpen } from './focus';
 
 export type LinkOption =
   | { kind: 'url'; href: string }
@@ -146,6 +147,20 @@ export function LinkDialog({ target, onClose }: { target: LinkTarget | null; onC
   const options = target ? linkOptions(query, { url: true, create: true }) : [];
   const selected = target ? target.text.slice(Math.min(target.start, target.end), Math.max(target.start, target.end)) : '';
 
+  const inputRef = useRef<any>(null);
+  // Focus the field once the dialog is up (autoFocus alone lost the race with the block's blur).
+  useFocusOnOpen(!!target, () => inputRef.current, [target]);
+
+  /** Esc / tap outside: close and put the caret (and selection) back where ⌘K was pressed. */
+  const cancelled = useRef<LinkTarget | null>(null);
+  const cancel = () => {
+    const tg = target;
+    if (tg && cancelled.current === tg) return; // Esc keydown, then the Modal's own Esc keyup
+    cancelled.current = tg;
+    onClose();
+    if (tg) setTimeout(() => tg.apply(tg.text, tg.end), 30);
+  };
+
   const choose = (o: LinkOption | undefined) => {
     if (!target || !o) return;
     const link = optionHref(o, target.afterBlockId);
@@ -157,10 +172,13 @@ export function LinkDialog({ target, onClose }: { target: LinkTarget | null; onC
   };
 
   return (
-    <Modal visible={!!target} transparent animationType="none" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: t.overlay, padding: 16, paddingTop: Platform.OS === 'web' ? '12%' : 80 } as any}>
+    <Modal visible={!!target} transparent animationType="none" onRequestClose={cancel}>
+      <Pressable onPress={cancel} tabIndex={-1} style={{ flex: 1, backgroundColor: t.overlay, padding: 16, paddingTop: Platform.OS === 'web' ? '12%' : 80 } as any}>
         <Pressable
           onPress={() => {}}
+          tabIndex={-1}
+          accessibilityRole="dialog"
+          accessibilityLabel="Link"
           style={{ backgroundColor: t.card, borderRadius: 12, width: '100%', maxWidth: 440, maxHeight: '80%', alignSelf: 'center', overflow: 'hidden' }}
         >
           <View style={{ padding: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: t.border }}>
@@ -168,6 +186,7 @@ export function LinkDialog({ target, onClose }: { target: LinkTarget | null; onC
               {selected.trim() ? `Link “${selected.replace(/\s+/g, ' ').trim()}” to…` : 'Insert link'}
             </Text>
             <TextInput
+              ref={inputRef}
               autoFocus
               value={query}
               onChangeText={setQuery}
@@ -186,7 +205,7 @@ export function LinkDialog({ target, onClose }: { target: LinkTarget | null; onC
                   setActive((i) => (i + (key === 'ArrowDown' ? 1 : n - 1)) % n);
                 } else if (key === 'Escape') {
                   e.preventDefault?.();
-                  onClose();
+                  cancel();
                 }
               }}
               style={[
