@@ -36,6 +36,8 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
   image (drag the right edge to resize), sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile toolbar).
 - **Space checkbox** – a checkbox that also appears in the global **To-dos** view (sidebar), grouped by space and page.
   Completed ones are hidden by default (toggle "Show completed").
+- **Backups** – Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder
+  (iOS: Files app → Notes → Backups; desktop/Chromium: a folder you choose). Keeps the last 30.
 - **Trash** – deleting a block, sub-page or space moves it to the Trash; restoring brings it back in place with
   everything inside.
 - **Feedback** – capture ideas while using the app (💡 in the sidebar, or ⌘/Ctrl+Shift+I). Each item stores where you
@@ -57,6 +59,8 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
 | `**bold**` `*italic*` `` `code` `` `~~strike~~` `[link](url)` | inline formatting |
 | Tab / Shift+Tab | indent / outdent |
 | Shift+Enter | line break inside a block |
+| Paste Markdown | headings, lists (nested), checkboxes, quotes, code fences, dividers and images become blocks |
+| Shift / Cmd-click ⋮⋮ | select a range / toggle blocks → Turn into page · Move to… · Delete (phone: block menu → Select) |
 
 ## Architecture
 

@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
-import { addBlock, blockGroup, getBlock, isTextType, liveBlockIds, moveGroup, setPageTitle, updateBlock } from '@/data/model';
+import { addBlock, blockGroup, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, setPageTitle, updateBlock } from '@/data/model';
+import { SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { useShell } from '@/ui/shell';
 import { mono, useTheme } from '@/ui/theme';
@@ -25,6 +26,68 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const [width, setWidth] = useState(0);
   const titleRef = useRef<any>(null);
   const insets = useSafeAreaInsets();
+
+  // ---- multi-select ----
+  const [selected, setSelected] = useState<string[]>([]);
+  const [selecting, setSelecting] = useState(false);
+  const [toast, setToast] = useState('');
+  const selectedRef = useRef<string[]>([]);
+  selectedRef.current = selected;
+  const anchor = useRef<string | null>(null);
+  const mods = useRef({ shift: false, meta: false });
+
+  const selectBlock = (id: string, how: 'only' | 'toggle' | 'range') => {
+    const cur = selectedRef.current;
+    if (how === 'only') {
+      anchor.current = id;
+      return setSelected([id]);
+    }
+    if (how === 'toggle') {
+      anchor.current = id;
+      return setSelected(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+    }
+    const ids = blockIdsRef.current;
+    const a = ids.indexOf(anchor.current ?? id);
+    const b = ids.indexOf(id);
+    if (a < 0 || b < 0) return setSelected([id]);
+    setSelected(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
+  };
+
+  const clearSelection = (message?: string) => {
+    setSelected([]);
+    setSelecting(false);
+    anchor.current = null;
+    if (message) {
+      setToast(message);
+      setTimeout(() => setToast(''), 3000);
+    }
+  };
+
+  const handleTap = (id: string) => {
+    if (mods.current.shift) return selectBlock(id, selectedRef.current.length ? 'range' : 'only');
+    if (mods.current.meta) return selectBlock(id, 'toggle');
+    setMenuFor(id);
+  };
+
+  // Desktop: remember modifier keys for handle clicks; Escape clears the selection.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKey = (e: KeyboardEvent) => {
+      mods.current = { shift: e.shiftKey, meta: e.metaKey || e.ctrlKey };
+      if (e.type === 'keydown' && e.key === 'Escape' && selectedRef.current.length) clearSelection();
+    };
+    const onPointer = (e: MouseEvent) => {
+      mods.current = { shift: e.shiftKey, meta: e.metaKey || e.ctrlKey };
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
+    window.addEventListener('mousedown', onPointer, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
+      window.removeEventListener('mousedown', onPointer, true);
+    };
+  }, []);
 
   // ---- drag & drop ----
   const [reorderMode, setReorderMode] = useState(false);
@@ -54,6 +117,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const setFocus = (f: FocusRequest | null) => {
     focusRef.current = f;
     setFocusState(f);
+    if (f && selectedRef.current.length && !selecting) setSelected([]);
   };
 
   useEffect(() => {
@@ -136,7 +200,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   };
 
   const beginDrag = (id: string, startPageY: number) => {
-    const group = blockGroup(id);
+    // Dragging a selected block drags the whole selection.
+    const group = selectedRef.current.includes(id) ? expandSelection(selectedRef.current) : blockGroup(id);
     const d = { group, rowsTop0: NaN, scroll0: scrollY.current, grabOffset: 0, beforeId: undefined as string | null | undefined };
     drag.current = d;
     pointer.current.pageY = startPageY;
@@ -205,6 +270,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       isWide,
       reorderMode,
       setReorderMode,
+      selected,
+      selecting,
+      setSelecting,
+      selectBlock,
+      handleTap,
       dragGroup,
       registerLayout: (id, y, h) => {
         if (Platform.OS !== 'web') layouts.current[id] = { y, h };
@@ -217,7 +287,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       moveDrag,
       endDrag,
     }),
-    [pageId, focus, isWide, reorderMode, dragGroup],
+    [pageId, focus, isWide, reorderMode, dragGroup, selected, selecting],
   );
 
   const focusFirstOrCreate = () => {
@@ -313,7 +383,18 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
             <Pressable onPress={clickBelow} style={{ flexGrow: 1, minHeight: 160 }} accessibilityLabel="Add a block" />
           </View>
         </ScrollView>
-        {showToolbar && focusedBlock && (
+        {(selected.length > 0 || selecting) && (
+          <SelectionBar pageId={pageId} selected={selected} floating={isWide} onDone={clearSelection} />
+        )}
+        {!!toast && (
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', top: 12, alignSelf: 'center', backgroundColor: t.text, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 }}
+          >
+            <Text style={{ color: t.bg, fontSize: 14 }}>{toast}</Text>
+          </View>
+        )}
+        {showToolbar && focusedBlock && !selecting && (
           <EditToolbar
             onIndent={() => indent(focus!.id, 1)}
             onOutdent={() => indent(focus!.id, -1)}
@@ -338,6 +419,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         blockId={menuFor}
         onClose={() => setMenuFor(null)}
         onReorder={!isWide ? () => setReorderMode(true) : undefined}
+        onSelect={(id) => {
+          setFocus(null);
+          if (!isWide) setSelecting(true);
+          selectBlock(id, 'only');
+        }}
       />
     </EditorContext.Provider>
   );

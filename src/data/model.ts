@@ -334,6 +334,123 @@ export function moveBlockToPage(id: string, targetPageId: string) {
   });
 }
 
+// ---------- multi-block operations (selection, paste) ----------
+
+/** Selected ids + their indented children, in page order, without duplicates. */
+export function expandSelection(ids: string[]): string[] {
+  const first = getBlock(ids[0] ?? '');
+  if (!first) return [];
+  const set = new Set<string>();
+  for (const id of ids) for (const g of blockGroup(id)) set.add(g);
+  return orderedIds(first.pageId).filter((id) => set.has(id));
+}
+
+/** Pages a block (or its sub-page tree) can't be moved into: itself and its descendants. */
+function wouldNest(blockIds: string[], targetPageId: string) {
+  const path = pagePath(targetPageId);
+  return blockIds.some((id) => {
+    const child = getBlock(id)?.childPageId;
+    return !!child && path.includes(child);
+  });
+}
+
+/** Move blocks (keeping order and relative indent) to the end of another page. */
+export function moveBlocksToPage(ids: string[], targetPageId: string): boolean {
+  const group = expandSelection(ids);
+  if (!group.length || wouldNest(group, targetPageId)) return false;
+  const minIndent = Math.min(...group.map((id) => getBlock(id)!.indent));
+  const targetSpace = spaceOf(targetPageId) ?? '';
+  store.transaction(() => {
+    let order = orderBetween(targetPageId, '__end__');
+    for (const id of group) {
+      const b = getBlock(id)!;
+      updateBlock(id, { pageId: targetPageId, indent: b.indent - minIndent, order: order++ });
+      if (b.childPageId) setSpaceRecursive(b.childPageId, targetSpace);
+    }
+  });
+  return true;
+}
+
+/** Notion's "Turn into page": a new sub-page where the first block was, containing the blocks. */
+export function turnIntoPage(ids: string[], title: string): string | undefined {
+  const group = expandSelection(ids);
+  const first = getBlock(group[0] ?? '');
+  if (!first) return;
+  const pageIds = orderedIds(first.pageId);
+  const prev = pageIds[pageIds.indexOf(group[0]) - 1] ?? null;
+  let childPageId = '';
+  store.transaction(() => {
+    const created = addSubpage(first.pageId, prev, title.trim());
+    childPageId = created.childPageId;
+    updateBlock(created.blockId, { indent: first.indent });
+    moveBlocksToPage(group, childPageId);
+  });
+  return childPageId;
+}
+
+export function trashBlocks(ids: string[]) {
+  store.transaction(() => expandSelection(ids).forEach((id) => trashBlock(id)));
+}
+
+/** Every live page with its breadcrumb, for "Move to…". */
+export function allPages(): { id: string; path: string[]; spaceId: string }[] {
+  return store
+    .getRowIds('pages')
+    .filter((id) => isPageAlive(id))
+    .map((id) => ({
+      id,
+      spaceId: String(store.getCell('pages', id, 'spaceId') ?? ''),
+      path: pagePath(id).map((p) => String(store.getCell('pages', p, 'title') || 'Untitled')),
+    }))
+    .sort((a, b) => a.path.join('/').localeCompare(b.path.join('/')));
+}
+
+export type PasteBlock = { type: BlockType; text: string; indent: number; checked?: boolean; image?: string };
+
+/**
+ * Insert pasted blocks into block `id` at the cursor: `before` stays in the block (or the block
+ * becomes the first pasted block when it was empty), `after` ends up after the pasted blocks.
+ * Returns where the cursor goes: the end of the pasted content.
+ */
+export function insertPasted(id: string, before: string, after: string, pasted: PasteBlock[]): { id: string; caret: number } {
+  const cur = getBlock(id);
+  if (!cur || !pasted.length) return { id, caret: before.length };
+  const plain = (b: PasteBlock) => b.type === 'text';
+  let last = id;
+  let caret = 0;
+  store.transaction(() => {
+    const rest = [...pasted];
+    const head = rest[0];
+    if (!before.trim() && cur.type === 'text') {
+      // Empty text block: it becomes the first pasted block.
+      rest.shift();
+      updateBlock(id, {
+        type: head.type, text: head.text, indent: cur.indent + head.indent, checked: !!head.checked,
+        ...(head.image ? { image: head.image, imageWidth: 1, imageAspect: 1.5 } : {}),
+      });
+    } else if (plain(head) || head.type === cur.type) {
+      // First line continues the current block.
+      rest.shift();
+      updateBlock(id, { text: before + head.text });
+    } else {
+      updateBlock(id, { text: before });
+    }
+    for (const b of rest) {
+      last = addBlock(cur.pageId, last, {
+        type: b.type, text: b.text, indent: Math.min(MAX_INDENT, cur.indent + b.indent), checked: !!b.checked,
+        ...(b.image ? { image: b.image, imageWidth: 1, imageAspect: 1.5 } : {}),
+      });
+    }
+    caret = getBlock(last)!.text.length;
+    if (after) {
+      const lb = getBlock(last)!;
+      if (isTextType(lb.type) && lb.type !== 'code') updateBlock(last, { text: lb.text + after });
+      else addBlock(cur.pageId, last, { type: 'text', text: after, indent: cur.indent });
+    }
+  });
+  return { id: last, caret };
+}
+
 function setSpaceRecursive(pageId: string, spaceId: string) {
   store.setCell('pages', pageId, 'spaceId', spaceId);
   for (const id of store.getRowIds('blocks')) {

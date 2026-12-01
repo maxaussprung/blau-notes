@@ -11,6 +11,15 @@ export type EditorApi = {
   /** Blocks currently showing hover affordances (desktop). */
   isWide: boolean;
 
+  // ---- multi-select ----
+  selected: string[];
+  /** Phone: tap blocks to toggle them. */
+  selecting: boolean;
+  setSelecting: (on: boolean) => void;
+  selectBlock: (id: string, how: 'only' | 'toggle' | 'range') => void;
+  /** Click on a ⋮⋮ handle: Shift = range, Cmd/Ctrl = toggle, plain = block menu. */
+  handleTap: (id: string) => void;
+
   // ---- drag & drop ----
   /** Phone: handles shown on every block until "Done". */
   reorderMode: boolean;

@@ -35,7 +35,8 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "desktop": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "test:paste": "node --experimental-strip-types --no-warnings scripts/check-paste-markdown.ts"
   },
   "private": true,
   "license": "AGPL-3.0-or-later"

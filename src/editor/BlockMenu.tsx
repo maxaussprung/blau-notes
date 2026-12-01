@@ -7,7 +7,17 @@ import { useTheme } from '@/ui/theme';
 import { BLOCK_OPTIONS, indent } from './editor';
 
 /** Block actions: turn into, move, indent, resize, delete (→ Trash). */
-export function BlockMenu({ blockId, onClose, onReorder }: { blockId: string | null; onClose: () => void; onReorder?: () => void }) {
+export function BlockMenu({
+  blockId,
+  onClose,
+  onReorder,
+  onSelect,
+}: {
+  blockId: string | null;
+  onClose: () => void;
+  onReorder?: () => void;
+  onSelect?: (id: string) => void;
+}) {
   const t = useTheme();
   const row = useRow('blocks', blockId ?? '__none__');
   const type = row.type as BlockType | undefined;
@@ -37,6 +47,7 @@ export function BlockMenu({ blockId, onClose, onReorder }: { blockId: string | n
           {blockId && type && (
             <ScrollView>
               {type === 'page' && <Item label="📄  Open page" onPress={() => router.push(`/page/${row.childPageId}` as any)} />}
+              {onSelect && <Item label="☑︎  Select" onPress={() => onSelect(blockId)} />}
               {onReorder && <Item label="⇅  Drag to reorder" onPress={onReorder} />}
               <Item label="↑  Move up" onPress={() => moveBlock(blockId, -1)} />
               <Item label="↓  Move down" onPress={() => moveBlock(blockId, 1)} />

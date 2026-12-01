@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, TextStyle, View } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
-import { addBlock, Block, BlockType, convertToSubpage, getBlock, updateBlock } from '@/data/model';
+import { addBlock, Block, BlockType, convertToSubpage, getBlock, insertPasted, PasteBlock, updateBlock } from '@/data/model';
+import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
 import { pickImage } from '@/lib/images';
 import { InlineMarkdown } from '@/lib/markdown';
 import { usePageSpaceColor } from '@/ui/spaceColors';
@@ -250,11 +251,49 @@ export const BlockRow = memo(function BlockRow({
     return true;
   }
 
+  /** Turn pasted Markdown into blocks at the cursor. */
+  function pasteMarkdown(markdown: string, before: string, after: string) {
+    const blocks = parseMarkdown(markdown) as PasteBlock[];
+    if (!blocks.length) return writeText(before + after);
+    const r = insertPasted(id, before, after, blocks);
+    editor.setFocus(focusReq(r.id, r.caret));
+  }
+
+  // Web/desktop: intercept paste before the text lands in the field.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!focused || Platform.OS !== 'web' || !el?.addEventListener) return;
+    const onPaste = (e: ClipboardEvent) => {
+      if (type === 'code') return; // code blocks take text as-is
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      const before = el.value.slice(0, el.selectionStart ?? 0);
+      const after = el.value.slice(el.selectionEnd ?? 0);
+      const multi = text.includes('\n');
+      if (!multi && !(before.trim() === '' && looksLikeMarkdown(text))) return; // normal inline paste
+      e.preventDefault();
+      pasteMarkdown(text, before, after);
+    };
+    el.addEventListener('paste', onPaste);
+    return () => el.removeEventListener('paste', onPaste);
+  }, [focused, type]);
+
   function onChangeText(value: string) {
     if (Platform.OS !== 'web') {
       const prev = draftRef.current;
       const extra = value.startsWith(prev) ? value.slice(prev.length) : null;
       if (forwardIfStale(extra, false)) return;
+      // Native paste: find the inserted chunk; multi-line or Markdown-at-start → blocks.
+      if (type !== 'code' && value.length - prev.length > 1) {
+        let p = 0;
+        while (p < prev.length && p < value.length && prev[p] === value[p]) p++;
+        let q = 0;
+        while (q < prev.length - p && q < value.length - p && prev[prev.length - 1 - q] === value[value.length - 1 - q]) q++;
+        const inserted = value.slice(p, value.length - q);
+        const before = prev.slice(0, p);
+        if (inserted.includes('\n') || (before.trim() === '' && looksLikeMarkdown(inserted))) {
+          return pasteMarkdown(inserted, before, prev.slice(prev.length - q));
+        }
+      }
     }
     if (type !== 'code' && value.includes('\n')) {
       if (slashOpen) {
@@ -499,6 +538,7 @@ export const BlockRow = memo(function BlockRow({
   const showGutter = editor.isWide && (hover || focused);
 
   const dragging = !!editor.dragGroup?.includes(id);
+  const isSelected = editor.selected.includes(id);
 
   return (
     <Pressable
@@ -512,8 +552,28 @@ export const BlockRow = memo(function BlockRow({
         marginTop: topSpace,
         paddingVertical: 2,
         opacity: dragging ? 0.35 : 1,
+        borderRadius: 4,
+        backgroundColor: isSelected ? t.accentSoft : 'transparent',
       }}
     >
+      {editor.selecting && (
+        <View style={{ width: 28, paddingTop: topSpace > 1 ? 6 : 3, marginLeft: -4 }}>
+          <View
+            style={{
+              width: 20,
+              height: 20,
+              borderRadius: 10,
+              borderWidth: 1.5,
+              borderColor: isSelected ? t.accent : t.faint,
+              backgroundColor: isSelected ? t.accent : 'transparent',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {isSelected && <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700', lineHeight: 14 }}>✓</Text>}
+          </View>
+        </View>
+      )}
       {editor.reorderMode && (
         <View style={{ marginLeft: -6, marginRight: 4, paddingTop: topSpace > 1 ? 4 : 0 }}>
           <DragHandle id={id} size={30} />
@@ -540,10 +600,18 @@ export const BlockRow = memo(function BlockRow({
           >
             <Text style={{ color: t.faint, fontSize: 18 }}>＋</Text>
           </Pressable>
-          <DragHandle id={id} onTap={() => editor.openMenu(id)} />
+          <DragHandle id={id} onTap={() => editor.handleTap(id)} />
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>{body}</View>
+      {editor.selecting && (
+        // In select mode a tap anywhere on the block toggles it (instead of editing/opening).
+        <Pressable
+          accessibilityLabel={isSelected ? 'Deselect block' : 'Select block'}
+          onPress={() => editor.selectBlock(id, 'toggle')}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+        />
+      )}
     </Pressable>
   );
 });
