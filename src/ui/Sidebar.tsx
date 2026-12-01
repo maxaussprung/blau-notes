@@ -73,7 +73,8 @@ function SpaceSwitcher({ close }: { close: () => void }) {
       {open && (
         <View style={{ marginLeft: 8, marginBottom: 6, borderLeftWidth: 1, borderLeftColor: t.border, paddingLeft: 4 }}>
           {spaces.map((sid) => (
-            <React.Fragment key={sid}>
+            // The active space's highlight wraps its row and the colour swatches under it as one group.
+            <View key={sid} style={sid === currentSpaceId ? { backgroundColor: t.active, borderRadius: 6 } : undefined}>
               <Row
                 active={sid === currentSpaceId}
                 // The delete button sets the height; keep the row no taller than it.
@@ -105,7 +106,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
               </Row>
               {/* The colour belongs to the active space, so its swatches sit right under it. */}
               {sid === currentSpaceId && <SpaceColorPicker spaceId={sid} />}
-            </React.Fragment>
+            </View>
           ))}
           <Row
             onPress={() => {
