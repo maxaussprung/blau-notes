@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Toggle } from './Toggle';
 import { useValue } from 'tinybase/ui-react';
 import {
   allowBackupFolder, Backup, backupFolderKind, backupFolderLabel, BackupSummary, backUpNow, chooseBackupFolder,
@@ -102,13 +103,12 @@ export function BackupSection() {
       )}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }}>
-        <Switch
+        <Toggle
           value={auto}
           onValueChange={(v) => { localStore.setValue('autoBackup', v); }}
-          trackColor={{ true: t.accent }}
           accessibilityLabel="Daily automatic backup"
+          label={<Text style={{ color: t.text, fontSize: 14, flexShrink: 1 }}>Back up automatically once a day (keeps the last 30)</Text>}
         />
-        <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Back up automatically once a day (keeps the last 30)</Text>
       </View>
 
       <View style={{ marginTop: 10 }}>

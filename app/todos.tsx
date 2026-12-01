@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { CheckBox } from '@/ui/CheckBox';
 import React, { useState } from 'react';
-import { Pressable, ScrollView, Switch, Text, useColorScheme, View } from 'react-native';
+import { Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
 import { useTable } from 'tinybase/ui-react';
 import { isPageAlive, liveSpaceIds, pagePath, updateBlock } from '@/data/model';
 import { store } from '@/data/store';
 import { InlineMarkdown } from '@/lib/markdown';
 import { Header } from '@/ui/Header';
+import { Toggle } from '@/ui/Toggle';
 import { resolveSpaceColor } from '@/ui/spaceColors';
 import { useTheme } from '@/ui/theme';
 
@@ -47,10 +48,7 @@ export default function TodosScreen() {
       <Header
         title="To-dos"
         right={
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ color: t.muted, fontSize: 13 }}>Show completed ({done})</Text>
-            <Switch value={showDone} onValueChange={setShowDone} trackColor={{ true: t.accent }} />
-          </View>
+          <Toggle value={showDone} onValueChange={setShowDone} label={`Show completed (${done})`} labelFirst />
         }
       />
       <ScrollView contentContainerStyle={{ padding: 20, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
