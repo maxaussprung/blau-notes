@@ -225,11 +225,17 @@ export function Sidebar() {
         <Row active={path === '/settings'} onPress={() => go('/settings', close)}>
           <Text style={{ fontSize: 14 }}>⚙️</Text>
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Settings</Text>
+          <BackupDueBadge />
           <SidebarSyncDot />
         </Row>
       </View>
     </View>
   );
+}
+
+function BackupDueBadge() {
+  const due = !!useValue('backupDue', 'local');
+  return due ? <Text style={{ color: '#d97706', fontSize: 12 }}>Backup due</Text> : null;
 }
 
 function SidebarSyncDot() {

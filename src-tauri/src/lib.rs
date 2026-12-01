@@ -3,6 +3,9 @@ pub fn run() {
   tauri::Builder::default()
     // Lets note links open in the system browser.
     .plugin(tauri_plugin_opener::init())
+    // Backups: folder picker + writing backup files.
+    .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_fs::init())
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

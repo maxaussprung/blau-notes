@@ -86,8 +86,7 @@ export function CaptureModal({ visible, route, onClose }: { visible: boolean; ro
             />
             {ctx && (
               <Text style={{ color: t.faint, fontSize: 12 }}>
-                Context: {ctx.pageTitle ? `“${ctx.pageTitle}” · ` : `${ctx.route} · `}
-                {ctx.platform} · {ctx.window}
+                Context: {ctx.screen} · {ctx.platform} · {ctx.window}
               </Text>
             )}
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>

@@ -3,10 +3,10 @@ import React, { useState } from 'react';
 import { Platform, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { useTable } from 'tinybase/ui-react';
 import {
-  deleteFeedback, Feedback, FeedbackKind, FeedbackStatus, feedbackToMarkdown, KIND_LABEL, parseContext, STATUS_LABEL,
-  updateFeedback,
+  contextLine, deleteFeedback, Feedback, FeedbackKind, FeedbackStatus, feedbackToMarkdown, issueUrl, KIND_LABEL,
+  parseContext, STATUS_LABEL, updateFeedback,
 } from '@/data/feedback';
-import { isDesktopApp } from '@/lib/openUrl';
+import { isDesktopApp, openUrl } from '@/lib/openUrl';
 import { Header } from '@/ui/Header';
 import { Button } from '@/ui/primitives';
 import { useShell } from '@/ui/shell';
@@ -33,7 +33,8 @@ export default function FeedbackScreen() {
   const [notice, setNotice] = useState('');
 
   const ids = Object.keys(table)
-    .filter((id) => filter === 'all' || table[id].status === filter)
+    // The item being edited stays visible even if its status changes.
+    .filter((id) => filter === 'all' || table[id].status === filter || id === expanded)
     .sort((a, b) => table[b].createdAt - table[a].createdAt);
   const openIds = Object.keys(table)
     .filter((id) => table[id].status === 'open')
@@ -119,6 +120,11 @@ export default function FeedbackScreen() {
                 >
                   {f.title || '(untitled)'}
                 </Text>
+                {!!f.issueUrl && (
+                  <Text style={{ color: t.accent, fontSize: 12 }} onPress={() => openUrl(f.issueUrl!)}>
+                    {issueLabel(f.issueUrl)}
+                  </Text>
+                )}
                 <Text style={{ color: t.faint, fontSize: 12 }}>{STATUS_LABEL[f.status]}</Text>
               </Pressable>
               {isOpen && (
@@ -138,9 +144,26 @@ export default function FeedbackScreen() {
                     multiline
                     style={{ color: t.text, fontSize: 14, borderWidth: 1, borderColor: t.border, borderRadius: 6, padding: 8, minHeight: 80, textAlignVertical: 'top' }}
                   />
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Button label="↗︎ Open as GitHub issue" onPress={() => openUrl(issueUrl(id))} />
+                    <TextInput
+                      value={f.issueUrl ?? ''}
+                      onChangeText={(v) => {
+                        const url = v.trim();
+                        // A complete issue link means it's been handed off.
+                        const linked = /\/issues\/\d+/.test(url);
+                        updateFeedback(id, { issueUrl: url, status: linked && f.status === 'open' ? 'handed-off' : f.status });
+                      }}
+                      placeholder="Paste the issue link here"
+                      placeholderTextColor={t.faint}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      style={{ flex: 1, minWidth: 200, color: t.text, fontSize: 13, borderWidth: 1, borderColor: t.border, borderRadius: 6, padding: 8 }}
+                    />
+                  </View>
                   {ctx && (
                     <Text style={{ color: t.faint, fontSize: 12 }}>
-                      Captured {new Date(ctx.time).toLocaleString()} on {ctx.pageTitle ? `“${ctx.pageTitle}”` : ctx.route} · {ctx.platform} · {ctx.window}
+                      Captured: {contextLine(ctx)}
                     </Text>
                   )}
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -175,4 +198,10 @@ export default function FeedbackScreen() {
       </ScrollView>
     </View>
   );
+}
+
+/** "https://github.com/o/r/issues/12" → "#12" */
+function issueLabel(url: string) {
+  const m = url.match(/\/issues\/(\d+)/);
+  return m ? `#${m[1]}` : 'issue';
 }

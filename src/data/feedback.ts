@@ -1,6 +1,6 @@
 import { Dimensions, Platform } from 'react-native';
 import { newId } from '@/lib/id';
-import { getPage } from './model';
+import { REPO_URL } from '@/config';
 import { store } from './store';
 
 export type FeedbackKind = 'feature' | 'layout' | 'bug' | 'idea';
@@ -12,12 +12,16 @@ export type Feedback = {
   kind: FeedbackKind;
   status: FeedbackStatus;
   context: string; // JSON of FeedbackContext
+  issueUrl?: string; // linked GitHub issue
   createdAt: number;
   updatedAt: number;
 };
 
 export type FeedbackContext = {
-  route: string;
+  /** Which screen, e.g. "page editor" – never page titles or ids (issues are public). */
+  screen?: string;
+  /** Legacy fields from older captures; stripped from anything that leaves the app. */
+  route?: string;
   pageTitle?: string;
   platform: string;
   window: string;
@@ -36,12 +40,17 @@ export const STATUS_LABEL: Record<FeedbackStatus, string> = {
   done: 'Done',
 };
 
+/** Route → a generic screen name. Deliberately drops ids and titles. */
+export function screenName(route: string): string {
+  if (route.startsWith('/page/')) return 'page editor';
+  const known: Record<string, string> = { '/todos': 'to-dos', '/trash': 'trash', '/feedback': 'feedback', '/settings': 'settings' };
+  return known[route.split('?')[0]] ?? 'app';
+}
+
 export function captureContext(route: string): FeedbackContext {
   const { width, height } = Dimensions.get('window');
-  const m = route.match(/^\/page\/([^/?]+)/);
   return {
-    route,
-    pageTitle: m ? getPage(m[1])?.title : undefined,
+    screen: screenName(route),
     platform: `${Platform.OS} ${String(Platform.Version ?? '')}`.trim(),
     window: `${Math.round(width)}×${Math.round(height)}`,
     time: new Date().toISOString(),
@@ -100,11 +109,7 @@ export function feedbackToMarkdown(ids: string[]): string {
     lines.push('');
     lines.push(`- Type: ${f.kind}`);
     lines.push(`- Id: ${id}`);
-    if (c) {
-      lines.push(
-        `- Context: ${c.route}${c.pageTitle ? ` (page "${c.pageTitle}")` : ''} · ${c.platform} · window ${c.window} · ${c.time}`,
-      );
-    }
+    if (c) lines.push(`- Context: ${contextLine(c)}`);
     if (f.body) {
       lines.push('');
       lines.push(f.body);
@@ -112,4 +117,33 @@ export function feedbackToMarkdown(ids: string[]): string {
     lines.push('');
   });
   return lines.join('\n');
+}
+
+/** Privacy-safe one-line context: screen · platform · window · time (no titles, no ids). */
+export function contextLine(c: FeedbackContext): string {
+  const screen = c.screen ?? (c.route ? screenName(c.route) : 'app');
+  return `${screen} · ${c.platform} · window ${c.window} · ${c.time}`;
+}
+
+const ISSUE_LABEL: Record<FeedbackKind, string> = {
+  feature: 'enhancement',
+  layout: 'layout',
+  bug: 'bug',
+  idea: 'idea',
+};
+
+/** URL of GitHub's "new issue" form, prefilled from a feedback item. */
+export function issueUrl(id: string): string {
+  const f = getFeedback(id);
+  const c = parseContext(f.context);
+  const body = [
+    f.body || '_No details._',
+    '',
+    '---',
+    `Type: ${f.kind}${c ? `  \nContext: ${contextLine(c)}` : ''}`,
+    '_Captured with the in-app feedback tool._',
+  ].join('\n');
+  const q = new URLSearchParams({ title: f.title || '(untitled)', body, labels: ISSUE_LABEL[f.kind] ?? f.kind });
+  // GitHub rejects very long URLs; details beyond this are rare for quick captures.
+  return `${REPO_URL}/issues/new?${q.toString()}`.slice(0, 7800);
 }

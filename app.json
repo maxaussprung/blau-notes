@@ -8,7 +8,11 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.notesapp.dev"
+      "bundleIdentifier": "com.notesapp.dev",
+      "infoPlist": {
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -33,7 +37,8 @@
         {
           "photosPermission": "Allow Notes to add photos to your pages."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "scheme": "notesapp",
     "experiments": {

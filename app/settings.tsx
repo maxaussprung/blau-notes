@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useValue } from 'tinybase/ui-react';
 import { LOCAL, localStore, STATUS } from '@/data/local';
+import { BackupSection } from '@/ui/BackupSection';
 import { Header } from '@/ui/Header';
 import { Button } from '@/ui/primitives';
 import { SyncDot, SYNC_LABEL } from '@/ui/SyncStatus';
@@ -50,7 +51,7 @@ export default function SettingsScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Header title="Settings" />
-      <ScrollView contentContainerStyle={{ padding: 20, maxWidth: 560, width: '100%', alignSelf: 'center' }}>
+      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60, maxWidth: 560, width: '100%', alignSelf: 'center' }}>
         <Text style={{ color: t.text, fontSize: 30, fontWeight: '700' }}>Settings</Text>
 
         <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 24 }}>Sync</Text>
@@ -125,6 +126,7 @@ export default function SettingsScreen() {
         <Text style={{ color: t.faint, fontSize: 12, marginTop: 12 }}>
           Disconnecting keeps all notes on this device. The access key is stored only on this device.
         </Text>
+        <BackupSection />
       </ScrollView>
     </View>
   );

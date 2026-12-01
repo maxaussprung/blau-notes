@@ -9,6 +9,12 @@ import { startPersistence } from '@/data/persist';
 import { indexes, store } from '@/data/store';
 import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
 import { getSyncConfig, startSync } from '@/data/sync';
+import * as backup from '@/data/backup';
+import * as feedback from '@/data/feedback';
+const { runDailyBackup } = backup;
+
+// Development builds only: handles for manual testing from the browser console.
+if (__DEV__) (globalThis as any).__notesDev = { backup, feedback, store, localStore };
 import { CaptureModal } from '@/ui/CaptureModal';
 import { ShellContext } from '@/ui/shell';
 import { Sidebar } from '@/ui/Sidebar';
@@ -26,6 +32,8 @@ export default function RootLayout() {
         const seeded = seedIfEmpty();
         if (seeded) localStore.setValues({ ...localStore.getValues(), pristine: true, seedSpaceId: seeded });
         ensureSpaceColors();
+        // First open of the day: back up (after sync had a moment to bring in other devices' changes).
+        setTimeout(() => runDailyBackup().catch(() => {}), 4000);
         // The first real edit makes this device's data worth keeping.
         store.addDidFinishTransactionListener(() => {
           if (!localStore.getValue('pristine')) return;

@@ -44,3 +44,4 @@ yarn-error.*
 /data
 .env
 server/node_modules
+.claude/*.lock
