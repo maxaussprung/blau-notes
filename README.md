@@ -48,6 +48,8 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
   Tab / Shift+Tab move between cells (Tab in the last cell adds a row), Enter goes to the cell below (from the last
   row: to the block below), arrows at the text edge cross cells. Desktop: hover for ＋ row / column and a toolbar
   (header row, delete row / column); phone: long-press a cell or ⋯ in the toolbar. Wide tables scroll sideways.
+  Pasted Markdown / HTML tables (Jira, Confluence, Claude, Google Docs) become table blocks; copying a table block
+  gives a Markdown table, an HTML table, and the exact cells for pasting back into the app.
 - **Space checkbox** – a checkbox that also appears in the global **To-dos** view (sidebar), grouped by space and page.
   Completed ones are hidden by default (toggle "Show completed").
 - **Backups** – Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder

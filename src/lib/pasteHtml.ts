@@ -297,11 +297,12 @@ function richness(blocks: PastedBlock[]): number {
   for (const b of blocks) {
     if (b.type !== 'text') n += 3;
     n += b.indent;
-    n += (b.text.match(INLINE_MARK) ?? []).length;
+    n += ((b.rows ? b.rows.flat().join(' ') : b.text).match(INLINE_MARK) ?? []).length;
   }
   return n;
 }
-const visible = (blocks: PastedBlock[]) => blocks.reduce((n, b) => n + b.text.replace(/[\s*_`~#>|[\]()-]/g, '').length, 0);
+const visible = (blocks: PastedBlock[]) =>
+  blocks.reduce((n, b) => n + (b.rows ? b.rows.flat().join('') : b.text).replace(/[\s*_`~#>|[\]()-]/g, '').length, 0);
 
 export type PasteChoice =
   | { kind: 'native' } // let the text field take the plain text

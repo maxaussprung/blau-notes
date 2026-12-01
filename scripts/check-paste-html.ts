@@ -42,7 +42,7 @@ const eq = (name: string, got: unknown, want: unknown) => {
   if (g !== w) { fails++; console.log(`✗ ${name}\n  got  ${g}\n  want ${w}`); } else console.log(`✓ ${name}`);
 };
 const fx = (f: string) => readFileSync(new URL(`./fixtures/paste/${f}`, import.meta.url), 'utf8');
-const simple = (bs: ReturnType<typeof parseMarkdown>) => bs.map((b) => [b.type, b.text, b.indent, ...(b.checked !== undefined ? [b.checked] : []), ...(b.image ? [b.image] : [])]);
+const simple = (bs: ReturnType<typeof parseMarkdown>) => bs.map((b) => [b.type, b.text, b.indent, ...(b.checked !== undefined ? [b.checked] : []), ...(b.image ? [b.image] : []), ...(b.rows ? [b.rows, b.header] : [])]);
 const html = (f: string) => simple(domToBlocks(parse(fx(f))));
 
 eq('jira (Atlassian editor)', html('jira.html'), [
@@ -56,9 +56,7 @@ eq('jira (Atlassian editor)', html('jira.html'), [
   ['todo', 'Ship it', 0, false],
   ['quote', 'Quoted `inline()` text', 0],
   ['code', 'const a = 1;\nif (a) {\n  run();\n}', 0],
-  ['text', '**Key** | **Status**', 0],
-  ['text', 'NOTES-1 | Done', 0],
-  ['text', 'NOTES-2 | In *progress*', 0],
+  ['table', '', 0, [['Key', 'Status'], ['NOTES-1', 'Done'], ['NOTES-2', 'In *progress*']], true],
   ['divider', '', 0],
 ]);
 eq('confluence (server/DC)', html('confluence.html'), [
@@ -71,8 +69,7 @@ eq('confluence (server/DC)', html('confluence.html'), [
   ['todo', 'Done task', 0, true],
   ['todo', 'Open task', 0, false],
   ['code', 'public class A {\n    int x;\n}', 0],
-  ['text', '**Name** | **Value**', 0],
-  ['text', 'a | 1', 0],
+  ['table', '', 0, [['Name', 'Value'], ['a', '1']], true],
   ['image', 'cat', 0, 'https://confluence.example.com/download/attachments/1/cat.png'],
 ]);
 eq('claude selection (html)', html('claude.html'), [
@@ -83,8 +80,7 @@ eq('claude selection (html)', html('claude.html'), [
   ['bullet', 'one table', 1],
   ['code', "const store = createStore();\nstore.setRow('t', 'r', {});", 0],
   ['quote', 'Note: it syncs.', 0],
-  ['text', '**A** | **B**', 0],
-  ['text', '1 | 2', 0],
+  ['table', '', 0, [['A', 'B'], ['1', '2']], true],
 ]);
 eq('claude copy button (markdown) = same blocks', simple(parseMarkdown(fx('claude.md'))), html('claude.html'));
 eq('google docs wrapper', html('gdocs.html'), [['h1', 'Doc title', 0], ['text', 'Plain paragraph', 0], ['bullet', 'Point one', 0], ['bullet', 'Point two', 0]]);
@@ -106,7 +102,7 @@ eq('heading at start → block', kind('Title', '<h2>Title</h2>', true), 'blocks:
 eq('code editor html (lines as divs) → markdown lines', kind('a\nb', '<div><div><span>a</span></div><div><span>b</span></div></div>'), 'blocks:markdown');
 
 // ---- markdown pipe tables ----
-eq('md table', simple(parseMarkdown('| a | b |\n| :-- | --: |\n| 1 | 2 \\| 3 |\nafter')), [['text', '**a** | **b**', 0], ['text', '1 | 2 | 3', 0], ['text', 'after', 0]]);
+eq('md table', simple(parseMarkdown('| a | b |\n| :-- | --: |\n| 1 | 2 \\| 3 |\nafter')), [['table', '', 0, [['a', 'b'], ['1', '2 | 3']], true], ['text', 'after', 0]]);
 eq('pipe line without separator stays text', simple(parseMarkdown('a | b\n---')), [['text', 'a | b', 0], ['divider', '', 0]]);
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

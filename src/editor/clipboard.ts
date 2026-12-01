@@ -6,11 +6,13 @@
  * Pasting reads the JSON first, so blocks come back exactly, in any page.
  */
 import { BlockType, ClipBlock } from '@/data/model';
+import { tableToMarkdown } from '@/lib/markdownTable';
 import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 
 export const BLOCKS_MIME = 'application/x-simple-notes-blocks';
 const ATTR = 'data-simple-notes-blocks';
-const TYPES: BlockType[] = ['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'task', 'quote', 'code', 'divider', 'image', 'page'];
+const TYPES: BlockType[] = ['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'task', 'quote', 'code', 'divider', 'image', 'table', 'page'];
+const MAX_TABLE_CELLS = 10000;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const httpImage = (src?: string) => !!src && /^https?:\/\//i.test(src);
@@ -49,12 +51,22 @@ export function blocksToMarkdown(blocks: ClipBlock[]): string {
         case 'quote': return `${pad}> ${text}`;
         case 'code': return '```\n' + b.text + '\n```';
         case 'divider': return '---';
+        case 'table': return '\n' + tableToMarkdown(b.rows ?? [['']], !!b.header) + '\n'; // blank lines: parses as a table
         case 'image': return httpImage(b.image) ? `${pad}![${b.text}](${b.image})` : `${pad}[image]`;
         case 'page': return pad + subpageTitle(b);
         default: return pad + text;
       }
     })
     .join('\n');
+}
+
+function tableHtml(b: ClipBlock): string {
+  const rows = b.rows ?? [];
+  const cell = (tag: 'th' | 'td', c: string) => `<${tag}>${inlineHtml(c)}</${tag}>`;
+  const tr = (r: string[], tag: 'th' | 'td') => `<tr>${r.map((c) => cell(tag, c)).join('')}</tr>`;
+  const head = b.header && rows.length ? `<thead>${tr(rows[0], 'th')}</thead>` : '';
+  const body = (b.header ? rows.slice(1) : rows).map((r) => tr(r, 'td')).join('');
+  return `<table>${head}<tbody>${body}</tbody></table>`;
 }
 
 export function blocksToHtml(blocks: ClipBlock[]): string {
@@ -73,6 +85,7 @@ export function blocksToHtml(blocks: ClipBlock[]): string {
         case 'quote': return `<blockquote${style}>${t}</blockquote>`;
         case 'code': return `<pre><code>${esc(b.text)}</code></pre>`;
         case 'divider': return '<hr>';
+        case 'table': return tableHtml(b);
         case 'image': return httpImage(b.image) ? `<p${style}><img src="${esc(b.image!)}" alt="${esc(b.text)}"></p>` : '';
         case 'page': return `<p${style}>${esc(subpageTitle(b))}</p>`;
         default: return `<p${style}>${t}</p>`;
@@ -117,6 +130,14 @@ export function readBlocks(dt: DataTransfer): ClipBlock[] | null {
       if (b.type === 'image') {
         if (typeof b.image !== 'string' || !/^(https?:\/\/|data:image\/)/i.test(b.image)) continue;
         Object.assign(block, { image: b.image, imageWidth: Number(b.imageWidth) || 1, imageAspect: Number(b.imageAspect) || 1.5 });
+      }
+      if (b.type === 'table') {
+        // Rows of strings only, rectangular, bounded.
+        const rows = Array.isArray(b.rows) ? b.rows.filter((r: unknown) => Array.isArray(r)) : [];
+        const cols = Math.max(1, ...rows.map((r: unknown[]) => r.length));
+        if (!rows.length || rows.length * cols > MAX_TABLE_CELLS) continue;
+        block.rows = rows.map((r: unknown[]) => Array.from({ length: cols }, (_, i) => (typeof r[i] === 'string' ? (r[i] as string) : '')));
+        block.header = !!b.header;
       }
       if (b.type === 'page') {
         const s = b.subpage ?? {};

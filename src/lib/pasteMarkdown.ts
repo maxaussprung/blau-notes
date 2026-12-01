@@ -2,29 +2,34 @@
  * Markdown → blocks for pasting. Pure function, no app imports (unit-checked by a node script).
  */
 export type PastedBlock = {
-  type: 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'numbered' | 'todo' | 'quote' | 'code' | 'divider' | 'image';
+  type: 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'numbered' | 'todo' | 'quote' | 'code' | 'divider' | 'image' | 'table';
   text: string;
   indent: number;
   checked?: boolean;
   image?: string;
+  /** table: rows of cell text (inline Markdown), all the same length. */
+  rows?: string[][];
+  /** table: the first row is a header. */
+  header?: boolean;
 };
 
 const MAX_INDENT = 6;
 
 /**
- * Tables → blocks. THE hook for a future `table` block: Markdown pipe tables and HTML tables
- * (Jira, Confluence, Claude, Google Docs) all end up here as rows of cell strings (inline
- * Markdown, no line breaks). Until a table block exists each row becomes a text line
- * "a | b | c" (header cells bold).
+ * Tables → a table block. Markdown pipe tables and HTML tables (Jira, Confluence, Claude,
+ * Google Docs) all end up here as rows of cell strings (inline Markdown). Empty rows are dropped,
+ * short rows padded.
  */
 export function tableToBlocks(rows: string[][], opts: { header: boolean; indent: number }): PastedBlock[] {
-  return rows
-    .filter((r) => r.some((c) => c.trim()))
-    .map((cells, i) => ({
-      type: 'text' as const,
-      text: cells.map((c) => (opts.header && i === 0 && c.trim() && !c.startsWith('**') ? `**${c.trim()}**` : c.trim())).join(' | '),
-      indent: opts.indent,
-    }));
+  const kept = rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some((c) => c));
+  if (!kept.length) return [];
+  const cols = Math.max(...kept.map((r) => r.length));
+  const padded = kept.map((r) => Array.from({ length: cols }, (_, i) => r[i] ?? ''));
+  // A header row that was dropped as empty no longer heads the table.
+  const header = !!opts.header && !!rows[0]?.some((c) => c.trim());
+  // The header row is drawn semibold already: drop bold that wraps a whole header cell.
+  if (header) padded[0] = padded[0].map((c) => c.replace(/^\*\*([^*]+)\*\*$/, '$1'));
+  return [{ type: 'table', text: '', indent: opts.indent, rows: padded, header }];
 }
 
 const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;

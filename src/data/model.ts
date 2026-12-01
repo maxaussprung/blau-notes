@@ -1,7 +1,7 @@
 import { newId } from '@/lib/id';
 import { SPACE_COLOR_IDS, SpaceColor } from '@/ui/spaceColors';
 import { LIVE_BLOCKS, indexes, store } from './store';
-import { deleteTableData, fillTable } from './tables';
+import { deleteTableData, fillTable, tableText } from './tables';
 
 export * from './tables';
 
@@ -440,7 +440,21 @@ export function allPages(): { id: string; path: string[]; spaceId: string }[] {
     .sort((a, b) => a.path.join('/').localeCompare(b.path.join('/')));
 }
 
-export type PasteBlock = { type: BlockType; text: string; indent: number; checked?: boolean; image?: string };
+export type PasteBlock = {
+  type: BlockType;
+  text: string;
+  indent: number;
+  checked?: boolean;
+  image?: string;
+  /** table: rows of cell text and whether the first row is a header. */
+  rows?: string[][];
+  header?: boolean;
+};
+
+/** Table content of a pasted block (a block of another type gets none). */
+function fillPastedTable(id: string, b: PasteBlock) {
+  if (b.type === 'table') fillTable(id, b.rows?.length ? b.rows : [['']]);
+}
 
 /**
  * Insert pasted blocks into block `id` at the cursor: `before` stays in the block (or the block
@@ -462,8 +476,10 @@ export function insertPasted(id: string, before: string, after: string, pasted: 
       updateBlock(id, {
         type: head.type, text: head.text, indent: cur.indent + head.indent, checked: !!head.checked,
         ...(head.image ? { image: head.image, imageWidth: 1, imageAspect: 1.5 } : {}),
+        ...(head.type === 'table' ? { tableHeader: !!head.header } : {}),
       });
-    } else if (plain(head) || head.type === cur.type) {
+      fillPastedTable(id, head);
+    } else if (head.type !== 'table' && (plain(head) || head.type === cur.type)) {
       // First line continues the current block.
       rest.shift();
       updateBlock(id, { text: before + head.text });
@@ -474,7 +490,9 @@ export function insertPasted(id: string, before: string, after: string, pasted: 
       last = addBlock(cur.pageId, last, {
         type: b.type, text: b.text, indent: Math.min(MAX_INDENT, cur.indent + b.indent), checked: !!b.checked,
         ...(b.image ? { image: b.image, imageWidth: 1, imageAspect: 1.5 } : {}),
+        ...(b.type === 'table' ? { tableHeader: !!b.header } : {}),
       });
+      fillPastedTable(last, b);
     }
     caret = getBlock(last)!.text.length;
     if (after) {
@@ -503,6 +521,7 @@ export function clipBlocks(ids: string[]): ClipBlock[] {
     const b = getBlock(id)!;
     const base: ClipBlock = { type: b.type, text: b.text, indent: b.indent - min, checked: b.checked };
     if (b.type === 'image') return { ...base, image: b.image, imageWidth: b.imageWidth, imageAspect: b.imageAspect };
+    if (b.type === 'table') return { ...base, rows: tableText(id), header: b.tableHeader };
     if (b.type === 'page') {
       return { ...base, text: '', subpage: { blockId: id, pageId: b.childPageId, title: getPage(b.childPageId)?.title ?? '' } };
     }
@@ -542,7 +561,9 @@ export function pasteClipBlocks(
       last = addBlock(pageId, last, {
         type: it.type, text: it.text, indent, checked: !!it.checked,
         ...(it.type === 'image' ? { image: it.image ?? '', imageWidth: it.imageWidth ?? 1, imageAspect: it.imageAspect ?? 1.5 } : {}),
+        ...(it.type === 'table' ? { tableHeader: !!it.header } : {}),
       });
+      fillPastedTable(last, it);
       ids.push(last);
     }
   });
