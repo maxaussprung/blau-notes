@@ -17,6 +17,7 @@ import { BlockRow } from './BlockRow';
 import { FocusRequest, focusReq, indent, lastSelection } from './editor';
 import { EditorApi, EditorContext } from './EditorContext';
 import { LinkDialog, LinkTarget } from './LinkPicker';
+import { redo, setUndoFocusSource, startUndo, undo } from './undo';
 
 const MAX_WIDTH = 720;
 
@@ -133,7 +134,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   };
 
   // Latest closures for the window listeners below (registered once).
-  const live = useRef({ clearSelection, modifierClick, moveSelection, notify, selectIds, setFocus: (_f: FocusRequest | null) => {} });
+  const live = useRef({
+    clearSelection, modifierClick, moveSelection, notify, selectIds,
+    setFocus: (_f: FocusRequest | null) => {},
+    history: (_dir: 'undo' | 'redo') => {},
+  });
 
   // Web/desktop keyboard + mouse selection:
   //  - Shift/Cmd-click a block (text or handle) selects; Esc while typing selects the edited block
@@ -145,6 +150,22 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       const a = document.activeElement as HTMLElement | null;
       if (a === catcher.current) return false;
       return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+    };
+    /** Undo/redo here (not the field's own history): the editor, its title and the selection catcher. */
+    const ownsHistory = () => {
+      const a = document.activeElement as HTMLElement | null;
+      if (!a || a === document.body || a === catcher.current || scrollNode()?.contains(a)) return true;
+      return !(a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+    };
+    // ⌘/Ctrl+Z undo, Shift+⌘/Ctrl+Z or Ctrl+Y redo – one history for all blocks and fields
+    // (capture phase: before the field's own undo, and before handlers that stop the event).
+    const onHistoryKey = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase();
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || !(k === 'z' || (k === 'y' && e.ctrlKey && !e.metaKey))) return;
+      if (e.defaultPrevented || modalOpen() || !ownsHistory()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      live.current.history(k === 'y' || e.shiftKey ? 'redo' : 'undo');
     };
     const onKey = (e: KeyboardEvent) => {
       mods.current = { shift: e.shiftKey, meta: e.metaKey || e.ctrlKey };
@@ -307,18 +328,28 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       swallow = true;
       live.current.modifierClick(id, e.shiftKey ? 'range' : 'toggle');
     };
+    /** Keyboard focus into the clipboard catcher, so ⌘/Ctrl+C/X/V fire in WebKit too. */
+    const focusCatcher = () => {
+      const ta = catcher.current;
+      if (!ta || !selectedRef.current.length) return;
+      ta.focus({ preventScroll: true });
+      ta.select();
+    };
     const onUp = (e: MouseEvent) => {
       if (e.type === 'pointerup' && marq) {
         const dragged = marq.active;
         marqueeEnd();
         // The press ends here, so the click that follows doesn't add a block or start editing.
-        if (dragged) swallowClick = true;
-        else if (selectedRef.current.length && !e.shiftKey) live.current.clearSelection();
+        if (dragged) {
+          swallowClick = true;
+          setTimeout(focusCatcher, 0);
+        } else if (selectedRef.current.length && !e.shiftKey) live.current.clearSelection();
       }
       if (swallowClick && e.type === 'click') {
         swallowClick = false;
         e.preventDefault();
         e.stopPropagation();
+        focusCatcher();
         return;
       }
       if (!swallow) return;
@@ -340,8 +371,17 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     document.body.appendChild(ta);
     catcher.current = ta;
 
+    // Edit menu → Undo/Redo (desktop app, Safari) arrives as a history input on the focused field.
+    const onBeforeInput = (e: InputEvent) => {
+      if ((e.inputType !== 'historyUndo' && e.inputType !== 'historyRedo') || modalOpen() || !ownsHistory()) return;
+      e.preventDefault();
+      live.current.history(e.inputType === 'historyUndo' ? 'undo' : 'redo');
+    };
+
+    window.addEventListener('keydown', onHistoryKey, true);
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
+    document.addEventListener('beforeinput', onBeforeInput, true);
     document.addEventListener('copy', onCopy);
     document.addEventListener('cut', onCopy);
     document.addEventListener('paste', onPaste);
@@ -350,8 +390,10 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     window.addEventListener('mousedown', onDown, true);
     for (const t of ['pointerup', 'mouseup', 'click'] as const) window.addEventListener(t, onUp, true);
     return () => {
+      window.removeEventListener('keydown', onHistoryKey, true);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);
+      document.removeEventListener('beforeinput', onBeforeInput, true);
       document.removeEventListener('copy', onCopy);
       document.removeEventListener('cut', onCopy);
       document.removeEventListener('paste', onPaste);
@@ -409,9 +451,36 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     setFocusState(f);
     if (f && selectedRef.current.length && !selecting) setSelected([]);
   };
+  /** Undo/redo, then put the caret where the change happened. */
+  const runHistory = (dir: 'undo' | 'redo') => {
+    const r = dir === 'undo' ? undo() : redo();
+    if (r === false) return notify(dir === 'undo' ? 'Nothing to undo.' : 'Nothing to redo.');
+    if (!r) return;
+    if (r.kind === 'title') {
+      if (r.pageId !== pageId) return router.push(`/page/${r.pageId}` as any);
+      setFocus(null);
+      const el = titleRef.current;
+      el?.focus();
+      if (typeof el?.setSelectionRange === 'function') el.setSelectionRange(r.caret, r.caret);
+      else el?.setSelection?.(r.caret, r.caret);
+      return;
+    }
+    const b = getBlock(r.id);
+    if (!b) return;
+    if (b.pageId !== pageId) return router.push(`/page/${b.pageId}?block=${r.id}` as any);
+    if (isTextType(b.type) || b.type === 'table') setFocus(focusReq(r.id, r.caret));
+    else {
+      setFocus(null);
+      selectIds([r.id]);
+    }
+  };
   useEffect(() => {
-    live.current = { clearSelection, modifierClick, moveSelection, notify, selectIds, setFocus };
+    live.current = { clearSelection, modifierClick, moveSelection, notify, selectIds, setFocus, history: runHistory };
   });
+  useEffect(() => {
+    startUndo();
+    setUndoFocusSource(() => focusRef.current?.id);
+  }, []);
 
   useEffect(() => {
     live.current.clearSelection(); // another page: the old selection's blocks aren't here
@@ -743,6 +812,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
             }}
             onLink={isTextType(focusedBlock.type) && focusedBlock.type !== 'code' ? () => openBlockLink(focus!.id) : undefined}
             onMenu={() => setMenuFor(focus!.id)}
+            onUndo={() => runHistory('undo')}
+            onRedo={() => runHistory('redo')}
             onDone={() => setFocus(null)}
           />
         )}
@@ -771,6 +842,8 @@ function EditToolbar(p: {
   onNewBelow: () => void;
   onLink?: () => void;
   onMenu: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onDone: () => void;
 }) {
   const t = useTheme();
@@ -789,6 +862,8 @@ function EditToolbar(p: {
         <B label="↵" a11y="New block below" onPress={p.onNewBelow} />
         {p.onLink && B({ label: '🔗', a11y: 'Link', onPress: p.onLink })}
         <B label="⋯" a11y="Block menu" onPress={p.onMenu} />
+        {B({ label: '↶', a11y: 'Undo', onPress: p.onUndo })}
+        {B({ label: '↷', a11y: 'Redo', onPress: p.onRedo })}
       </ScrollView>
       <Pressable onPress={p.onDone} style={{ paddingHorizontal: 14, paddingVertical: 10 }}>
         <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>

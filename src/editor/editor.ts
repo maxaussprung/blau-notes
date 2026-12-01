@@ -122,7 +122,8 @@ const SHORTCUTS: [RegExp, BlockType, Partial<Block>?][] = [
   [/^```/, 'code'],
 ];
 
-export function applyShortcut(id: string, oldText: string, text: string): FocusRequest | null {
+/** `caret`: the caret in `text` (after the keystroke); it keeps its place once the prefix is removed. */
+export function applyShortcut(id: string, oldText: string, text: string, caret?: number): FocusRequest | null {
   const b = getBlock(id);
   if (!b || b.type !== 'text') return null;
   if (text === '---' && oldText !== '---') {
@@ -136,11 +137,41 @@ export function applyShortcut(id: string, oldText: string, text: string): FocusR
   for (const [re, type, extra] of SHORTCUTS) {
     const m = text.match(re);
     if (m && !re.test(oldText)) {
-      updateBlock(id, { type, text: text.slice(m[0].length), ...(extra ?? {}) });
-      return focusReq(id, 0);
+      const rest = text.slice(m[0].length);
+      updateBlock(id, { type, text: rest, ...(extra ?? {}) });
+      return focusReq(id, caret === undefined ? 0 : Math.max(0, Math.min(rest.length, caret - m[0].length)));
     }
   }
   return null;
+}
+
+/**
+ * Tab / Shift+Tab in a code block: insert two spaces at a caret, or indent / outdent every line the
+ * selection touches (outdent removes up to two spaces or one tab). Returns the new text and selection.
+ */
+export function codeIndent(text: string, start: number, end: number, outdent: boolean) {
+  const IND = '  ';
+  if (!outdent && start === end) return { text: text.slice(0, start) + IND + text.slice(end), start: start + 2, end: start + 2 };
+  const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+  // A selection ending right after a line break doesn't include the next line.
+  const last = end > start && text[end - 1] === '\n' ? end - 1 : end;
+  const nl = text.indexOf('\n', last);
+  const stop = nl < 0 ? text.length : nl;
+  let newStart = start;
+  let delta = 0;
+  const lines = text.slice(lineStart, stop).split('\n').map((line, i) => {
+    if (!outdent) {
+      if (i === 0) newStart = start + 2;
+      delta += 2;
+      return IND + line;
+    }
+    const n = line.startsWith('\t') ? 1 : line.startsWith('  ') ? 2 : line.startsWith(' ') ? 1 : 0;
+    if (i === 0) newStart = Math.max(lineStart, start - n);
+    delta -= n;
+    return line.slice(n);
+  });
+  const newEnd = start === end ? newStart : Math.max(newStart, end + delta);
+  return { text: text.slice(0, lineStart) + lines.join('\n') + text.slice(stop), start: newStart, end: newEnd };
 }
 
 export const BLOCK_OPTIONS: { type: BlockType; label: string; hint: string; icon: string; keywords: string }[] = [
