@@ -122,11 +122,12 @@ function rootPageOf(spaceId: string): string {
 
 /** Rounded square in the space's color with the space's initial. */
 function SpaceBadge({ spaceId, size = 22 }: { spaceId: string; size?: number }) {
+  const t = useTheme();
   const color = useSpaceColor(spaceId);
   const title = (useCell('pages', rootPageOf(spaceId), 'title') as string | undefined) || '?';
   return (
     <View style={{ width: size, height: size, borderRadius: size / 4.5, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: '#fff', fontSize: size * 0.55, fontWeight: '700' }}>{[...title.trim()][0]?.toUpperCase() ?? '?'}</Text>
+      <Text style={{ color: t.onSpace, fontSize: size * 0.55, fontWeight: '700' }}>{[...title.trim()][0]?.toUpperCase() ?? '?'}</Text>
     </View>
   );
 }
@@ -234,8 +235,9 @@ export function Sidebar() {
 }
 
 function BackupDueBadge() {
+  const t = useTheme();
   const due = !!useValue('backupDue', 'local');
-  return due ? <Text style={{ color: '#d97706', fontSize: 12 }}>Backup due</Text> : null;
+  return due ? <Text style={{ color: t.warning, fontSize: 12 }}>Backup due</Text> : null;
 }
 
 function SidebarSyncDot() {

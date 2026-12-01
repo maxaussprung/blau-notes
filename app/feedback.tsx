@@ -101,7 +101,7 @@ export default function FeedbackScreen() {
         </View>
 
         {ids.length === 0 && (
-          <Text style={{ color: t.faint, fontSize: 15, marginTop: 20 }}>
+          <Text style={{ color: t.muted, fontSize: 15, marginTop: 20 }}>
             Nothing here. Use 💡 in the sidebar{Platform.OS === 'web' ? ' or ⌘/Ctrl+Shift+I' : ''} whenever an idea comes up.
           </Text>
         )}
@@ -125,7 +125,7 @@ export default function FeedbackScreen() {
                     {issueLabel(f.issueUrl)}
                   </Text>
                 )}
-                <Text style={{ color: t.faint, fontSize: 12 }}>{STATUS_LABEL[f.status]}</Text>
+                <Text style={{ color: t.muted, fontSize: 12 }}>{STATUS_LABEL[f.status]}</Text>
               </Pressable>
               {isOpen && (
                 <View style={{ marginTop: 10, gap: 10 }}>
@@ -162,7 +162,7 @@ export default function FeedbackScreen() {
                     />
                   </View>
                   {ctx && (
-                    <Text style={{ color: t.faint, fontSize: 12 }}>
+                    <Text style={{ color: t.muted, fontSize: 12 }}>
                       Captured: {contextLine(ctx)}
                     </Text>
                   )}

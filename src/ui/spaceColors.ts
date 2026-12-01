@@ -1,16 +1,20 @@
 import { useColorScheme } from 'react-native';
 import { useCell } from 'tinybase/ui-react';
 
-/** Each space gets one of these. Light/dark variants keep contrast in both themes. */
+/**
+ * Each space gets one of these. Picked so that the letter/✓ on the colour (onSpace) is ≥4.5:1, the colour is
+ * ≥3:1 on the page and sidebar, and the eight stay apart for normal and colour-blind vision.
+ * Ids are stored in spaces – rename labels freely, never ids.
+ */
 export const SPACE_COLORS = {
-  blue: { light: '#2383e2', dark: '#529cca', label: 'Blue' },
-  purple: { light: '#9065b0', dark: '#9a6dd7', label: 'Purple' },
-  green: { light: '#448361', dark: '#4dab9a', label: 'Green' },
-  orange: { light: '#d9730d', dark: '#ffa344', label: 'Orange' },
-  pink: { light: '#c14c8a', dark: '#e255a1', label: 'Pink' },
-  red: { light: '#d44c47', dark: '#ff7369', label: 'Red' },
-  teal: { light: '#0f7b8a', dark: '#2eaadc', label: 'Teal' },
-  yellow: { light: '#b8860b', dark: '#ffdc49', label: 'Yellow' },
+  blue: { light: '#2073d2', dark: '#529cca', label: 'Blue' },
+  purple: { light: '#7543a5', dark: '#ba93e7', label: 'Purple' },
+  green: { light: '#096d31', dark: '#7fd592', label: 'Green' },
+  orange: { light: '#b35d0c', dark: '#fdb07b', label: 'Orange' },
+  pink: { light: '#962a67', dark: '#f495c3', label: 'Pink' },
+  red: { light: '#ad3731', dark: '#e27e73', label: 'Red' },
+  teal: { light: '#0e8186', dark: '#1cc5cd', label: 'Teal' },
+  yellow: { light: '#745a07', dark: '#bf9930', label: 'Gold' },
 } as const;
 
 export type SpaceColor = keyof typeof SPACE_COLORS;

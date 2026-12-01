@@ -1,5 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
+import { Theme, useTheme } from './theme';
 
 export const SYNC_LABEL: Record<string, string> = {
   off: 'Sync off – notes stay on this device',
@@ -9,14 +10,15 @@ export const SYNC_LABEL: Record<string, string> = {
   refused: 'Access refused',
 };
 
-const COLORS: Record<string, string> = {
-  off: '#a3a3a0',
-  connecting: '#e0a526',
-  synced: '#2e9d5b',
-  offline: '#a3a3a0',
-  refused: '#d44c47',
+const COLOR: Record<string, keyof Theme> = {
+  off: 'syncOff',
+  connecting: 'syncConnecting',
+  synced: 'syncSynced',
+  offline: 'syncOff',
+  refused: 'syncRefused',
 };
 
 export function SyncDot({ status }: { status: string }) {
-  return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS[status] ?? COLORS.off }} />;
+  const t = useTheme();
+  return <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: t[COLOR[status] ?? 'syncOff'] }} />;
 }

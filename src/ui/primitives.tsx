@@ -91,7 +91,7 @@ export function Button({
   const t = useTheme();
   const [hover, setHover] = useState(false);
   const bg = kind === 'primary' ? t.accent : hover ? t.hover : 'transparent';
-  const color = kind === 'primary' ? '#fff' : kind === 'danger' ? t.danger : t.text;
+  const color = kind === 'primary' ? t.onAccent : kind === 'danger' ? t.danger : t.text;
   return (
     <Pressable
       onPress={onPress}

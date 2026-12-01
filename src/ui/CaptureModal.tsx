@@ -85,7 +85,7 @@ export function CaptureModal({ visible, route, onClose }: { visible: boolean; ro
               style={[input, { minHeight: 90, textAlignVertical: 'top' }]}
             />
             {ctx && (
-              <Text style={{ color: t.faint, fontSize: 12 }}>
+              <Text style={{ color: t.muted, fontSize: 12 }}>
                 Context: {ctx.screen} · {ctx.platform} · {ctx.window}
               </Text>
             )}

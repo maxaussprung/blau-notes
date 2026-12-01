@@ -62,7 +62,7 @@ export default function TrashScreen() {
         <Text style={{ color: t.muted, fontSize: 14, marginTop: 4, marginBottom: 16 }}>
           Deleted pages, blocks and spaces. Restoring puts them back where they were, with everything inside.
         </Text>
-        {entries.length === 0 && <Text style={{ color: t.faint, fontSize: 15, marginTop: 24 }}>Trash is empty.</Text>}
+        {entries.length === 0 && <Text style={{ color: t.muted, fontSize: 15, marginTop: 24 }}>Trash is empty.</Text>}
         {entries.map((e) => (
           <View
             key={e.kind + e.id}

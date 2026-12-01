@@ -58,7 +58,7 @@ export default function TodosScreen() {
           {open} open · Space checkboxes from all your pages. Add one on any page with “/space” or “() ”.
         </Text>
         {bySpace.size === 0 && (
-          <Text style={{ color: t.faint, fontSize: 15, marginTop: 24 }}>Nothing to do{done && !showDone ? ' – all done 🎉' : ''}.</Text>
+          <Text style={{ color: t.muted, fontSize: 15, marginTop: 24 }}>Nothing to do{done && !showDone ? ' – all done 🎉' : ''}.</Text>
         )}
         {spaceOrder
           .filter((s) => bySpace.has(s))
@@ -89,7 +89,7 @@ export default function TodosScreen() {
                               backgroundColor: it.checked ? color : 'transparent', alignItems: 'center', justifyContent: 'center',
                             }}
                           >
-                            {it.checked && <Text style={{ color: '#fff', fontSize: 12, lineHeight: 14, fontWeight: '700' }}>✓</Text>}
+                            {it.checked && <Text style={{ color: t.onSpace, fontSize: 12, lineHeight: 14, fontWeight: '700' }}>✓</Text>}
                           </View>
                         </Pressable>
                         <Pressable style={{ flex: 1 }} onPress={() => router.push(`/page/${pageId}?block=${it.id}` as any)}>

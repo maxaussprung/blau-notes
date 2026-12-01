@@ -67,7 +67,7 @@ export function SelectionBar({
               {count ? `${count} selected` : 'Tap blocks to select'}
             </Text>
             {floating && Platform.OS === 'web' && count > 0 && (
-              <Text style={{ color: t.faint, fontSize: 12, marginRight: 4 }}>⇧↑↓ extend · ⌫ delete · Esc</Text>
+              <Text style={{ color: t.muted, fontSize: 12, marginRight: 4 }}>⇧↑↓ extend · ⌫ delete · Esc</Text>
             )}
             {count > 0 && <Button label="📄 Turn into page" onPress={() => setNaming(defaultTitle())} />}
             {count > 0 && <Button label="↗ Move to…" onPress={() => setPicking(true)} />}
@@ -162,7 +162,7 @@ function MovePicker({
                   📄 {p.path[p.path.length - 1]}
                 </Text>
                 {p.path.length > 1 && (
-                  <Text style={{ color: t.faint, fontSize: 12 }} numberOfLines={1}>
+                  <Text style={{ color: t.muted, fontSize: 12 }} numberOfLines={1}>
                     {p.path.slice(0, -1).join(' / ')}
                   </Text>
                 )}

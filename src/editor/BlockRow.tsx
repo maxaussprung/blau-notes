@@ -73,7 +73,7 @@ function Checkbox({ checked, round, color, onToggle, t }: { checked: boolean; ro
           justifyContent: 'center',
         }}
       >
-        {checked && <Text style={{ color: '#fff', fontSize: 12, lineHeight: 14, fontWeight: '700' }}>✓</Text>}
+        {checked && <Text style={{ color: color ? t.onSpace : t.onAccent, fontSize: 12, lineHeight: 14, fontWeight: '700' }}>✓</Text>}
       </View>
     </Pressable>
   );
@@ -504,7 +504,7 @@ export const BlockRow = memo(function BlockRow({
         <View style={{ backgroundColor: t.codeBg, borderRadius: 6, padding: 14 }}>
           {renderText()}
           {focused && (
-            <Text style={{ color: t.faint, fontSize: 11, marginTop: 6 }}>
+            <Text style={{ color: t.muted, fontSize: 11, marginTop: 6 }}>
               {Platform.OS === 'web' ? '⌘/Ctrl + Enter to leave the code block' : 'Use the toolbar to add a block below'}
             </Text>
           )}
@@ -573,7 +573,7 @@ export const BlockRow = memo(function BlockRow({
               justifyContent: 'center',
             }}
           >
-            {isSelected && <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700', lineHeight: 14 }}>✓</Text>}
+            {isSelected && <Text style={{ color: t.onAccent, fontSize: 12, fontWeight: '700', lineHeight: 14 }}>✓</Text>}
           </View>
         </View>
       )}

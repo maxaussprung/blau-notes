@@ -123,7 +123,7 @@ export default function SettingsScreen() {
             />
           )}
         </View>
-        <Text style={{ color: t.faint, fontSize: 12, marginTop: 12 }}>
+        <Text style={{ color: t.muted, fontSize: 12, marginTop: 12 }}>
           Disconnecting keeps all notes on this device. The access key is stored only on this device.
         </Text>
         <BackupSection />

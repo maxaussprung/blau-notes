@@ -90,7 +90,7 @@ export function BackupSection() {
       <Text style={{ color: t.text, fontSize: 14, marginTop: 12 }}>
         {lastAt ? `Last backup: ${ago(lastAt)} (${new Date(lastAt).toLocaleString()})` : 'No backup yet.'}
       </Text>
-      {!!lastAt && !!lastWhere && <Text style={{ color: t.faint, fontSize: 12 }}>{lastWhere}</Text>}
+      {!!lastAt && !!lastWhere && <Text style={{ color: t.muted, fontSize: 12 }}>{lastWhere}</Text>}
       {due && (
         <Text style={{ color: t.danger, fontSize: 13, marginTop: 6 }}>
           {backupFolderKind === 'browser' && folder
@@ -116,7 +116,7 @@ export function BackupSection() {
         {backupFolderKind === 'fixed' && <Text style={{ color: t.text, fontSize: 14 }}>{folder}</Text>}
         {(backupFolderKind === 'desktop' || backupFolderKind === 'browser') && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-            <Text style={{ color: folder ? t.text : t.faint, fontSize: 14, flexShrink: 1 }}>{folder || 'No folder chosen'}</Text>
+            <Text style={{ color: folder ? t.text : t.muted, fontSize: 14, flexShrink: 1 }}>{folder || 'No folder chosen'}</Text>
             <Button
               label={folder ? 'Change…' : 'Choose folder…'}
               onPress={() =>
@@ -132,7 +132,7 @@ export function BackupSection() {
           </View>
         )}
         {backupFolderKind === 'none' && (
-          <Text style={{ color: t.faint, fontSize: 13 }}>
+          <Text style={{ color: t.muted, fontSize: 13 }}>
             This browser can’t write to a folder. Use “Export backup” regularly – or the desktop app, Chrome or Edge for
             automatic backups.
           </Text>
@@ -179,7 +179,7 @@ export function BackupSection() {
               </View>
             </View>
           )}
-          <Text style={{ color: t.faint, fontSize: 12 }}>
+          <Text style={{ color: t.muted, fontSize: 12 }}>
             Merge adds everything that’s missing and keeps the newer version of anything that exists in both – it never removes notes.
           </Text>
         </View>
