@@ -1,0 +1,45 @@
+# Dev environment for macOS, Linux and Windows.
+#   mise install        # installs the tools below
+#   mise run install    # installs npm dependencies
+#   mise tasks          # lists all tasks
+# Tauri also needs system libraries mise can't install: see README.md → "Dev setup".
+
+min_version = "2026.1.0"
+
+[tools]
+node = "24"      # matches .github/workflows (setup-node 24)
+rust = "stable"  # src-tauri/Cargo.toml needs rust-version >= 1.90
+
+# Tasks wrap the package.json scripts, so `npm run <script>` keeps working too.
+
+[tasks.install]
+description = "Install npm dependencies from package-lock.json"
+run = "npm ci"
+
+[tasks.web]
+description = "Start the Expo dev server for web (:8081)"
+run = "npm run web"
+
+[tasks.desktop]
+description = "Open the Tauri desktop window (run `mise run web` in another terminal first)"
+run = "npm run desktop"
+
+[tasks."desktop:build"]
+description = "Release build of the desktop app → src-tauri/target/release/bundle/"
+run = "npm run desktop:build"
+
+[tasks.lint]
+description = "Lint with expo lint"
+run = "npm run lint"
+
+[tasks.typecheck]
+description = "Typecheck with tsc --noEmit"
+run = "npm run typecheck"
+
+[tasks.doctor]
+description = "Diagnose dependency and config issues"
+run = "npx expo-doctor"
+
+[tasks.check]
+description = "Lint + typecheck"
+depends = ["lint", "typecheck"]

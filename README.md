@@ -3,26 +3,36 @@
 A minimal, block-based notes app (Notion-style) for mobile and desktop, built with Expo / React Native.
 Offline-first today, designed for sync and a native desktop app later.
 
-## Run
+## Dev setup
+
+Tools are pinned in [`mise.toml`](mise.toml) (Node 24, Rust stable) so macOS, Linux and
+Windows get the same environment. Install [mise](https://mise.jdx.dev), then:
 
 ```bash
-npm install
-npm run web        # desktop / browser
-npm run ios        # builds & runs the native app (needs Xcode + CocoaPods: brew install cocoapods)
-npm run android    # builds & runs on Android (needs Android Studio)
-npm run typecheck
+mise trust && mise install   # Node + Rust at the pinned versions
+mise run install             # npm ci
+mise run web                 # Expo dev server for web on :8081
+mise run check               # lint + typecheck (also: lint, typecheck, doctor)
+mise tasks                   # list all tasks
 ```
+
+The `npm run <script>` commands still work inside the mise environment. Native mobile builds:
+`npm run ios` (needs Xcode + CocoaPods) and `npm run android` (needs Android Studio).
 
 ### Desktop app (macOS, Windows, Linux)
 
 The desktop app is the web build in a native [Tauri](https://tauri.app) window (~11 MB).
-Needs Rust (`brew install rustup && rustup default stable`, then add
-`/opt/homebrew/opt/rustup/bin` to your `PATH`).
+mise provides Node and Rust; Tauri also needs system pieces mise can't install
+(see [Tauri prerequisites](https://tauri.app/start/prerequisites/)):
+
+- **macOS:** Xcode Command Line Tools (`xcode-select --install`).
+- **Linux (Debian/Ubuntu):** `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`.
+- **Windows:** Microsoft C++ Build Tools ("Desktop development with C++") and WebView2 (preinstalled on Windows 10/11).
 
 ```bash
-npm run web            # terminal 1: dev server on :8081
-npm run desktop        # terminal 2: desktop window with live reload
-npm run desktop:build  # release build → src-tauri/target/release/bundle/
+mise run web            # terminal 1: dev server on :8081
+mise run desktop        # terminal 2: desktop window with live reload
+mise run desktop:build  # release build → src-tauri/target/release/bundle/
 ```
 
 Pushing a version tag (`git tag v1.0.0 && git push origin v1.0.0`) builds installers for

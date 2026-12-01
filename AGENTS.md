@@ -10,14 +10,16 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+Tools (Node, Rust) are pinned in `mise.toml`; set up with `mise trust && mise install && mise run install`. Prefer `mise run <task>` (`mise tasks` lists them); run other tools inside the environment with `mise exec -- <cmd>` (e.g. `mise exec -- cargo check` in `src-tauri/`).
 
 ```bash
+mise run web                # start the dev server (web)
+mise run desktop            # Tauri desktop window (needs `mise run web` running)
+mise run lint               # expo lint
+mise run typecheck          # tsc --noEmit
+mise run check              # lint + typecheck
+mise run doctor             # expo-doctor: diagnose dependency and config issues
 npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
@@ -47,5 +49,5 @@ Read `README.md` first (concepts, architecture). Key invariants:
 - Nothing exists loose: every block belongs to a page; every non-root page is owned by exactly one `page` block; a space is its root page.
 - All data goes through `src/data/model.ts` on the single TinyBase MergeableStore (sync-ready). Don't add a second source of truth.
 - Deletions from the UI go to the Trash (`trashedAt`), never hard-delete except "Delete forever".
-- Must work on phone (narrow, touch, no hover) and desktop (wide, keyboard, hover). Verify both with `npm run web`.
+- Must work on phone (narrow, touch, no hover) and desktop (wide, keyboard, hover). Verify both with `mise run web`.
 - User feedback captured in the app is exported as Markdown briefs; treat each item as a feature request.
