@@ -1,0 +1,21 @@
+name: Accessibility barrier
+description: Something is hard or impossible to use, e.g. with a screen reader, keyboard or zoom.
+labels: ["accessibility"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What is hard to use?
+      description: What you tried to do and what got in the way.
+    validations:
+      required: true
+  - type: input
+    id: assistive-tech
+    attributes:
+      label: Assistive technology
+      description: Optional, e.g. VoiceOver, NVDA, keyboard only, 200% zoom.
+  - type: textarea
+    id: app-info
+    attributes:
+      label: App info
+      description: Optional. Version, platform and window size – the app fills this in if you tick "Include app info".

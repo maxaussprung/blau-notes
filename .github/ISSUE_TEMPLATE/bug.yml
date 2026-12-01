@@ -1,0 +1,16 @@
+name: Bug
+description: Something doesn't work as expected.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: app-info
+    attributes:
+      label: App info
+      description: Optional. Version, platform and window size – the app fills this in if you tick "Include app info".

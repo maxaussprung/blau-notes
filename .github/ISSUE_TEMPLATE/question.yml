@@ -1,0 +1,15 @@
+name: Question
+description: Ask how something works.
+labels: ["question"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Your question
+    validations:
+      required: true
+  - type: textarea
+    id: app-info
+    attributes:
+      label: App info
+      description: Optional. Version, platform and window size – the app fills this in if you tick "Include app info".
