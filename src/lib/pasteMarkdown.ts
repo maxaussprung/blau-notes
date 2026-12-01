@@ -11,6 +11,26 @@ export type PastedBlock = {
 
 const MAX_INDENT = 6;
 
+/**
+ * Tables → blocks. THE hook for a future `table` block: Markdown pipe tables and HTML tables
+ * (Jira, Confluence, Claude, Google Docs) all end up here as rows of cell strings (inline
+ * Markdown, no line breaks). Until a table block exists each row becomes a text line
+ * "a | b | c" (header cells bold).
+ */
+export function tableToBlocks(rows: string[][], opts: { header: boolean; indent: number }): PastedBlock[] {
+  return rows
+    .filter((r) => r.some((c) => c.trim()))
+    .map((cells, i) => ({
+      type: 'text' as const,
+      text: cells.map((c) => (opts.header && i === 0 && c.trim() && !c.startsWith('**') ? `**${c.trim()}**` : c.trim())).join(' | '),
+      indent: opts.indent,
+    }));
+}
+
+const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const tableCells = (line: string) =>
+  line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+
 /** Leading whitespace → indent level (tab = 1 level, 2–4 spaces = 1 level). */
 function indentOf(ws: string, unit: number): number {
   let cols = 0;
@@ -63,6 +83,15 @@ export function parseMarkdown(input: string): PastedBlock[] {
       }
       i++; // skip closing fence (or end of input)
       out.push({ type: 'code', text: body.join('\n'), indent });
+      continue;
+    }
+
+    // Pipe table: header row, separator row, body rows.
+    if (line.includes('|') && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('|')) {
+      const rows = [tableCells(line)];
+      i += 2;
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) rows.push(tableCells(lines[i++]));
+      out.push(...tableToBlocks(rows, { header: true, indent }));
       continue;
     }
 

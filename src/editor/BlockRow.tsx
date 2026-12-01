@@ -4,6 +4,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, TextStyle, View } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
 import { addBlock, Block, BlockType, convertToSubpage, getBlock, insertPasted, PasteBlock, updateBlock } from '@/data/model';
+import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
 import { selectableText, webData } from '@/lib/desktop';
 import { pickImage } from '@/lib/images';
@@ -240,9 +241,12 @@ export const BlockRow = memo(function BlockRow({
     return true;
   }
 
-  /** Turn pasted Markdown into blocks at the cursor. */
+  /** Turn pasted Markdown (or blocks converted from HTML) into blocks at the cursor. */
   function pasteMarkdown(markdown: string, before: string, after: string) {
-    const blocks = parseMarkdown(markdown) as PasteBlock[];
+    pasteBlocks(parseMarkdown(markdown) as PasteBlock[], before, after);
+  }
+
+  function pasteBlocks(blocks: PasteBlock[], before: string, after: string) {
     if (!blocks.length) return writeText(before + after);
     const r = insertPasted(id, before, after, blocks);
     editor.setFocus(focusReq(r.id, r.caret));
@@ -255,12 +259,18 @@ export const BlockRow = memo(function BlockRow({
     const onPaste = (e: ClipboardEvent) => {
       if (type === 'code') return; // code blocks take text as-is
       const text = e.clipboardData?.getData('text/plain') ?? '';
+      const html = e.clipboardData?.getData('text/html') ?? '';
       const before = el.value.slice(0, el.selectionStart ?? 0);
       const after = el.value.slice(el.selectionEnd ?? 0);
-      const multi = text.includes('\n');
-      if (!multi && !(before.trim() === '' && looksLikeMarkdown(text))) return; // normal inline paste
+      // Markdown in text/plain (Claude's copy button, .md files) or rich text/html (Jira,
+      // Confluence, a selection in Claude chat or a web page) – whichever kept more structure.
+      const choice = choosePaste(text, html ? htmlToBlocks(html) : null, before.trim() === '');
+      if (choice.kind === 'native') return; // normal inline paste
       e.preventDefault();
-      pasteMarkdown(text, before, after);
+      if (choice.kind === 'inline') {
+        writeText(before + choice.text + after);
+        editor.setFocus(focusReq(id, before.length + choice.text.length));
+      } else pasteBlocks(choice.blocks as PasteBlock[], before, after);
     };
     el.addEventListener('paste', onPaste);
     return () => el.removeEventListener('paste', onPaste);
