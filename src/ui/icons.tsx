@@ -74,6 +74,30 @@ export function TodoIcon({ size = 16, color }: IconProps) {
   );
 }
 
+/** Calendar page: outline with a header band and two binder rings. */
+export function CalendarIcon({ size = 16, color }: IconProps) {
+  const s = strokeOf(size);
+  const ring = { position: 'absolute' as const, top: -size * 0.1, width: s, height: size * 0.22, backgroundColor: color, borderRadius: s / 2 };
+  return (
+    <Box size={size}>
+      <View
+        style={{
+          width: size * 0.84,
+          height: size * 0.76,
+          marginTop: size * 0.08,
+          borderWidth: s,
+          borderTopWidth: size * 0.2,
+          borderColor: color,
+          borderRadius: size * 0.14,
+        }}
+      >
+        <View style={[ring, { left: size * 0.18 }]} />
+        <View style={[ring, { right: size * 0.18 }]} />
+      </View>
+    </Box>
+  );
+}
+
 /** Gear: a ring with eight teeth (four rotated bars whose middles are transparent). */
 export function SettingsIcon({ size = 16, color }: IconProps) {
   const tooth = size * 0.18;

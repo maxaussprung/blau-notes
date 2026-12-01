@@ -13,6 +13,7 @@ import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
 import { selectableText, webData } from '@/lib/desktop';
 import { pickImage } from '@/lib/images';
 import { InlineMarkdown } from '@/lib/markdown';
+import { DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
 import { mono, Theme, useTheme } from '@/ui/theme';
 import {
@@ -49,8 +50,8 @@ const PLACEHOLDER: Partial<Record<BlockType, string>> = {
   h3: 'Heading 3',
   bullet: 'List',
   numbered: 'List',
-  todo: 'To-do',
-  task: 'Space to-do',
+  todo: 'Checkbox',
+  task: 'To-do',
   quote: 'Quote',
   code: 'Code',
 };
@@ -156,6 +157,7 @@ export const BlockRow = memo(function BlockRow({
   const indentLevel = Number(row.indent ?? 0);
   const focused = editor.focus?.id === id;
   const spaceColor = usePageSpaceColor(row.pageId as string | undefined);
+  const [dueOpen, setDueOpen] = useState(false);
 
   // The focused input edits a local draft so keystrokes never wait for a store round-trip
   // (on iOS a stale controlled value would otherwise fight the native text).
@@ -531,6 +533,12 @@ export const BlockRow = memo(function BlockRow({
         <View style={{ flexDirection: 'row' }}>
           <Checkbox checked={checked} round={type === 'task'} color={type === 'task' ? spaceColor : undefined} t={t} onToggle={() => updateBlock(id, { checked: !checked })} />
           {renderText()}
+          {type === 'task' && !!row.due && (
+            <View style={{ height: style.lineHeight, justifyContent: 'center', marginLeft: 8, flexShrink: 0 }}>
+              <DueLabel due={String(row.due)} checked={checked} spaceColor={spaceColor} onPress={() => setDueOpen(true)} />
+            </View>
+          )}
+          {dueOpen && <DueDateModal blockId={id} onClose={() => setDueOpen(false)} />}
         </View>
       );
       break;

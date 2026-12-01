@@ -758,7 +758,7 @@ function EditToolbar(p: {
         <B label="⇤" a11y="Outdent" onPress={p.onOutdent} />
         <B label="⇥" a11y="Indent" onPress={p.onIndent} />
         <B label="☐" a11y="Toggle checkbox" onPress={p.onToggleCheckbox} />
-        <B label="◎" a11y="Toggle space checkbox" onPress={p.onToggleTask} />
+        <B label="◎" a11y="Toggle to-do" onPress={p.onToggleTask} />
         <B label="↵" a11y="New block below" onPress={p.onNewBelow} />
         <B label="⋯" a11y="Block menu" onPress={p.onMenu} />
       </ScrollView>

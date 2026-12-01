@@ -47,8 +47,8 @@ export function blocksToMarkdown(blocks: ClipBlock[]): string {
         case 'h3': return `### ${text}`;
         case 'bullet': return `${pad}- ${text}`;
         case 'numbered': return `${pad}${counters[b.indent]}. ${text}`;
-        case 'todo':
-        case 'task': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}`;
+        case 'todo': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}`;
+        case 'task': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}${b.due ? ` (due ${b.due})` : ''}`;
         case 'quote': return `${pad}> ${text}`;
         case 'code': return '```\n' + b.text + '\n```';
         case 'divider': return '---';
@@ -81,8 +81,8 @@ export function blocksToHtml(blocks: ClipBlock[]): string {
         case 'h3': return `<${b.type}>${t}</${b.type}>`;
         case 'bullet': return `<ul${style}><li>${t}</li></ul>`;
         case 'numbered': return `<ol${style}><li>${t}</li></ol>`;
-        case 'todo':
-        case 'task': return `<p${style}>${b.checked ? '☑' : '☐'} ${t}</p>`;
+        case 'todo': return `<p${style}>${b.checked ? '☑' : '☐'} ${t}</p>`;
+        case 'task': return `<p${style}>${b.checked ? '☑' : '☐'} ${t}${b.due ? ` (due ${esc(b.due)})` : ''}</p>`;
         case 'quote': return `<blockquote${style}>${t}</blockquote>`;
         case 'code': return `<pre><code>${esc(b.text)}</code></pre>`;
         case 'divider': return '<hr>';
