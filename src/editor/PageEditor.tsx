@@ -159,7 +159,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         const target = head.current ?? sel[sel.length - 1];
         live.current.clearSelection();
         const b = getBlock(target);
-        if (b && isTextType(b.type)) live.current.setFocus(focusReq(target, 'end'));
+        if (b && (isTextType(b.type) || b.type === 'table')) live.current.setFocus(focusReq(target, 'end')); // a table edits a cell
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
         e.preventDefault();
         const n = expandSelection(sel).length;
