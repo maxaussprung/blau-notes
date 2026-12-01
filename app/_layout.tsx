@@ -1,16 +1,17 @@
-import { Slot, usePathname } from 'expo-router';
+import { router, Slot, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider, useValue } from 'tinybase/ui-react';
-import { ensureSpaceColors, liveSpaceIds, seedIfEmpty } from '@/data/model';
+import { addSubpage, ensureSpaceColors, isPageAlive, liveSpaceIds, seedIfEmpty } from '@/data/model';
 import { startPersistence } from '@/data/persist';
 import { indexes, store } from '@/data/store';
 import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
 import { getSyncConfig, startSync } from '@/data/sync';
 import * as backup from '@/data/backup';
 import * as feedback from '@/data/feedback';
+import { installDesktopFeel, onMenuAction } from '@/lib/desktop';
 const { runDailyBackup } = backup;
 
 // Development builds only: handles for manual testing from the browser console.
@@ -19,6 +20,8 @@ import { CaptureModal } from '@/ui/CaptureModal';
 import { ShellContext } from '@/ui/shell';
 import { Sidebar } from '@/ui/Sidebar';
 import { useTheme, WIDE } from '@/ui/theme';
+
+installDesktopFeel();
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
@@ -113,6 +116,29 @@ function Shell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Desktop app menu: New page, Capture idea, Settings.
+  const menuTarget = useRef({ path, currentSpaceId });
+  useEffect(() => {
+    menuTarget.current = { path, currentSpaceId };
+  });
+  useEffect(
+    () =>
+      onMenuAction((action) => {
+        if (action === 'capture') setCapture(true);
+        else if (action === 'settings') router.push('/settings' as any);
+        else if (action === 'new-page') {
+          // A sub-page at the end of the open page, else of the current space's root page.
+          const { path, currentSpaceId } = menuTarget.current;
+          const open = path.startsWith('/page/') ? path.slice('/page/'.length) : '';
+          const parent = open && isPageAlive(open) ? open : String(store.getCell('spaces', currentSpaceId, 'rootPageId') ?? '');
+          if (!parent) return;
+          const { childPageId } = addSubpage(parent, undefined);
+          router.push(`/page/${childPageId}?focusTitle=1` as any);
+        }
+      }),
+    [],
+  );
 
   const ctx = useMemo(
     () => ({

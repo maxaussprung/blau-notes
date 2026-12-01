@@ -6,6 +6,7 @@ import { STATUS } from '@/data/local';
 import { SyncDot } from './SyncStatus';
 import { createSpace, isPageAlive, liveSpaceIds, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
+import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
 import { IconButton, Row, SectionLabel } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
@@ -188,7 +189,9 @@ export function Sidebar() {
   const rootPageId = String(rootPageOf(currentSpaceId));
   const close = () => !isWide && setSidebarOpen(false);
   return (
-    <View style={{ flex: 1, backgroundColor: t.sidebar }}>
+    <View style={{ flex: 1, backgroundColor: t.sidebar }} {...webData(chrome)}>
+      {/* macOS desktop app: room for the traffic lights, and a handle to drag the window. */}
+      {isMacDesktopApp && <View style={{ height: TITLE_BAR_HEIGHT }} {...webData(dragRegion)} />}
       <ScrollView contentContainerStyle={{ padding: 8, paddingBottom: 24 }}>
         <SpaceSwitcher close={close} />
 

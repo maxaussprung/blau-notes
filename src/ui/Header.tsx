@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React, { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { useCell } from 'tinybase/ui-react';
+import { chrome, dragRegion, isMacDesktopApp, TRAFFIC_LIGHTS_WIDTH, webData } from '@/lib/desktop';
 import { IconButton } from './primitives';
 import { useShell } from './shell';
 import { useTheme } from './theme';
@@ -31,13 +32,16 @@ export function Header({ path, title, right }: { path?: string[]; title?: string
         flexDirection: 'row',
         alignItems: 'center',
         paddingHorizontal: 10,
+        // macOS desktop app without the sidebar: keep clear of the traffic lights.
+        paddingLeft: isMacDesktopApp && !isWide ? TRAFFIC_LIGHTS_WIDTH : 10,
         gap: 6,
         borderBottomWidth: isWide ? 0 : 1,
         borderBottomColor: t.border,
       }}
+      {...webData(chrome && { ...chrome, ...dragRegion })}
     >
       {!isWide && <IconButton label="☰" size={20} title="Open sidebar" onPress={() => setSidebarOpen(true)} />}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' }} {...webData(dragRegion)}>
         {path
           ? path.map((id, i) => (
               <React.Fragment key={id}>

@@ -5,6 +5,7 @@ import { Platform, Pressable, Text, TextInput, TextStyle, View } from 'react-nat
 import { useCell, useRow } from 'tinybase/ui-react';
 import { addBlock, Block, BlockType, convertToSubpage, getBlock, insertPasted, PasteBlock, updateBlock } from '@/data/model';
 import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
+import { selectableText, webData } from '@/lib/desktop';
 import { pickImage } from '@/lib/images';
 import { InlineMarkdown } from '@/lib/markdown';
 import { usePageSpaceColor } from '@/ui/spaceColors';
@@ -438,7 +439,7 @@ export const BlockRow = memo(function BlockRow({
             />
           </View>
         ) : (
-          <Pressable onPress={() => focusMe('end')} onLongPress={() => editor.openMenu(id)} delayLongPress={350}>
+          <Pressable onPress={() => focusMe('end')} onLongPress={() => editor.openMenu(id)} delayLongPress={350} {...webData(selectableText)}>
             {text ? (
               type === 'code' ? (
                 <Text style={style}>{text}</Text>
