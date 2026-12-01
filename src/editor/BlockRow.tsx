@@ -21,7 +21,8 @@ import { mono, Theme, useTheme } from '@/ui/theme';
 import {
   applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, linkAt, nextTextBlock, prevTextBlock, splitLines,
 } from './editor';
-import { spaceActivates } from './focus';
+import { spaceKey } from '@/ui/primitives';
+import { tabbables } from './focus';
 import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
 import { useEditor } from './EditorContext';
 import { DragHandle } from './DragHandle';
@@ -77,7 +78,7 @@ function Checkbox({ checked, round, color, label, onToggle, t }: { checked: bool
   return (
     <Pressable
       onPress={onToggle}
-      {...spaceActivates(onToggle)}
+      {...spaceKey(onToggle)}
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       aria-checked={checked}
@@ -736,7 +737,17 @@ export const BlockRow = memo(function BlockRow({
               <DueLabel due={String(row.due)} checked={checked} spaceColor={spaceColor} onPress={() => setDueOpen(true)} />
             </View>
           )}
-          {dueOpen && <DueDateModal blockId={id} onClose={() => setDueOpen(false)} />}
+          {dueOpen && (
+            <DueDateModal
+              blockId={id}
+              onClose={() => setDueOpen(false)}
+              // The date label it was opened from is gone (date cleared): back to the block's text.
+              fallbackFocus={() => {
+                const row = rowNode.current;
+                return row?.querySelector?.('[data-blockstop]') ?? (row ? tabbables(row)[0] : null);
+              }}
+            />
+          )}
         </>
       );
       break;

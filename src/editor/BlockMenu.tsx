@@ -8,7 +8,8 @@ import { DuePicker, setDue } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
 import { useTheme } from '@/ui/theme';
 import { BLOCK_OPTIONS, indent, moveBlocksBy } from './editor';
-import { spaceActivates, useMenuKeys } from './focus';
+import { useMenuKeys } from './focus';
+import { spaceKey } from '@/ui/primitives';
 import { TableMenuItems } from './TableBlock';
 
 type ItemProps = { label: string; onPress: () => void; danger?: boolean; restore?: boolean };
@@ -31,7 +32,7 @@ function Item({ label, onPress, danger, restore = true }: ItemProps) {
     onClose(restore);
   };
   return (
-    <Pressable accessibilityRole="menuitem" onPress={run} {...spaceActivates(run)} style={itemStyle(t) as any}>
+    <Pressable accessibilityRole="menuitem" onPress={run} {...spaceKey(run)} style={itemStyle(t) as any}>
       <Text style={{ color: danger ? t.danger : t.text, fontSize: 15 }}>{label}</Text>
     </Pressable>
   );
@@ -136,7 +137,7 @@ export function BlockMenu({
                 <Pressable
                   accessibilityRole="menuitem"
                   onPress={() => setPickingFor(blockId)}
-                  {...spaceActivates(() => setPickingFor(blockId))}
+                  {...spaceKey(() => setPickingFor(blockId))}
                   style={itemStyle(t) as any}
                 >
                   <Text style={{ color: t.text, fontSize: 15 }}>
@@ -167,7 +168,7 @@ export function BlockMenu({
                           accessibilityRole="menuitem"
                           accessibilityLabel={`Image width ${w * 100}%`}
                           onPress={run}
-                          {...spaceActivates(run)}
+                          {...spaceKey(run)}
                           style={({ focused }: any) => ({
                             flex: 1,
                             margin: 4,

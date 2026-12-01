@@ -57,19 +57,6 @@ export function useFocusOnOpen(open: boolean, get: () => HTMLElement | null | un
   }, [open, ...deps]);
 }
 
-/** Space activates (Enter already does for every react-native-web Pressable). */
-export function spaceActivates(fn: () => void): { onKeyDown?: (e: any) => void } {
-  if (!web) return {};
-  return {
-    onKeyDown: (e: any) => {
-      if (e.key !== ' ' || e.metaKey || e.ctrlKey || e.altKey) return;
-      e.preventDefault();
-      e.stopPropagation();
-      fn();
-    },
-  };
-}
-
 /**
  * Arrow keys move between `[role="menuitem"]`s inside `root()` (wrapping), Home / End jump to the
  * first / last one, Esc calls `onEscape` (on keydown: react-native-web's own Esc-on-keyup didn't

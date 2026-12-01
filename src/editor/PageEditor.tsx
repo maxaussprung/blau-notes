@@ -41,7 +41,12 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   // (null: opened by pointer – focus stays as it was).
   const [menu, setMenu] = useState<{ ids: string[]; restore: Restore | null; order: string[] } | null>(null);
   const [moveRequest, setMoveRequest] = useState(0);
-  const setMenuFor = (id: string | null) => setMenu(id ? { ids: [id], restore: null, order: [] } : null);
+  // Kept after closing: the menu must close the way it opened (see BlockMenu's `instant`).
+  const [menuInstant, setMenuInstant] = useState(false);
+  const setMenuFor = (id: string | null) => {
+    setMenuInstant(false);
+    setMenu(id ? { ids: [id], restore: null, order: [] } : null);
+  };
   const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
   const [width, setWidth] = useState(0);
   const titleRef = useRef<any>(null);
@@ -637,6 +642,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     const sel = selectedRef.current;
     if (sel.length) {
       const ids = order.filter((id) => sel.includes(id));
+      setMenuInstant(true);
       setMenu({ ids, restore: { kind: 'select', ids }, order });
       return true;
     }
@@ -645,6 +651,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     if (!id) return false;
     const field = a.tagName === 'TEXTAREA' || a.tagName === 'INPUT';
     const restore: Restore = field ? { kind: 'edit', id, caret: a.selectionStart ?? 0 } : { kind: 'el', id, el: a };
+    setMenuInstant(true);
     setMenu({ ids: [id], restore, order });
     return true;
   };
@@ -1025,7 +1032,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       <BlockMenu
         blockIds={menu?.ids ?? null}
         onClose={closeMenu}
-        instant={!!menu?.restore}
+        instant={menuInstant}
         onMoveTo={menu?.restore?.kind === 'select' ? () => setMoveRequest((n) => n + 1) : undefined}
         onReorder={!isWide ? () => setReorderMode(true) : undefined}
         onLink={openBlockLink}

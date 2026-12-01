@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { allPages, expandSelection, getBlock, moveBlocksToPage, trashBlocks, turnIntoPage } from '@/data/model';
-import { Button } from '@/ui/primitives';
+import { Button, DialogFrame } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { useFocusOnOpen } from './focus';
 
@@ -154,14 +154,7 @@ function MovePicker({
 
   return (
     <Modal visible={visible} transparent animationType={instant ? 'none' : 'fade'} onRequestClose={onClose}>
-      <Pressable onPress={onClose} tabIndex={-1} style={{ flex: 1, backgroundColor: t.overlay, justifyContent: 'center', padding: 16 }}>
-        <Pressable
-          onPress={() => {}}
-          tabIndex={-1}
-          accessibilityRole="dialog"
-          accessibilityLabel="Move to page"
-          style={{ backgroundColor: t.card, borderRadius: 12, width: '100%', maxWidth: 460, maxHeight: '80%', alignSelf: 'center', overflow: 'hidden' }}
-        >
+      <DialogFrame onClose={onClose} label="Move to page" cardStyle={{ maxWidth: 460, maxHeight: '80%', overflow: 'hidden' }}>
           <View style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: t.border }}>
             <TextInput
               ref={inputRef}
@@ -200,8 +193,7 @@ function MovePicker({
             ))}
             {!shown.length && <Text style={{ color: t.muted, padding: 12 }}>No matching pages.</Text>}
           </ScrollView>
-        </Pressable>
-      </Pressable>
+      </DialogFrame>
     </Modal>
   );
 }
