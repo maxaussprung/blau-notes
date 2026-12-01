@@ -13,7 +13,9 @@
  *             owned by exactly one block of type 'page'. Nothing exists loose.
  *  blocks   – { pageId, type, text, checked, indent, order, childPageId,
  *               image, imageWidth, imageAspect, trashedAt, createdAt, updatedAt }
- *  feedback – { title, body, kind, status, context, createdAt, updatedAt }
+ *  feedback – legacy: { title, body, kind, status, context, createdAt, updatedAt } from versions that kept
+ *             feedback in the app. No longer written; leftovers are listed on the Feedback screen
+ *             (src/data/legacyFeedback.ts) until sent to GitHub or removed.
  */
 import { createIndexes, createMergeableStore } from 'tinybase';
 

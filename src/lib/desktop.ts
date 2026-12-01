@@ -53,7 +53,7 @@ export function installDesktopFeel() {
   });
 }
 
-export type MenuAction = 'new-page' | 'capture' | 'settings';
+export type MenuAction = 'new-page' | 'feedback' | 'settings';
 
 /** Calls `handler` for the app items of the native menu (built in src-tauri/src/lib.rs). */
 export function onMenuAction(handler: (action: MenuAction) => void): () => void {

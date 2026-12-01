@@ -173,18 +173,10 @@ function OpenTaskCount() {
   return <Text style={{ color: t.muted, fontSize: 12 }}>{n}</Text>;
 }
 
-function OpenFeedbackCount() {
-  const t = useTheme();
-  const fb = useTable('feedback');
-  const n = Object.values(fb).filter((f) => f.status === 'open').length;
-  if (!n) return null;
-  return <Text style={{ color: t.muted, fontSize: 12 }}>{n}</Text>;
-}
-
 export function Sidebar() {
   const t = useTheme();
   const path = usePathname();
-  const { currentSpaceId, setSidebarOpen, isWide, openCapture } = useShell();
+  const { currentSpaceId, setSidebarOpen, isWide, openFeedback } = useShell();
   useRowIds('spaces');
   const rootPageId = String(rootPageOf(currentSpaceId));
   const close = () => !isWide && setSidebarOpen(false);
@@ -211,18 +203,17 @@ export function Sidebar() {
         {rootPageId ? <TreeNode key={rootPageId} pageId={rootPageId} depth={0} close={close} /> : null}
       </ScrollView>
       <View style={{ borderTopWidth: 1, borderTopColor: t.border, padding: 8 }}>
-        {/* Feedback: the row opens the list, ＋ captures a new idea right away. */}
+        {/* Feedback: the row opens the Feedback screen, ＋ opens the same form as a quick modal. */}
         <Row active={path === '/feedback'} onPress={() => go('/feedback', close)}>
           <Text style={{ fontSize: 14 }}>💡</Text>
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
-          <OpenFeedbackCount />
           <IconButton
             label="＋"
             size={16}
-            title={isWide ? 'Capture an idea (⌘⇧I)' : 'Capture an idea'}
+            title={isWide ? 'Send feedback (⌘⇧I)' : 'Send feedback'}
             onPress={() => {
               close();
-              openCapture();
+              openFeedback();
             }}
           />
         </Row>

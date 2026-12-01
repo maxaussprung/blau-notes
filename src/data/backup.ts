@@ -1,5 +1,5 @@
 /**
- * Backups: a single self-contained JSON file with all notes (spaces, pages, blocks, feedback)
+ * Backups: a single self-contained JSON file with all notes (spaces, pages, blocks)
  * and – on iOS/Android – the image files, embedded as base64.
  *
  * Import can MERGE (add missing rows, keep whichever version of a row is newer) or REPLACE
@@ -11,6 +11,8 @@ import { localStore } from './local';
 import { store } from './store';
 
 export const BACKUP_FORMAT = 1;
+// `feedback` is legacy (feedback now goes to GitHub Issues): kept so leftover rows survive
+// backups and older backups that contain it still restore.
 const TABLES = ['spaces', 'pages', 'blocks', 'feedback'] as const;
 const KEEP_AUTO_BACKUPS = 30;
 
@@ -29,6 +31,7 @@ export type BackupSummary = {
   spaces: string[];
   pages: number;
   blocks: number;
+  /** Legacy feedback rows (see src/data/legacyFeedback.ts). */
   feedback: number;
   images: number;
 };
@@ -167,7 +170,7 @@ export async function backUpNow(): Promise<{ ok: true; location: string } | { ok
 export async function runDailyBackup() {
   if (localStore.getValue('autoBackup') === false) return;
   if (localStore.getValue('lastAutoDay') === dayKey()) return;
-  if (store.getRowCount('blocks') === 0 && store.getRowCount('feedback') === 0) return;
+  if (store.getRowCount('blocks') === 0) return;
   if (!(await io.backupFolderReady())) {
     localStore.setValue('backupDue', true);
     return;

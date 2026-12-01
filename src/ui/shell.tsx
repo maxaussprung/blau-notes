@@ -6,7 +6,7 @@ export type ShellState = {
   setSidebarOpen: (open: boolean) => void;
   currentSpaceId: string;
   setCurrentSpaceId: (id: string) => void;
-  openCapture: () => void;
+  openFeedback: () => void;
 };
 
 export const ShellContext = createContext<ShellState>({
@@ -15,7 +15,7 @@ export const ShellContext = createContext<ShellState>({
   setSidebarOpen: () => {},
   currentSpaceId: '',
   setCurrentSpaceId: () => {},
-  openCapture: () => {},
+  openFeedback: () => {},
 });
 
 export const useShell = () => useContext(ShellContext);

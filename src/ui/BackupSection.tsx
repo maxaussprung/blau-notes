@@ -158,7 +158,8 @@ export function BackupSection() {
           <Text style={{ color: t.muted, fontSize: 13 }}>
             Spaces: {pending.summary.spaces.join(', ') || '–'}
             {'\n'}
-            {pending.summary.pages} pages · {pending.summary.blocks} blocks · {pending.summary.feedback} feedback items
+            {pending.summary.pages} pages · {pending.summary.blocks} blocks
+            {pending.summary.feedback ? ` · ${pending.summary.feedback} saved feedback items` : ''}
             {pending.summary.images ? ` · ${pending.summary.images} images` : ''}
           </Text>
           {!confirmReplace ? (

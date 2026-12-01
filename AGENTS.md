@@ -50,4 +50,4 @@ Read `README.md` first (concepts, architecture). Key invariants:
 - All data goes through `src/data/model.ts` on the single TinyBase MergeableStore (sync-ready). Don't add a second source of truth.
 - Deletions from the UI go to the Trash (`trashedAt`), never hard-delete except "Delete forever".
 - Must work on phone (narrow, touch, no hover) and desktop (wide, keyboard, hover). Verify both with `mise run web`.
-- User feedback captured in the app is exported as Markdown briefs; treat each item as a feature request.
+- In-app feedback goes to GitHub Issues (the app only opens a prefilled issue form from `.github/ISSUE_TEMPLATE/`; nothing is stored). Treat those issues as feature requests.

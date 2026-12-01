@@ -50,8 +50,13 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
   (iOS: Files app → Notes → Backups; desktop/Chromium: a folder you choose). Keeps the last 30.
 - **Trash** – deleting a block, sub-page or space moves it to the Trash; restoring brings it back in place with
   everything inside.
-- **Feedback** – capture ideas while using the app (💡 in the sidebar, or ⌘/Ctrl+Shift+I). Each item stores where you
-  were. Export open items as a Markdown brief to hand to a coding agent.
+- **Feedback** – a form for [GitHub Issues](https://github.com/maxaussprung/simple-notes/issues) (Feedback in the
+  sidebar, its ＋, ⌘/Ctrl+Shift+I, or Send Feedback… in the desktop menu). Pick bug, feature, accessibility or
+  question; it opens the matching issue form (`.github/ISSUE_TEMPLATE/`) prefilled in the browser. Nothing is stored in
+  the app. "Include app info" (on for bugs) attaches a technical snapshot – version, platform, window, theme,
+  screen type, data counts, sync on/off and the last few errors, plus the open page's block structure without text;
+  "Include this page's content" (always opt-in) attaches the page as Markdown. The form previews exactly what is sent
+  (`src/lib/appInfo.ts`).
 
 ### Editor shortcuts
 
@@ -76,7 +81,8 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
 
 - `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `feedback`; `_layout.tsx` is the shell (sidebar on wide
   screens, drawer on phones).
-- `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks`, `feedback`.
+- `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks` (plus legacy
+  `feedback` rows from older versions, listed on the Feedback screen until sent to GitHub or removed).
 - `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web.
 - `src/data/model.ts` – all data operations (create, move, trash, restore, …).
 - `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.

@@ -2,7 +2,7 @@ use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Runtime};
 
 /// Ids of the app's own menu items; the webview gets them as the "menu" event (src/lib/desktop.ts).
-const APP_ACTIONS: [&str; 3] = ["new-page", "capture", "settings"];
+const APP_ACTIONS: [&str; 3] = ["new-page", "feedback", "settings"];
 
 /// Standard App/File/Edit/View/Window menus (like Tauri's default) plus the app's own items.
 fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
@@ -14,7 +14,7 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     ..Default::default()
   };
   let new_page = MenuItem::with_id(app, "new-page", "New Page", true, Some("CmdOrCtrl+N"))?;
-  let capture = MenuItem::with_id(app, "capture", "Capture Idea…", true, Some("CmdOrCtrl+Shift+I"))?;
+  let feedback = MenuItem::with_id(app, "feedback", "Send Feedback…", true, Some("CmdOrCtrl+Shift+I"))?;
   let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
   let sep = || PredefinedMenuItem::separator(app);
 
@@ -44,7 +44,7 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     true,
     &[
       &new_page,
-      &capture,
+      &feedback,
       &sep()?,
       #[cfg(not(target_os = "macos"))]
       &settings,

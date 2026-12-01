@@ -10,18 +10,20 @@ import { indexes, store } from '@/data/store';
 import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
 import { getSyncConfig, startSync } from '@/data/sync';
 import * as backup from '@/data/backup';
-import * as feedback from '@/data/feedback';
 import { installDesktopFeel, onMenuAction } from '@/lib/desktop';
+import { installErrorBuffer } from '@/lib/appInfo';
 const { runDailyBackup } = backup;
 
 // Development builds only: handles for manual testing from the browser console.
-if (__DEV__) (globalThis as any).__notesDev = { backup, feedback, store, localStore };
-import { CaptureModal } from '@/ui/CaptureModal';
+if (__DEV__) (globalThis as any).__notesDev = { backup, store, localStore };
+import { FeedbackModal } from '@/ui/FeedbackModal';
 import { ShellContext } from '@/ui/shell';
 import { Sidebar } from '@/ui/Sidebar';
 import { useTheme, WIDE } from '@/ui/theme';
 
 installDesktopFeel();
+// Last few errors (in memory only) for "Include app info" in feedback.
+installErrorBuffer();
 
 export default function RootLayout() {
   const [ready, setReady] = useState(false);
@@ -101,23 +103,23 @@ function Shell() {
   const path = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentSpaceId, setCurrentSpaceId] = useState(() => liveSpaceIds()[0] ?? '');
-  const [capture, setCapture] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const insets = useSafeAreaInsets();
 
-  // Desktop shortcut: Cmd/Ctrl+Shift+I opens the idea capture from anywhere.
+  // Desktop shortcut: Cmd/Ctrl+Shift+I opens Send feedback from anywhere.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'i') {
         e.preventDefault();
-        setCapture(true);
+        setFeedbackOpen(true);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Desktop app menu: New page, Capture idea, Settings.
+  // Desktop app menu: New page, Send feedback, Settings.
   const menuTarget = useRef({ path, currentSpaceId });
   useEffect(() => {
     menuTarget.current = { path, currentSpaceId };
@@ -125,7 +127,7 @@ function Shell() {
   useEffect(
     () =>
       onMenuAction((action) => {
-        if (action === 'capture') setCapture(true);
+        if (action === 'feedback') setFeedbackOpen(true);
         else if (action === 'settings') router.push('/settings' as any);
         else if (action === 'new-page') {
           // A sub-page at the end of the open page, else of the current space's root page.
@@ -147,7 +149,7 @@ function Shell() {
       setSidebarOpen,
       currentSpaceId,
       setCurrentSpaceId,
-      openCapture: () => setCapture(true),
+      openFeedback: () => setFeedbackOpen(true),
     }),
     [isWide, sidebarOpen, currentSpaceId],
   );
@@ -184,7 +186,7 @@ function Shell() {
             <Pressable style={{ flex: 1, backgroundColor: t.overlay }} onPress={() => setSidebarOpen(false)} />
           </View>
         )}
-        <CaptureModal visible={capture} route={path} onClose={() => setCapture(false)} />
+        <FeedbackModal visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       </SafeAreaView>
     </ShellContext.Provider>
   );
