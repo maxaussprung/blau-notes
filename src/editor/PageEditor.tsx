@@ -254,11 +254,20 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       if (next.length !== cur.length || next.some((id) => !cur.includes(id))) live.current.selectIds(next);
     };
     const bodySelectable = (on: boolean) => (document.body.style.userSelect = on ? '' : 'none');
+    // While a marquee is drawn the page content ignores the pointer: nothing under it gets
+    // hover affordances, grabs the move (⋮⋮ / resize handles) or the release (buttons, links).
+    let inert: HTMLElement | null = null;
+    const contentInert = (on: boolean) => {
+      if (inert) inert.style.pointerEvents = '';
+      inert = on ? ((scrollNode()?.firstElementChild as HTMLElement | null) ?? null) : null;
+      if (inert) inert.style.pointerEvents = 'none';
+    };
     const marqueeEnd = () => {
       if (marq?.timer) clearInterval(marq.timer);
       marq = null;
       setMarquee(null);
       bodySelectable(true);
+      contentInert(false);
     };
     const marqueeStart = (e: PointerEvent): boolean => {
       const node = scrollNode();
@@ -291,6 +300,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         (document.activeElement as HTMLElement | null)?.blur?.();
         live.current.setFocus(null);
         bodySelectable(false);
+        contentInert(true);
         marq.timer = setInterval(marqueeUpdate, 32);
       }
       window.getSelection()?.removeAllRanges();

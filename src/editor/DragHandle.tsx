@@ -2,7 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { PanResponder, Platform, Text, View } from 'react-native';
 import { useTheme } from '@/ui/theme';
 import { useEditor } from './EditorContext';
-import { mouseReleased } from './mouseButtons';
+import { mouseReleased, moveMayClaim } from './mouseButtons';
 
 /**
  * ⋮⋮ handle: drag to move the block (and the blocks indented under it).
@@ -18,13 +18,15 @@ export function DragHandle({ id, onTap, size = 24 }: { id: string; onTap?: () =>
   const moved = useRef(false);
   // The press ended without the responder system noticing (mouse button already up).
   const ended = useRef(false);
+  const viewRef = useRef<any>(null);
 
   const pan = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
-        // Hovering with no button held never starts a drag.
-        onMoveShouldSetPanResponder: () => !mouseReleased(),
+        // Only a press that started on this handle drags: hovering with no button held, or a
+        // marquee / text selection passing over it with the button held, never does.
+        onMoveShouldSetPanResponder: () => moveMayClaim(viewRef.current),
         onPanResponderTerminationRequest: () => false,
         onShouldBlockNativeResponder: () => true,
         onPanResponderGrant: () => {
@@ -60,6 +62,7 @@ export function DragHandle({ id, onTap, size = 24 }: { id: string; onTap?: () =>
 
   return (
     <View
+      ref={viewRef}
       {...pan.panHandlers}
       accessibilityLabel="Drag to move block"
       style={[

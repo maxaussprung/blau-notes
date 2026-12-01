@@ -3,7 +3,7 @@ import { Image, PanResponder, Platform, Pressable, View } from 'react-native';
 import { updateBlock } from '@/data/model';
 import { resolveImage } from '@/lib/images';
 import { useTheme } from '@/ui/theme';
-import { mouseReleased } from './mouseButtons';
+import { mouseReleased, moveMayClaim } from './mouseButtons';
 
 const MIN = 80;
 
@@ -33,6 +33,7 @@ export function ImageBlock({
   const start = useRef(0);
   // The press ended without the responder system noticing (mouse button already up).
   const ended = useRef(false);
+  const handleRef = useRef<any>(null);
   const cw = Math.max(containerWidth, MIN);
   const width = dragW ?? Math.max(MIN, Math.min(cw, widthFraction * cw));
   live.current = width;
@@ -49,8 +50,9 @@ export function ImageBlock({
     };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      // Hovering with no button held never starts a resize.
-      onMoveShouldSetPanResponder: () => !mouseReleased(),
+      // Only a press that started on the handle resizes: hovering with no button held, or a
+      // marquee / text selection passing over it with the button held, never does.
+      onMoveShouldSetPanResponder: () => moveMayClaim(handleRef.current),
       onPanResponderTerminationRequest: () => false,
       onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => {
@@ -92,6 +94,7 @@ export function ImageBlock({
       />
       {showHandle && (
         <View
+          ref={handleRef}
           {...pan.panHandlers}
           style={[
             {
