@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { CheckBox } from '@/ui/CheckBox';
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, TextStyle, View } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
@@ -61,20 +62,7 @@ function Checkbox({ checked, round, color, onToggle, t }: { checked: boolean; ro
   const c = color ?? t.accent;
   return (
     <Pressable onPress={onToggle} hitSlop={8} style={{ paddingTop: 3, paddingRight: 8 }}>
-      <View
-        style={{
-          width: 18,
-          height: 18,
-          borderRadius: round ? 9 : 3,
-          borderWidth: 1.5,
-          borderColor: checked || round ? c : t.muted,
-          backgroundColor: checked ? c : 'transparent',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        {checked && <Text style={{ color: color ? t.onSpace : t.onAccent, fontSize: 12, lineHeight: 14, fontWeight: '700' }}>✓</Text>}
-      </View>
+      <CheckBox checked={checked} round={round} color={c} ring={round ? c : t.muted} mark={color ? t.onSpace : t.onAccent} />
     </Pressable>
   );
 }
@@ -561,20 +549,7 @@ export const BlockRow = memo(function BlockRow({
     >
       {editor.selecting && (
         <View style={{ width: 28, paddingTop: topSpace > 1 ? 6 : 3, marginLeft: -4 }}>
-          <View
-            style={{
-              width: 20,
-              height: 20,
-              borderRadius: 10,
-              borderWidth: 1.5,
-              borderColor: isSelected ? t.accent : t.faint,
-              backgroundColor: isSelected ? t.accent : 'transparent',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {isSelected && <Text style={{ color: t.onAccent, fontSize: 12, fontWeight: '700', lineHeight: 14 }}>✓</Text>}
-          </View>
+          <CheckBox checked={isSelected} round size={20} color={t.accent} ring={t.faint} mark={t.onAccent} />
         </View>
       )}
       {editor.reorderMode && (

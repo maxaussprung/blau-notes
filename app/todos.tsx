@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { CheckBox } from '@/ui/CheckBox';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Switch, Text, useColorScheme, View } from 'react-native';
 import { useTable } from 'tinybase/ui-react';
@@ -83,14 +84,7 @@ export default function TodosScreen() {
                     {items.map((it) => (
                       <View key={it.id} style={{ flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 5 }}>
                         <Pressable hitSlop={8} onPress={() => updateBlock(it.id, { checked: !it.checked })} style={{ paddingTop: 3, paddingRight: 10 }}>
-                          <View
-                            style={{
-                              width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: color,
-                              backgroundColor: it.checked ? color : 'transparent', alignItems: 'center', justifyContent: 'center',
-                            }}
-                          >
-                            {it.checked && <Text style={{ color: t.onSpace, fontSize: 12, lineHeight: 14, fontWeight: '700' }}>✓</Text>}
-                          </View>
+                          <CheckBox checked={!!it.checked} round color={color} mark={t.onSpace} />
                         </Pressable>
                         <Pressable style={{ flex: 1 }} onPress={() => router.push(`/page/${pageId}?block=${it.id}` as any)}>
                           <InlineMarkdown
