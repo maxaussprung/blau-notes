@@ -1,0 +1,16 @@
+Goal
+Make pasting robust, see NOTES-12.
+Steps
+Open the page
+Paste anything
+nested step
+Write fixtures
+Ship it
+Quoted inline() text
+const a = 1;
+if (a) {
+  run();
+}
+Key	Status
+NOTES-1	Done
+NOTES-2	In progress
