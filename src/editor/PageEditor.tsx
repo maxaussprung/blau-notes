@@ -274,6 +274,10 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     // A modifier click on a block's text: select instead of placing the caret. The whole
     // press (pointerdown … click) is swallowed so the block doesn't also start editing.
     let swallow = false;
+    // After a marquee drag only the click is swallowed: its mousedown reached react-native-web's
+    // responder system, so the mouseup must too, or RNW keeps thinking the button is held and
+    // the next hover over a ⋮⋮ handle or image resize handle starts a drag (#7).
+    let swallowClick = false;
     const rowAt = (target: EventTarget | null) => {
       const el = target as Element | null;
       if (!el?.closest) return null;
@@ -284,6 +288,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       if (e.type === 'mousedown' && swallow) return void (e.preventDefault(), e.stopPropagation());
       if (e.type !== 'pointerdown') return;
       swallow = false;
+      swallowClick = false;
       if (e.button === 0 && (e as PointerEvent).pointerType === 'mouse' && !modalOpen() && marqueeStart(e as PointerEvent)) return;
       if (e.button !== 0 || !(e.shiftKey || e.metaKey || e.ctrlKey) || modalOpen()) return;
       const el = e.target as Element;
@@ -303,8 +308,14 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         const dragged = marq.active;
         marqueeEnd();
         // The press ends here, so the click that follows doesn't add a block or start editing.
-        if (dragged) swallow = true;
+        if (dragged) swallowClick = true;
         else if (selectedRef.current.length && !e.shiftKey) live.current.clearSelection();
+      }
+      if (swallowClick && e.type === 'click') {
+        swallowClick = false;
+        e.preventDefault();
+        e.stopPropagation();
+        return;
       }
       if (!swallow) return;
       e.preventDefault();

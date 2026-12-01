@@ -2,6 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { PanResponder, Platform, Text, View } from 'react-native';
 import { useTheme } from '@/ui/theme';
 import { useEditor } from './EditorContext';
+import { mouseReleased } from './mouseButtons';
 
 /**
  * ⋮⋮ handle: drag to move the block (and the blocks indented under it).
@@ -15,18 +16,29 @@ export function DragHandle({ id, onTap, size = 24 }: { id: string; onTap?: () =>
   const onTapRef = useRef(onTap);
   onTapRef.current = onTap;
   const moved = useRef(false);
+  // The press ended without the responder system noticing (mouse button already up).
+  const ended = useRef(false);
 
   const pan = useMemo(
     () =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
+        // Hovering with no button held never starts a drag.
+        onMoveShouldSetPanResponder: () => !mouseReleased(),
         onPanResponderTerminationRequest: () => false,
         onShouldBlockNativeResponder: () => true,
         onPanResponderGrant: () => {
           moved.current = false;
+          ended.current = false;
         },
         onPanResponderMove: (_, g) => {
+          if (ended.current) return;
+          if (mouseReleased()) {
+            // The mouseup was missed: drop where the button was let go.
+            ended.current = true;
+            if (moved.current) editorRef.current.endDrag(true);
+            return;
+          }
           if (!moved.current && Math.abs(g.dx) + Math.abs(g.dy) > 4) {
             moved.current = true;
             editorRef.current.beginDrag(id, g.y0);
@@ -34,10 +46,12 @@ export function DragHandle({ id, onTap, size = 24 }: { id: string; onTap?: () =>
           if (moved.current) editorRef.current.moveDrag(g.dy, g.moveY);
         },
         onPanResponderRelease: () => {
+          if (ended.current) return;
           if (moved.current) editorRef.current.endDrag(true);
           else onTapRef.current?.();
         },
         onPanResponderTerminate: () => {
+          if (ended.current) return;
           if (moved.current) editorRef.current.endDrag(false);
         },
       }),

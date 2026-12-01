@@ -3,6 +3,7 @@ import { Image, PanResponder, Platform, Pressable, View } from 'react-native';
 import { updateBlock } from '@/data/model';
 import { resolveImage } from '@/lib/images';
 import { useTheme } from '@/ui/theme';
+import { mouseReleased } from './mouseButtons';
 
 const MIN = 80;
 
@@ -30,6 +31,8 @@ export function ImageBlock({
   const [dragW, setDragW] = useState<number | null>(null);
   const live = useRef(0);
   const start = useRef(0);
+  // The press ended without the responder system noticing (mouse button already up).
+  const ended = useRef(false);
   const cw = Math.max(containerWidth, MIN);
   const width = dragW ?? Math.max(MIN, Math.min(cw, widthFraction * cw));
   live.current = width;
@@ -39,30 +42,39 @@ export function ImageBlock({
     cwRef.current = cw;
   }, [cw]);
 
-  const pan = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => true,
-        onMoveShouldSetPanResponder: () => true,
-        onPanResponderTerminationRequest: () => false,
-        onShouldBlockNativeResponder: () => true,
-        onPanResponderGrant: () => {
-          start.current = live.current;
-          setDragW(live.current);
-        },
-        onPanResponderMove: (_, g) => {
-          const w = Math.max(MIN, Math.min(cwRef.current, start.current + g.dx));
-          live.current = w;
-          setDragW(w);
-        },
-        onPanResponderRelease: () => {
-          updateBlock(id, { imageWidth: Math.round((live.current / cwRef.current) * 1000) / 1000 });
-          setDragW(null);
-        },
-        onPanResponderTerminate: () => setDragW(null),
-      }),
-    [id],
-  );
+  const pan = useMemo(() => {
+    const commit = () => {
+      updateBlock(id, { imageWidth: Math.round((live.current / cwRef.current) * 1000) / 1000 });
+      setDragW(null);
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      // Hovering with no button held never starts a resize.
+      onMoveShouldSetPanResponder: () => !mouseReleased(),
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: () => {
+        ended.current = false;
+        start.current = live.current;
+        setDragW(live.current);
+      },
+      onPanResponderMove: (_, g) => {
+        if (ended.current) return;
+        if (mouseReleased()) {
+          // The mouseup was missed: keep the width where the button was let go.
+          ended.current = true;
+          return commit();
+        }
+        const w = Math.max(MIN, Math.min(cwRef.current, start.current + g.dx));
+        live.current = w;
+        setDragW(w);
+      },
+      onPanResponderRelease: () => {
+        if (!ended.current) commit();
+      },
+      onPanResponderTerminate: () => setDragW(null),
+    });
+  }, [id]);
 
   const showHandle = Platform.OS !== 'web' || hover || dragW !== null;
 
