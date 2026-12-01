@@ -1,0 +1,113 @@
+/** Checks the HTML → blocks converter on realistic clipboard fixtures (scripts/fixtures/paste). */
+import { readFileSync } from 'node:fs';
+import { choosePaste, domToBlocks, type DomNode } from '../src/lib/pasteHtml.ts';
+import { parseMarkdown } from '../src/lib/pasteMarkdown.ts';
+
+// ---- a tiny HTML parser, just enough for the fixtures (the app uses the browser's DOMParser) ----
+const VOID = new Set(['BR', 'IMG', 'INPUT', 'HR', 'META', 'LINK', 'COL', 'SOURCE', 'WBR']);
+const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ', apos: "'" };
+const decode = (s: string) => s.replace(/&(#?\w+);/g, (m, e) => ENT[e] ?? m);
+type El = DomNode & { childNodes: DomNode[]; attrs: Record<string, string> };
+function el(nodeName: string, attrs: Record<string, string> = {}): El {
+  return { nodeType: 1, nodeName, nodeValue: null, childNodes: [], attrs, getAttribute: (a) => (a in attrs ? attrs[a] : null) };
+}
+function parse(html: string): El {
+  const root = el('BODY');
+  const stack: El[] = [root];
+  const re = /<!--[\s\S]*?-->|<\/(\w+)\s*>|<(\w+)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/?>|([^<]+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    const top = stack[stack.length - 1];
+    if (m[4] !== undefined) top.childNodes.push({ nodeType: 3, nodeName: '#text', nodeValue: decode(m[4]), childNodes: [] });
+    else if (m[2]) {
+      const tag = m[2].toUpperCase();
+      if (tag === 'HTML' || tag === 'BODY') continue;
+      const attrs: Record<string, string> = {};
+      for (const a of m[3].matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) attrs[a[1].toLowerCase()] = decode(a[2] ?? a[3] ?? a[4] ?? '');
+      const node = el(tag, attrs);
+      top.childNodes.push(node);
+      if (!VOID.has(tag)) stack.push(node);
+    } else if (m[1]) {
+      const tag = m[1].toUpperCase();
+      const i = stack.map((s) => s.nodeName).lastIndexOf(tag);
+      if (i > 0) stack.length = i;
+    }
+  }
+  return root;
+}
+
+let fails = 0;
+const eq = (name: string, got: unknown, want: unknown) => {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g !== w) { fails++; console.log(`✗ ${name}\n  got  ${g}\n  want ${w}`); } else console.log(`✓ ${name}`);
+};
+const fx = (f: string) => readFileSync(new URL(`./fixtures/paste/${f}`, import.meta.url), 'utf8');
+const simple = (bs: ReturnType<typeof parseMarkdown>) => bs.map((b) => [b.type, b.text, b.indent, ...(b.checked !== undefined ? [b.checked] : []), ...(b.image ? [b.image] : [])]);
+const html = (f: string) => simple(domToBlocks(parse(fx(f))));
+
+eq('jira (Atlassian editor)', html('jira.html'), [
+  ['h2', 'Goal', 0],
+  ['text', 'Make **pasting** robust, see [NOTES-12](https://example.atlassian.net/browse/NOTES-12).', 0],
+  ['h3', 'Steps', 0],
+  ['numbered', 'Open the page', 0],
+  ['numbered', 'Paste *anything*', 0],
+  ['numbered', 'nested step', 1],
+  ['todo', 'Write fixtures', 0, true],
+  ['todo', 'Ship it', 0, false],
+  ['quote', 'Quoted `inline()` text', 0],
+  ['code', 'const a = 1;\nif (a) {\n  run();\n}', 0],
+  ['text', '**Key** | **Status**', 0],
+  ['text', 'NOTES-1 | Done', 0],
+  ['text', 'NOTES-2 | In *progress*', 0],
+  ['divider', '', 0],
+]);
+eq('confluence (server/DC)', html('confluence.html'), [
+  ['h1', 'Overview', 0],
+  ['text', 'Some **bold** and *italic* and struck words.\nSecond line.', 0],
+  ['bullet', 'Top', 0],
+  ['bullet', 'Child [link](https://confluence.example.com/x)', 1],
+  ['bullet', 'Grandchild', 2],
+  ['bullet', 'Other', 0],
+  ['todo', 'Done task', 0, true],
+  ['todo', 'Open task', 0, false],
+  ['code', 'public class A {\n    int x;\n}', 0],
+  ['text', '**Name** | **Value**', 0],
+  ['text', 'a | 1', 0],
+  ['image', 'cat', 0, 'https://confluence.example.com/download/attachments/1/cat.png'],
+]);
+eq('claude selection (html)', html('claude.html'), [
+  ['text', 'Here is a plan:', 0],
+  ['h2', 'Steps', 0],
+  ['numbered', 'Install `tinybase`', 0],
+  ['numbered', 'Write the **store**', 0],
+  ['bullet', 'one table', 1],
+  ['code', "const store = createStore();\nstore.setRow('t', 'r', {});", 0],
+  ['quote', 'Note: it syncs.', 0],
+  ['text', '**A** | **B**', 0],
+  ['text', '1 | 2', 0],
+]);
+eq('claude copy button (markdown) = same blocks', simple(parseMarkdown(fx('claude.md'))), html('claude.html'));
+eq('google docs wrapper', html('gdocs.html'), [['h1', 'Doc title', 0], ['text', 'Plain paragraph', 0], ['bullet', 'Point one', 0], ['bullet', 'Point two', 0]]);
+eq('github task list', html('github-tasks.html'), [['todo', 'Done thing', 0, true], ['todo', 'Todo thing', 0, false]]);
+
+// ---- choosing between text/plain and text/html ----
+const kind = (plain: string, h: string | null, atStart = true) => {
+  const c = choosePaste(plain, h === null ? null : domToBlocks(parse(h)), atStart);
+  return c.kind === 'blocks' ? `blocks:${c.from}` : c.kind === 'inline' ? `inline:${c.text}` : 'native';
+};
+eq('jira: html beats flat plain text', kind(fx('jira.txt'), fx('jira.html')), 'blocks:html');
+eq('claude: markdown plain ties html → markdown', kind(fx('claude.md'), fx('claude.html')), 'blocks:markdown');
+eq('plain markdown only', kind('# T\n- a', null), 'blocks:markdown');
+eq('one plain word', kind('hello', null), 'native');
+eq('one word from a page (html, no formatting)', kind('hello', '<span style="color:red">hello</span>'), 'native');
+eq('bold link from a page → inline markdown', kind('see docs', '<a href="https://x.y">see <b>docs</b></a>'), 'inline:[see **docs**](https://x.y)');
+eq('heading mid-sentence → inline', kind('Title', '<h2>Title</h2>', false), 'native');
+eq('heading at start → block', kind('Title', '<h2>Title</h2>', true), 'blocks:html');
+eq('code editor html (lines as divs) → markdown lines', kind('a\nb', '<div><div><span>a</span></div><div><span>b</span></div></div>'), 'blocks:markdown');
+
+// ---- markdown pipe tables ----
+eq('md table', simple(parseMarkdown('| a | b |\n| :-- | --: |\n| 1 | 2 \\| 3 |\nafter')), [['text', '**a** | **b**', 0], ['text', '1 | 2 | 3', 0], ['text', 'after', 0]]);
+eq('pipe line without separator stays text', simple(parseMarkdown('a | b\n---')), [['text', 'a | b', 0], ['divider', '', 0]]);
+
+console.log(fails ? `\n${fails} FAILED` : '\nall passed');
+process.exit(fails ? 1 : 0);
