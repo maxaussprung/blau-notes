@@ -24,6 +24,8 @@ import { ImageBlock } from './ImageBlock';
 import { TableBlock } from './TableBlock';
 
 const INDENT = 26;
+/** dataSet of the hover gutter left of a block: a press on its empty part may start a marquee. */
+const GUTTER = { gutter: '' };
 
 function textStyle(type: BlockType, t: Theme): TextStyle {
   const base: TextStyle = { color: t.text, fontSize: 16, lineHeight: 24 };
@@ -177,6 +179,21 @@ export const BlockRow = memo(function BlockRow({
   const sel = useRef({ start: 0, end: 0 });
   const softBreak = useRef(false);
   const [hover, setHover] = useState(false);
+  // Web: hover tracked with DOM pointerenter/leave on the row. Pressable's own hover ends as
+  // soon as the pointer enters a nested Pressable (block text, ＋), which hid the gutter.
+  const rowNode = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = rowNode.current;
+    if (Platform.OS !== 'web' || !el?.addEventListener) return;
+    const enter = (e: PointerEvent) => e.pointerType !== 'touch' && setHover(true);
+    const leave = (e: PointerEvent) => e.pointerType !== 'touch' && setHover(false);
+    el.addEventListener('pointerenter', enter);
+    el.addEventListener('pointerleave', leave);
+    return () => {
+      el.removeEventListener('pointerenter', enter);
+      el.removeEventListener('pointerleave', leave);
+    };
+  }, []);
   const [slashIndex, setSlashIndex] = useState(0);
 
   const slashOpen = focused && type === 'text' && text.startsWith('/') && !text.includes(' ', 1) && text.length < 24;
@@ -571,9 +588,10 @@ export const BlockRow = memo(function BlockRow({
 
   return (
     <Pressable
-      onHoverIn={() => setHover(true)}
-      onHoverOut={() => setHover(false)}
-      ref={(view) => editor.registerRow(id, view)}
+      ref={(view) => {
+        rowNode.current = view as unknown as HTMLElement | null;
+        editor.registerRow(id, view);
+      }}
       onLayout={(e) => editor.registerLayout(id, e.nativeEvent.layout.y, e.nativeEvent.layout.height)}
       style={{
         flexDirection: 'row',
@@ -596,12 +614,19 @@ export const BlockRow = memo(function BlockRow({
         </View>
       )}
       {editor.isWide && !editor.reorderMode && (
+        // Spans the block's full height, so the pointer anywhere beside a tall block (code,
+        // image, table) keeps the row hovered; the controls sit at the first line.
         <View
+          {...webData(GUTTER)}
           style={{
             position: 'absolute',
             left: indentLevel * INDENT - 52,
-            top: topSpace > 1 ? 4 : 2,
+            top: 0,
+            bottom: 0,
+            width: 52,
+            paddingTop: topSpace > 1 ? 4 : 2,
             flexDirection: 'row',
+            alignItems: 'flex-start',
             opacity: showGutter || dragging ? 1 : 0,
           }}
         >

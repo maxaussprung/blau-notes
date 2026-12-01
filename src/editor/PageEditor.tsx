@@ -239,7 +239,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       const node = scrollNode();
       const el = e.target as Element | null;
       if (!node || !el?.closest || !node.contains(el) || e.metaKey || e.ctrlKey) return false;
-      if (rowAt(el) || titleBoxRef.current?.contains?.(el) || el.closest('input, textarea, a, [contenteditable="true"]')) return false;
+      // The empty hover gutter beside a block counts as empty space.
+      if ((rowAt(el) && !el.matches('[data-gutter]')) || titleBoxRef.current?.contains?.(el) || el.closest('input, textarea, a, [contenteditable="true"]')) return false;
       const r = node.getBoundingClientRect();
       marq = {
         x0: e.clientX - r.left + node.scrollLeft,
