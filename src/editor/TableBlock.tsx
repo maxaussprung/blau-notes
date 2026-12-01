@@ -307,6 +307,7 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
     editor.setFocus(focusReq(next, 0));
   }
 
+  // Keys are listed for users in src/lib/shortcuts.ts (Settings → Keyboard shortcuts) – keep it current.
   function onKey({ r, c }: CellPos, k: KeyInfo): boolean {
     const rs = rows;
     const cs = cols;

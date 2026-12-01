@@ -7,6 +7,7 @@ import { SyncDot } from './SyncStatus';
 import { createSpace, isPageAlive, liveSpaceIds, pagePath, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
+import { comboText } from '@/lib/shortcuts';
 import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
@@ -354,7 +355,7 @@ export function Sidebar() {
             <IconButton
               label="＋"
               size={16}
-              title={isWide ? 'Send feedback (⌘⇧I)' : 'Send feedback'}
+              title={isWide ? `Send feedback (${comboText(['Mod', 'Shift', 'I'])})` : 'Send feedback'}
               onPress={() => {
                 close();
                 openFeedback();
@@ -362,7 +363,11 @@ export function Sidebar() {
             />
           </View>
         </View>
-        <Row active={path === '/settings'} aria-current={path === '/settings' ? 'page' : undefined} onPress={() => go('/settings', close)}>
+        <Row
+          active={path === '/settings' || path === '/shortcuts'}
+          aria-current={path === '/settings' ? 'page' : undefined}
+          onPress={() => go('/settings', close)}
+        >
           <SettingsIcon size={16} color={t.muted} />
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Settings</Text>
           <BackupDueBadge />

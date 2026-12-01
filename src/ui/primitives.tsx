@@ -57,12 +57,20 @@ export type A11yProps = {
 
 /** A pressable row with hover feedback on desktop. */
 export const Row = React.forwardRef<any, A11yProps & {
+  /** Aliases of `role` / `label`. */
+  accessibilityRole?: 'button' | 'link';
+  accessibilityLabel?: string;
   onPress?: () => void;
   onLongPress?: () => void;
   active?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
-}>(function Row({ onPress, onLongPress, active, style, children, role = 'button', label, onKeyDown, ...a11y }, ref) {
+}>(function Row(
+  { onPress, onLongPress, active, style, children, role: roleProp, label: labelProp, accessibilityRole, accessibilityLabel, onKeyDown, ...a11y },
+  ref,
+) {
+  const role = roleProp ?? accessibilityRole ?? 'button';
+  const label = labelProp ?? accessibilityLabel;
   const t = useTheme();
   const [hover, setHover] = useState(false);
   return (

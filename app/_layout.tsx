@@ -11,6 +11,8 @@ import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
 import { getSyncConfig, startSync } from '@/data/sync';
 import * as backup from '@/data/backup';
 import { installDesktopFeel, onMenuAction } from '@/lib/desktop';
+import { isDesktopApp } from '@/lib/openUrl';
+import { toggleShortcuts } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
 const { runDailyBackup } = backup;
 
@@ -101,30 +103,37 @@ function Shell() {
   const drawerRef = useRef<any>(null);
   const drawerOpen = !isWide && sidebarOpen;
   useDrawerFocus(drawerOpen, drawerRef, () => setSidebarOpen(false));
+  const menuTarget = useRef({ path, currentSpaceId });
+  useEffect(() => {
+    menuTarget.current = { path, currentSpaceId };
+  });
 
-  // Desktop shortcut: Cmd/Ctrl+Shift+I opens Send feedback from anywhere.
+  // Global keys (listed in src/lib/shortcuts.ts – keep that list current):
+  // Cmd/Ctrl+Shift+I opens Send feedback, Cmd/Ctrl+/ toggles the shortcuts list (in the desktop app the
+  // Help menu's accelerator does that, so it isn't handled twice). Capture phase: RN Web's TextInput stops
+  // key events from bubbling, so this also works while typing in a block or field.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'i') {
         e.preventDefault();
         setFeedbackOpen(true);
+      } else if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === '/' && !isDesktopApp) {
+        e.preventDefault();
+        toggleShortcuts(menuTarget.current.path);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  // Desktop app menu: New page, Send feedback, Settings.
-  const menuTarget = useRef({ path, currentSpaceId });
-  useEffect(() => {
-    menuTarget.current = { path, currentSpaceId };
-  });
+  // Desktop app menu: New page, Send feedback, Settings, Keyboard Shortcuts.
   useEffect(
     () =>
       onMenuAction((action) => {
         if (action === 'feedback') setFeedbackOpen(true);
         else if (action === 'settings') router.push('/settings' as any);
+        else if (action === 'shortcuts') toggleShortcuts(menuTarget.current.path);
         else if (action === 'new-page') {
           // A sub-page at the end of the open page, else of the current space's root page.
           const { path, currentSpaceId } = menuTarget.current;
