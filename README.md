@@ -60,7 +60,7 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
 | Tab / Shift+Tab | indent / outdent |
 | Shift+Enter | line break inside a block |
 | Paste Markdown | headings, lists (nested), checkboxes, quotes, code fences, dividers and images become blocks |
-| Shift / Cmd-click ⋮⋮ | select a range / toggle blocks → Turn into page · Move to… · Delete (phone: block menu → Select) |
+| Shift / Cmd-click ⋮⋮ | select a range / toggle blocks → Move to… (or a new page) · Delete (phone: block menu → Select) |
 
 ## Architecture
 

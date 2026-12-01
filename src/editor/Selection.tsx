@@ -4,7 +4,7 @@ import { allPages, expandSelection, getBlock, moveBlocksToPage, trashBlocks, tur
 import { Button } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 
-/** Bar shown while blocks are selected: Turn into page · Move to… · Delete · Cancel. */
+/** Bar shown while blocks are selected: Move to… (incl. a new page) · Delete · Cancel. */
 export function SelectionBar({
   pageId,
   selected,
@@ -66,10 +66,6 @@ export function SelectionBar({
             <Text style={{ color: t.text, fontSize: 14, fontWeight: '600', marginRight: 4 }}>
               {count ? `${count} selected` : 'Tap blocks to select'}
             </Text>
-            {floating && Platform.OS === 'web' && count > 0 && (
-              <Text style={{ color: t.muted, fontSize: 12, marginRight: 4 }}>⇧↑↓ extend · ⌫ delete · Esc</Text>
-            )}
-            {count > 0 && <Button label="📄 Turn into page" onPress={() => setNaming(defaultTitle())} />}
             {count > 0 && <Button label="↗ Move to…" onPress={() => setPicking(true)} />}
             {count > 0 && <Button label="🗑 Delete" kind="danger" onPress={() => { trashBlocks(selected); onDone(`Moved ${count} blocks to the Trash.`); }} />}
             <Button label={count ? 'Cancel' : 'Done'} onPress={() => onDone()} />
