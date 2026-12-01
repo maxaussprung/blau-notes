@@ -1,0 +1,16 @@
+name: Documentation
+description: Something in the README, help text or docs is missing, wrong or unclear.
+labels: ["documentation"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What should change?
+      description: Which text, what's missing or wrong, and what it should say.
+    validations:
+      required: true
+  - type: textarea
+    id: app-info
+    attributes:
+      label: App info
+      description: Optional. Version, platform and window size – the app fills this in if you tick "Include app info".

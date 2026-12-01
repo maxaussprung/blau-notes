@@ -23,7 +23,7 @@ export default function FeedbackScreen() {
           Feedback
         </Text>
         <Text style={{ color: t.muted, fontSize: 14, marginTop: 4, marginBottom: 16 }}>
-          Report a bug, suggest a feature, point out an accessibility barrier or ask a question.
+          Report a bug, suggest a feature, point out an accessibility barrier, ask a question or flag missing docs.
         </Text>
         <FeedbackForm />
         <SavedBefore />

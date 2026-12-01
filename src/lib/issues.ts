@@ -7,13 +7,19 @@
  */
 import { REPO_URL } from '@/config';
 
-export type IssueKind = 'bug' | 'feature' | 'accessibility' | 'question';
+export type IssueKind = 'bug' | 'feature' | 'accessibility' | 'question' | 'documentation';
 
-export const ISSUE_KINDS: { kind: IssueKind; label: string; template: string }[] = [
-  { kind: 'bug', label: 'Bug', template: 'bug.yml' },
-  { kind: 'feature', label: 'Feature', template: 'feature.yml' },
-  { kind: 'accessibility', label: 'Accessibility', template: 'accessibility.yml' },
-  { kind: 'question', label: 'Question', template: 'question.yml' },
+/**
+ * One per GitHub label an issue form applies – name, colour and description exactly as on
+ * github.com/maxaussprung/simple-notes/labels, so the app and GitHub use the same tags.
+ * Maintainer-only labels (duplicate, invalid, wontfix, good first issue, help wanted) aren't offered.
+ */
+export const ISSUE_KINDS: { kind: IssueKind; label: string; color: string; description: string; template: string }[] = [
+  { kind: 'bug', label: 'bug', color: '#d73a4a', description: 'Something isn’t working', template: 'bug.yml' },
+  { kind: 'feature', label: 'enhancement', color: '#a2eeef', description: 'New feature or request', template: 'feature.yml' },
+  { kind: 'accessibility', label: 'accessibility', color: '#f143ab', description: 'Barrier affecting people with disabilities', template: 'accessibility.yml' },
+  { kind: 'question', label: 'question', color: '#d876e3', description: 'Further information is requested', template: 'question.yml' },
+  { kind: 'documentation', label: 'documentation', color: '#0075ca', description: 'Improvements or additions to documentation', template: 'documentation.yml' },
 ];
 
 /** `appInfo`: the Markdown from src/lib/appInfo.ts, shown to the person before it is sent. */

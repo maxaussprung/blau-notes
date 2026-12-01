@@ -79,10 +79,14 @@ export function FeedbackForm({ autoFocus, onOpened, onCancel }: { autoFocus?: bo
               backgroundColor: kind === k.kind ? t.accentSoft : 'transparent',
             }}
           >
-            <Text style={{ color: t.text, fontSize: 13 }}>{k.label}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: k.color }} />
+              <Text style={{ color: t.text, fontSize: 13 }}>{k.label}</Text>
+            </View>
           </Pressable>
         ))}
       </View>
+      <Text style={{ color: t.muted, fontSize: 13, marginTop: -4 }}>{ISSUE_KINDS.find((k) => k.kind === kind)?.description}</Text>
       <TextInput
         autoFocus={autoFocus}
         accessibilityLabel="Title"
