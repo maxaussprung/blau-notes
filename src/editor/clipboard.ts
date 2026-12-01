@@ -1,0 +1,141 @@
+/**
+ * Copy/paste of whole blocks (web/desktop). The clipboard gets three flavours:
+ * - text/plain: Markdown, for any other app
+ * - text/html: formatted HTML for rich editors, carrying the blocks as JSON in a data attribute
+ * - application/x-simple-notes-blocks: the same JSON (exact types, indent, checked, images)
+ * Pasting reads the JSON first, so blocks come back exactly, in any page.
+ */
+import { BlockType, ClipBlock } from '@/data/model';
+import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
+
+export const BLOCKS_MIME = 'application/x-simple-notes-blocks';
+const ATTR = 'data-simple-notes-blocks';
+const TYPES: BlockType[] = ['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'task', 'quote', 'code', 'divider', 'image', 'page'];
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const httpImage = (src?: string) => !!src && /^https?:\/\//i.test(src);
+
+/** Inline Markdown (as stored in blocks) → HTML. */
+function inlineHtml(md: string): string {
+  return esc(md)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/~~([^~]+)~~/g, '<s>$1</s>')
+    .replace(/(^|[^*\w])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/\n/g, '<br>');
+}
+
+const subpageTitle = (b: ClipBlock) => `📄 ${b.subpage?.title || 'Untitled'}`;
+
+export function blocksToMarkdown(blocks: ClipBlock[]): string {
+  const counters: number[] = [];
+  return blocks
+    .map((b) => {
+      const pad = '  '.repeat(b.indent);
+      if (b.type === 'numbered') {
+        counters.length = b.indent + 1;
+        counters[b.indent] = (counters[b.indent] ?? 0) + 1;
+      } else counters.length = b.indent;
+      const text = b.text.replace(/\n/g, '  \n' + pad);
+      switch (b.type) {
+        case 'h1': return `# ${text}`;
+        case 'h2': return `## ${text}`;
+        case 'h3': return `### ${text}`;
+        case 'bullet': return `${pad}- ${text}`;
+        case 'numbered': return `${pad}${counters[b.indent]}. ${text}`;
+        case 'todo':
+        case 'task': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}`;
+        case 'quote': return `${pad}> ${text}`;
+        case 'code': return '```\n' + b.text + '\n```';
+        case 'divider': return '---';
+        case 'image': return httpImage(b.image) ? `${pad}![${b.text}](${b.image})` : `${pad}[image]`;
+        case 'page': return pad + subpageTitle(b);
+        default: return pad + text;
+      }
+    })
+    .join('\n');
+}
+
+export function blocksToHtml(blocks: ClipBlock[]): string {
+  return blocks
+    .map((b) => {
+      const style = b.indent ? ` style="margin-left:${b.indent * 24}px"` : '';
+      const t = inlineHtml(b.text);
+      switch (b.type) {
+        case 'h1':
+        case 'h2':
+        case 'h3': return `<${b.type}>${t}</${b.type}>`;
+        case 'bullet': return `<ul${style}><li>${t}</li></ul>`;
+        case 'numbered': return `<ol${style}><li>${t}</li></ol>`;
+        case 'todo':
+        case 'task': return `<p${style}>${b.checked ? '☑' : '☐'} ${t}</p>`;
+        case 'quote': return `<blockquote${style}>${t}</blockquote>`;
+        case 'code': return `<pre><code>${esc(b.text)}</code></pre>`;
+        case 'divider': return '<hr>';
+        case 'image': return httpImage(b.image) ? `<p${style}><img src="${esc(b.image!)}" alt="${esc(b.text)}"></p>` : '';
+        case 'page': return `<p${style}>${esc(subpageTitle(b))}</p>`;
+        default: return `<p${style}>${t}</p>`;
+      }
+    })
+    .join('');
+}
+
+export function writeBlocks(dt: DataTransfer, blocks: ClipBlock[]) {
+  const json = JSON.stringify({ v: 1, blocks });
+  dt.setData('text/plain', blocksToMarkdown(blocks));
+  dt.setData('text/html', `<div ${ATTR}="${esc(encodeURIComponent(json))}">${blocksToHtml(blocks)}</div>`);
+  try {
+    dt.setData(BLOCKS_MIME, json);
+  } catch {
+    // Some webviews only allow standard types; the HTML carries the blocks too.
+  }
+}
+
+/** Blocks copied from this app (any page, any window), validated – clipboard data is untrusted. */
+export function readBlocks(dt: DataTransfer): ClipBlock[] | null {
+  let raw = '';
+  try {
+    raw = dt.getData(BLOCKS_MIME);
+  } catch {}
+  if (!raw) {
+    const m = dt.getData('text/html').match(new RegExp(`${ATTR}="([^"]*)"`));
+    if (!m) return null;
+    try {
+      raw = decodeURIComponent(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const data = JSON.parse(raw);
+    if (!Array.isArray(data?.blocks)) return null;
+    const out: ClipBlock[] = [];
+    for (const b of data.blocks) {
+      if (!b || !TYPES.includes(b.type) || typeof b.text !== 'string') continue;
+      const block: ClipBlock = { type: b.type, text: b.text, indent: Math.max(0, Math.min(6, Number(b.indent) || 0)), checked: !!b.checked };
+      if (b.type === 'image') {
+        if (typeof b.image !== 'string' || !/^(https?:\/\/|data:image\/)/i.test(b.image)) continue;
+        Object.assign(block, { image: b.image, imageWidth: Number(b.imageWidth) || 1, imageAspect: Number(b.imageAspect) || 1.5 });
+      }
+      if (b.type === 'page') {
+        const s = b.subpage ?? {};
+        block.subpage = { blockId: String(s.blockId ?? ''), pageId: String(s.pageId ?? ''), title: String(s.title ?? '') };
+      }
+      out.push(block);
+    }
+    return out.length ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Anything else on the clipboard (Markdown, HTML, plain text) as blocks. */
+export function readForeignBlocks(dt: DataTransfer): ClipBlock[] | null {
+  const plain = dt.getData('text/plain');
+  const html = dt.getData('text/html');
+  const choice = choosePaste(plain, html ? htmlToBlocks(html) : null, true);
+  if (choice.kind === 'blocks') return choice.blocks as ClipBlock[];
+  const text = (choice.kind === 'inline' ? choice.text : plain).trim();
+  return text ? [{ type: 'text', text, indent: 0 }] : null;
+}

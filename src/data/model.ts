@@ -451,6 +451,69 @@ export function insertPasted(id: string, before: string, after: string, pasted: 
   return { id: last, caret };
 }
 
+/** A block as copied with Cmd/Ctrl+C (indent relative to the shallowest copied block). */
+export type ClipBlock = PasteBlock & {
+  imageWidth?: number;
+  imageAspect?: number;
+  /** Sub-page blocks: a reference, never a second owner of the page. */
+  subpage?: { blockId: string; pageId: string; title: string };
+};
+
+/** Selected blocks (+ their indented children) as clipboard data. */
+export function clipBlocks(ids: string[]): ClipBlock[] {
+  const group = expandSelection(ids);
+  if (!group.length) return [];
+  const min = Math.min(...group.map((id) => getBlock(id)!.indent));
+  return group.map((id) => {
+    const b = getBlock(id)!;
+    const base: ClipBlock = { type: b.type, text: b.text, indent: b.indent - min, checked: b.checked };
+    if (b.type === 'image') return { ...base, image: b.image, imageWidth: b.imageWidth, imageAspect: b.imageAspect };
+    if (b.type === 'page') {
+      return { ...base, text: '', subpage: { blockId: id, pageId: b.childPageId, title: getPage(b.childPageId)?.title ?? '' } };
+    }
+    return base;
+  });
+}
+
+/**
+ * Paste copied blocks after `afterId` (null = top of the page), indented relative to `baseIndent`.
+ * A page has exactly one owner block, so sub-pages are never duplicated: one that was cut (its
+ * block is still in the Trash) moves here; otherwise it becomes a text line with its title.
+ */
+export function pasteClipBlocks(
+  pageId: string, afterId: string | null, items: ClipBlock[], baseIndent: number,
+): { ids: string[]; asTitles: number } {
+  const ids: string[] = [];
+  let asTitles = 0;
+  store.transaction(() => {
+    let last = afterId;
+    const targetSpace = spaceOf(pageId) ?? '';
+    for (const it of items) {
+      const indent = Math.max(0, Math.min(MAX_INDENT, baseIndent + it.indent));
+      if (it.type === 'page' || it.subpage) {
+        const cut = it.subpage ? getBlock(it.subpage.blockId) : undefined;
+        if (cut && cut.trashedAt && cut.type === 'page' && cut.childPageId === it.subpage!.pageId && !wouldNest([it.subpage!.blockId], pageId)) {
+          const id = it.subpage!.blockId;
+          updateBlock(id, { pageId, indent, trashedAt: 0, order: orderBetween(pageId, last) });
+          setSpaceRecursive(cut.childPageId, targetSpace);
+          ids.push((last = id));
+          continue;
+        }
+        asTitles++;
+        last = addBlock(pageId, last, { type: 'text', text: `📄 ${it.subpage?.title || 'Untitled'}`, indent });
+        ids.push(last);
+        continue;
+      }
+      last = addBlock(pageId, last, {
+        type: it.type, text: it.text, indent, checked: !!it.checked,
+        ...(it.type === 'image' ? { image: it.image ?? '', imageWidth: it.imageWidth ?? 1, imageAspect: it.imageAspect ?? 1.5 } : {}),
+      });
+      ids.push(last);
+    }
+  });
+  return { ids, asTitles };
+}
+
 function setSpaceRecursive(pageId: string, spaceId: string) {
   store.setCell('pages', pageId, 'spaceId', spaceId);
   for (const id of store.getRowIds('blocks')) {

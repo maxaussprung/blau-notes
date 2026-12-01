@@ -3,7 +3,11 @@ import { CheckBox } from '@/ui/CheckBox';
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, TextStyle, View } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
-import { addBlock, Block, BlockType, convertToSubpage, getBlock, insertPasted, PasteBlock, updateBlock } from '@/data/model';
+import {
+  addBlock, Block, BlockType, ClipBlock, convertToSubpage, getBlock, insertPasted, isTextType, pasteClipBlocks, PasteBlock, removeBlock,
+  updateBlock,
+} from '@/data/model';
+import { readBlocks } from './clipboard';
 import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
 import { selectableText, webData } from '@/lib/desktop';
@@ -246,6 +250,17 @@ export const BlockRow = memo(function BlockRow({
     pasteBlocks(parseMarkdown(markdown) as PasteBlock[], before, after);
   }
 
+  /** Blocks copied in this app go after this block (an empty text block is replaced). */
+  function pasteCopied(items: ClipBlock[], empty: boolean) {
+    const b = getBlock(id);
+    if (!b) return;
+    const r = pasteClipBlocks(b.pageId, id, items, b.indent);
+    if (empty && type === 'text') removeBlock(id);
+    const last = getBlock(r.ids[r.ids.length - 1] ?? '');
+    editor.setFocus(last && isTextType(last.type) ? focusReq(r.ids[r.ids.length - 1], 'end') : null);
+    if (r.asTitles) editor.notify(`${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} pasted as title only.`);
+  }
+
   function pasteBlocks(blocks: PasteBlock[], before: string, after: string) {
     if (!blocks.length) return writeText(before + after);
     const r = insertPasted(id, before, after, blocks);
@@ -258,6 +273,11 @@ export const BlockRow = memo(function BlockRow({
     if (!focused || Platform.OS !== 'web' || !el?.addEventListener) return;
     const onPaste = (e: ClipboardEvent) => {
       if (type === 'code') return; // code blocks take text as-is
+      const copied = e.clipboardData ? readBlocks(e.clipboardData) : null;
+      if (copied) {
+        e.preventDefault();
+        return pasteCopied(copied, !el.value);
+      }
       const text = e.clipboardData?.getData('text/plain') ?? '';
       const html = e.clipboardData?.getData('text/html') ?? '';
       const before = el.value.slice(0, el.selectionStart ?? 0);

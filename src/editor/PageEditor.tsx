@@ -2,7 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
-import { addBlock, blockGroup, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, setPageTitle, trashBlocks, updateBlock } from '@/data/model';
+import {
+  addBlock, blockGroup, clipBlocks, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, pasteClipBlocks, setPageTitle,
+  trashBlocks, updateBlock,
+} from '@/data/model';
+import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
 import { SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { useShell } from '@/ui/shell';
@@ -25,6 +29,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [width, setWidth] = useState(0);
   const titleRef = useRef<any>(null);
+  const titleBoxRef = useRef<any>(null);
+  const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const insets = useSafeAreaInsets();
 
   // ---- multi-select ----
@@ -93,15 +99,28 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     selectBlock(next, 'range');
   };
 
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const notify = (message: string) => {
+    setToast(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 3000);
+  };
+
   const clearSelection = (message?: string) => {
     commitSelection([]);
     setSelecting(false);
     anchor.current = null;
     head.current = null;
-    if (message) {
-      setToast(message);
-      setTimeout(() => setToast(''), 3000);
-    }
+    if (message) notify(message);
+  };
+
+  /** Select a set of blocks (marquee, pasted blocks): anchor = first, head = last in page order. */
+  const selectIds = (ids: string[]) => {
+    // Store order: freshly pasted blocks aren't in the rendered list yet.
+    const sorted = ids.filter((id) => getBlock(id)).sort((a, b) => getBlock(a)!.order - getBlock(b)!.order);
+    anchor.current = sorted[0] ?? null;
+    head.current = sorted[sorted.length - 1] ?? null;
+    commitSelection(sorted);
   };
 
   const handleTap = (id: string) => {
@@ -111,7 +130,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   };
 
   // Latest closures for the window listeners below (registered once).
-  const live = useRef({ clearSelection, modifierClick, moveSelection, setFocus: (_f: FocusRequest | null) => {} });
+  const live = useRef({ clearSelection, modifierClick, moveSelection, notify, selectIds, setFocus: (_f: FocusRequest | null) => {} });
 
   // Web/desktop keyboard + mouse selection:
   //  - Shift/Cmd-click a block (text or handle) selects; Esc while typing selects the edited block
@@ -121,6 +140,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     const modalOpen = () => !!document.querySelector('[aria-modal="true"]');
     const typing = () => {
       const a = document.activeElement as HTMLElement | null;
+      if (a === catcher.current) return false;
       return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -148,6 +168,109 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       }
     };
 
+    // Cmd/Ctrl+C / X / V with blocks selected (not while typing in a field): whole blocks.
+    const plural = (n: number) => `${n} block${n === 1 ? '' : 's'}`;
+    const onCopy = (e: ClipboardEvent) => {
+      const sel = selectedRef.current;
+      if (!sel.length || typing() || modalOpen() || !e.clipboardData) return;
+      e.preventDefault();
+      const items = clipBlocks(sel);
+      writeBlocks(e.clipboardData, items);
+      const pages = items.filter((b) => b.type === 'page').length;
+      if (e.type === 'cut') {
+        trashBlocks(sel);
+        live.current.clearSelection(
+          `Cut ${plural(items.length)} to the Trash – paste with ⌘/Ctrl+V` + (pages ? ' (sub-pages move along)' : '') + '.',
+        );
+      } else {
+        live.current.notify(`Copied ${plural(items.length)}` + (pages ? ' – sub-pages paste as their title' : '') + '.');
+      }
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      const sel = selectedRef.current;
+      if (!sel.length || typing() || modalOpen() || !e.clipboardData) return;
+      const items = readBlocks(e.clipboardData) ?? readForeignBlocks(e.clipboardData);
+      if (!items?.length) return;
+      e.preventDefault();
+      const group = expandSelection(sel);
+      const target = getBlock(group[group.length - 1]);
+      if (!target) return;
+      const r = pasteClipBlocks(target.pageId, group[group.length - 1], items, getBlock(group[0])?.indent ?? 0);
+      live.current.selectIds(r.ids);
+      if (r.asTitles) live.current.notify(`Pasted ${plural(r.ids.length)}; ${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} as title only.`);
+    };
+
+    // Marquee: press in the empty area around the blocks (mouse only) and drag to select the
+    // blocks the rectangle crosses. Shift adds to the selection.
+    let marq: { x0: number; y0: number; cx: number; cy: number; base: string[]; active: boolean; timer: ReturnType<typeof setInterval> | null } | null = null;
+    const scrollNode = (): HTMLElement | null => scrollRef.current?.getScrollableNode?.() ?? null;
+    const marqueeUpdate = () => {
+      const node = scrollNode();
+      if (!marq || !node) return;
+      const r = node.getBoundingClientRect();
+      // Auto-scroll near the top/bottom edge.
+      const EDGE = 40;
+      if (marq.cy < r.top + EDGE) node.scrollTop -= Math.ceil((r.top + EDGE - marq.cy) / 3);
+      else if (marq.cy > r.bottom - EDGE) node.scrollTop += Math.ceil((marq.cy - (r.bottom - EDGE)) / 3);
+      const x = marq.cx - r.left + node.scrollLeft;
+      const y = Math.max(0, marq.cy - r.top + node.scrollTop);
+      const box = { left: Math.min(marq.x0, x), top: Math.min(marq.y0, y), right: Math.max(marq.x0, x), bottom: Math.max(marq.y0, y) };
+      setMarquee({ left: box.left, top: box.top, width: box.right - box.left, height: box.bottom - box.top });
+      const hits = blockIdsRef.current.filter((id) => {
+        const el = rowViews.current[id] as HTMLElement | undefined;
+        if (!el?.getBoundingClientRect) return false;
+        const b = el.getBoundingClientRect();
+        const top = b.top - r.top + node.scrollTop;
+        const left = b.left - r.left + node.scrollLeft;
+        return top < box.bottom && top + b.height > box.top && left < box.right && left + b.width > box.left;
+      });
+      const next = [...new Set([...marq.base, ...hits])];
+      const cur = selectedRef.current;
+      if (next.length !== cur.length || next.some((id) => !cur.includes(id))) live.current.selectIds(next);
+    };
+    const bodySelectable = (on: boolean) => (document.body.style.userSelect = on ? '' : 'none');
+    const marqueeEnd = () => {
+      if (marq?.timer) clearInterval(marq.timer);
+      marq = null;
+      setMarquee(null);
+      bodySelectable(true);
+    };
+    const marqueeStart = (e: PointerEvent): boolean => {
+      const node = scrollNode();
+      const el = e.target as Element | null;
+      if (!node || !el?.closest || !node.contains(el) || e.metaKey || e.ctrlKey) return false;
+      if (rowAt(el) || titleBoxRef.current?.contains?.(el) || el.closest('input, textarea, a, [contenteditable="true"]')) return false;
+      const r = node.getBoundingClientRect();
+      marq = {
+        x0: e.clientX - r.left + node.scrollLeft,
+        y0: e.clientY - r.top + node.scrollTop,
+        cx: e.clientX,
+        cy: e.clientY,
+        base: e.shiftKey ? selectedRef.current : [],
+        active: false,
+        timer: null,
+      };
+      return true;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!marq) return;
+      if (!(e.buttons & 1)) return marqueeEnd();
+      marq.cx = e.clientX;
+      marq.cy = e.clientY;
+      if (!marq.active) {
+        const node = scrollNode();
+        const r = node?.getBoundingClientRect();
+        if (!r || Math.hypot(e.clientX - r.left + node!.scrollLeft - marq.x0, e.clientY - r.top + node!.scrollTop - marq.y0) < 5) return;
+        marq.active = true;
+        (document.activeElement as HTMLElement | null)?.blur?.();
+        live.current.setFocus(null);
+        bodySelectable(false);
+        marq.timer = setInterval(marqueeUpdate, 32);
+      }
+      window.getSelection()?.removeAllRanges();
+      marqueeUpdate();
+    };
+
     // A modifier click on a block's text: select instead of placing the caret. The whole
     // press (pointerdown … click) is swallowed so the block doesn't also start editing.
     let swallow = false;
@@ -161,6 +284,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       if (e.type === 'mousedown' && swallow) return void (e.preventDefault(), e.stopPropagation());
       if (e.type !== 'pointerdown') return;
       swallow = false;
+      if (e.button === 0 && (e as PointerEvent).pointerType === 'mouse' && !modalOpen() && marqueeStart(e as PointerEvent)) return;
       if (e.button !== 0 || !(e.shiftKey || e.metaKey || e.ctrlKey) || modalOpen()) return;
       const el = e.target as Element;
       // The ⋮⋮ handle and buttons (＋, checkboxes) keep their own behaviour.
@@ -175,24 +299,70 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       live.current.modifierClick(id, e.shiftKey ? 'range' : 'toggle');
     };
     const onUp = (e: MouseEvent) => {
+      if (e.type === 'pointerup' && marq) {
+        const dragged = marq.active;
+        marqueeEnd();
+        // The press ends here, so the click that follows doesn't add a block or start editing.
+        if (dragged) swallow = true;
+        else if (selectedRef.current.length && !e.shiftKey) live.current.clearSelection();
+      }
       if (!swallow) return;
       e.preventDefault();
       e.stopPropagation();
       if (e.type === 'click') swallow = false;
     };
+    // While blocks are selected, focus sits in this hidden field with some text selected, so
+    // every browser (Safari/WKWebView included) fires copy/cut/paste for Cmd/Ctrl+C/X/V.
+    const ta = document.createElement('textarea');
+    ta.setAttribute('aria-hidden', 'true');
+    ta.tabIndex = -1;
+    ta.value = ' ';
+    Object.assign(ta.style, { position: 'fixed', left: '-9999px', top: '0', width: '1px', height: '1px', opacity: '0' });
+    ta.addEventListener('input', () => {
+      ta.value = ' ';
+      ta.select();
+    });
+    document.body.appendChild(ta);
+    catcher.current = ta;
+
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
+    document.addEventListener('copy', onCopy);
+    document.addEventListener('cut', onCopy);
+    document.addEventListener('paste', onPaste);
+    window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('mousedown', onDown, true);
     for (const t of ['pointerup', 'mouseup', 'click'] as const) window.addEventListener(t, onUp, true);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);
+      document.removeEventListener('copy', onCopy);
+      document.removeEventListener('cut', onCopy);
+      document.removeEventListener('paste', onPaste);
+      window.removeEventListener('pointermove', onMove);
+      marqueeEnd();
+      ta.remove();
+      catcher.current = null;
       window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('mousedown', onDown, true);
       for (const t of ['pointerup', 'mouseup', 'click'] as const) window.removeEventListener(t, onUp, true);
     };
   }, []);
+
+  // Keep keyboard focus in the clipboard catcher while blocks are selected (web/desktop).
+  const catcher = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    const ta = catcher.current;
+    // Touch devices: focusing a field would open the on-screen keyboard.
+    if (!ta || window.matchMedia?.('(hover: none)').matches) return;
+    const a = document.activeElement as HTMLElement | null;
+    const busy = !!a && a !== ta && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+    if (selected.length && !busy) {
+      ta.focus({ preventScroll: true });
+      ta.select();
+    } else if (!selected.length && a === ta) ta.blur();
+  }, [selected]);
 
   // ---- drag & drop ----
   const [reorderMode, setReorderMode] = useState(false);
@@ -225,10 +395,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     if (f && selectedRef.current.length && !selecting) setSelected([]);
   };
   useEffect(() => {
-    live.current = { clearSelection, modifierClick, moveSelection, setFocus };
+    live.current = { clearSelection, modifierClick, moveSelection, notify, selectIds, setFocus };
   });
 
   useEffect(() => {
+    live.current.clearSelection(); // another page: the old selection's blocks aren't here
     setFocus(focusBlockId ? focusReq(focusBlockId, 'end') : null);
     if (focusTitle) setTimeout(() => titleRef.current?.focus(), 50);
   }, [pageId, focusBlockId, focusTitle]);
@@ -375,6 +546,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       getFocusId: () => focusRef.current?.id,
       setFocus,
       openMenu: (id) => setMenuFor(id),
+      notify,
       isWide,
       reorderMode,
       setReorderMode,
@@ -452,7 +624,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
           contentContainerStyle={{ paddingHorizontal: isWide ? 72 : 18, paddingTop: isWide ? 40 : 16, paddingBottom: 40, flexGrow: 1 }}
         >
           <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', flexGrow: 1 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-            <View style={{ marginBottom: 12 }}>
+            <View ref={titleBoxRef} style={{ marginBottom: 12 }}>
               {/* Hidden mirror sizes the multi-line title on every platform. */}
               <Text style={[titleStyle, { opacity: 0 }]}>{title || 'Untitled'}</Text>
               <TextInput
@@ -491,6 +663,21 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
             </View>
             <Pressable onPress={clickBelow} style={{ flexGrow: 1, minHeight: 160 }} accessibilityLabel="Add a block" />
           </View>
+          {marquee && (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                ...marquee,
+                backgroundColor: t.accentSoft,
+                borderWidth: 1,
+                borderColor: t.accent,
+                borderRadius: 2,
+                opacity: 0.6,
+                zIndex: 10,
+              }}
+            />
+          )}
         </ScrollView>
         {(selected.length > 0 || selecting) && (
           <SelectionBar pageId={pageId} selected={selected} floating={isWide} onDone={clearSelection} />

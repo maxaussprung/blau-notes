@@ -8,6 +8,8 @@ export type EditorApi = {
   getFocusId: () => string | undefined;
   setFocus: (f: FocusRequest | null) => void;
   openMenu: (blockId: string) => void;
+  /** Short toast at the top of the editor. */
+  notify: (message: string) => void;
   /** Blocks currently showing hover affordances (desktop). */
   isWide: boolean;
 
