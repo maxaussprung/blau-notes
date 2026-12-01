@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
-import { addBlock, blockGroup, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, setPageTitle, updateBlock } from '@/data/model';
+import { addBlock, blockGroup, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, setPageTitle, trashBlocks, updateBlock } from '@/data/model';
 import { SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { useShell } from '@/ui/shell';
@@ -34,29 +34,70 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const selectedRef = useRef<string[]>([]);
   selectedRef.current = selected;
   const anchor = useRef<string | null>(null);
+  /** The moving end of the selection (keyboard Shift+↑/↓ extends from anchor to head). */
+  const head = useRef<string | null>(null);
   const mods = useRef({ shift: false, meta: false });
+
+  // Update the ref right away so key/mouse handlers in the same event see the new selection.
+  const commitSelection = (ids: string[]) => {
+    selectedRef.current = ids;
+    setSelected(ids);
+  };
 
   const selectBlock = (id: string, how: 'only' | 'toggle' | 'range') => {
     const cur = selectedRef.current;
+    head.current = id;
     if (how === 'only') {
       anchor.current = id;
-      return setSelected([id]);
+      return commitSelection([id]);
     }
     if (how === 'toggle') {
       anchor.current = id;
-      return setSelected(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+      return commitSelection(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
     }
     const ids = blockIdsRef.current;
     const a = ids.indexOf(anchor.current ?? id);
     const b = ids.indexOf(id);
-    if (a < 0 || b < 0) return setSelected([id]);
-    setSelected(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
+    if (a < 0 || b < 0) return commitSelection([id]);
+    commitSelection(ids.slice(Math.min(a, b), Math.max(a, b) + 1));
+  };
+
+  /** Leave editing and select the block that was being edited (Esc while typing). */
+  const selectEditingBlock = (id: string) => {
+    setFocus(null);
+    selectBlock(id, 'only');
+  };
+
+  /** Shift/Cmd-click on a block's text. Starting from an edited block, that block joins the selection. */
+  const modifierClick = (id: string, how: 'toggle' | 'range') => {
+    const editing = focusRef.current?.id;
+    if (editing) {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      setFocus(null);
+      if (!selectedRef.current.length && editing !== id) selectBlock(editing, 'only');
+    }
+    if (how === 'range') selectBlock(id, selectedRef.current.length ? 'range' : 'only');
+    else selectBlock(id, 'toggle');
+  };
+
+  /** ↑/↓ moves the selection, Shift+↑/↓ extends it. */
+  const moveSelection = (dir: 1 | -1, extend: boolean) => {
+    const ids = blockIdsRef.current;
+    const cur = selectedRef.current;
+    const from = head.current && ids.includes(head.current) ? head.current : cur[dir > 0 ? cur.length - 1 : 0];
+    const i = ids.indexOf(from);
+    if (i < 0) return;
+    const next = ids[Math.max(0, Math.min(ids.length - 1, i + dir))];
+    if (!extend) return selectBlock(next, 'only');
+    if (!anchor.current || !ids.includes(anchor.current)) anchor.current = from;
+    selectBlock(next, 'range');
   };
 
   const clearSelection = (message?: string) => {
-    setSelected([]);
+    commitSelection([]);
     setSelecting(false);
     anchor.current = null;
+    head.current = null;
     if (message) {
       setToast(message);
       setTimeout(() => setToast(''), 3000);
@@ -64,30 +105,92 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   };
 
   const handleTap = (id: string) => {
-    if (mods.current.shift) return selectBlock(id, selectedRef.current.length ? 'range' : 'only');
-    if (mods.current.meta) return selectBlock(id, 'toggle');
+    if (mods.current.shift) return modifierClick(id, 'range');
+    if (mods.current.meta) return modifierClick(id, 'toggle');
     setMenuFor(id);
   };
 
-  // Desktop: remember modifier keys for handle clicks; Escape clears the selection.
+  // Latest closures for the window listeners below (registered once).
+  const live = useRef({ clearSelection, modifierClick, moveSelection, setFocus: (_f: FocusRequest | null) => {} });
+
+  // Web/desktop keyboard + mouse selection:
+  //  - Shift/Cmd-click a block (text or handle) selects; Esc while typing selects the edited block
+  //  - with a selection: ↑/↓ move it, Shift+↑/↓ extend it, Enter edits, Backspace/Delete → Trash, Esc clears
   useEffect(() => {
     if (Platform.OS !== 'web') return;
+    const modalOpen = () => !!document.querySelector('[aria-modal="true"]');
+    const typing = () => {
+      const a = document.activeElement as HTMLElement | null;
+      return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable);
+    };
     const onKey = (e: KeyboardEvent) => {
       mods.current = { shift: e.shiftKey, meta: e.metaKey || e.ctrlKey };
+      if (e.type !== 'keydown' || e.defaultPrevented) return;
+      const sel = selectedRef.current;
       // An open menu/picker (RNW Modal, closes itself on keyup) takes this Esc; the next one clears.
-      const modalOpen = !!document.querySelector('[aria-modal="true"]');
-      if (e.type === 'keydown' && e.key === 'Escape' && selectedRef.current.length && !modalOpen) clearSelection();
+      if (!sel.length || modalOpen()) return;
+      if (e.key === 'Escape') return live.current.clearSelection();
+      if (typing()) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        live.current.moveSelection(e.key === 'ArrowDown' ? 1 : -1, e.shiftKey);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const target = head.current ?? sel[sel.length - 1];
+        live.current.clearSelection();
+        const b = getBlock(target);
+        if (b && isTextType(b.type)) live.current.setFocus(focusReq(target, 'end'));
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        const n = expandSelection(sel).length;
+        trashBlocks(sel);
+        live.current.clearSelection(`Moved ${n} block${n === 1 ? '' : 's'} to the Trash.`);
+      }
     };
-    const onPointer = (e: MouseEvent) => {
+
+    // A modifier click on a block's text: select instead of placing the caret. The whole
+    // press (pointerdown … click) is swallowed so the block doesn't also start editing.
+    let swallow = false;
+    const rowAt = (target: EventTarget | null) => {
+      const el = target as Element | null;
+      if (!el?.closest) return null;
+      return Object.keys(rowViews.current).find((b) => (rowViews.current[b] as any)?.contains?.(el)) ?? null;
+    };
+    const onDown = (e: MouseEvent) => {
       mods.current = { shift: e.shiftKey, meta: e.metaKey || e.ctrlKey };
+      if (e.type === 'mousedown' && swallow) return void (e.preventDefault(), e.stopPropagation());
+      if (e.type !== 'pointerdown') return;
+      swallow = false;
+      if (e.button !== 0 || !(e.shiftKey || e.metaKey || e.ctrlKey) || modalOpen()) return;
+      const el = e.target as Element;
+      // The ⋮⋮ handle and buttons (＋, checkboxes) keep their own behaviour.
+      if (el.closest?.('[aria-label="Drag to move block"], [aria-label="Add block below"], [role="button"], [role="checkbox"]')) return;
+      const id = rowAt(el);
+      if (!id) return;
+      // Shift-click inside the block being edited extends the text selection as usual.
+      if (e.shiftKey && focusRef.current?.id === id && !selectedRef.current.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      swallow = true;
+      live.current.modifierClick(id, e.shiftKey ? 'range' : 'toggle');
+    };
+    const onUp = (e: MouseEvent) => {
+      if (!swallow) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type === 'click') swallow = false;
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onKey);
-    window.addEventListener('mousedown', onPointer, true);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('mousedown', onDown, true);
+    for (const t of ['pointerup', 'mouseup', 'click'] as const) window.addEventListener(t, onUp, true);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onKey);
-      window.removeEventListener('mousedown', onPointer, true);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('mousedown', onDown, true);
+      for (const t of ['pointerup', 'mouseup', 'click'] as const) window.removeEventListener(t, onUp, true);
     };
   }, []);
 
@@ -121,6 +224,9 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     setFocusState(f);
     if (f && selectedRef.current.length && !selecting) setSelected([]);
   };
+  useEffect(() => {
+    live.current = { clearSelection, modifierClick, moveSelection, setFocus };
+  });
 
   useEffect(() => {
     setFocus(focusBlockId ? focusReq(focusBlockId, 'end') : null);
@@ -276,6 +382,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       selecting,
       setSelecting,
       selectBlock,
+      selectEditingBlock,
       handleTap,
       dragGroup,
       registerLayout: (id, y, h) => {

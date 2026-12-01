@@ -389,7 +389,10 @@ export const BlockRow = memo(function BlockRow({
       return;
     }
     if (key === 'Escape') {
+      // Esc stops editing and selects the block (Shift+↑/↓ then extends the selection).
+      e.preventDefault?.();
       inputRef.current?.blur();
+      editor.selectEditingBlock(id);
     }
   }
 

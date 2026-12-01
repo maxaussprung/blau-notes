@@ -66,6 +66,9 @@ export function SelectionBar({
             <Text style={{ color: t.text, fontSize: 14, fontWeight: '600', marginRight: 4 }}>
               {count ? `${count} selected` : 'Tap blocks to select'}
             </Text>
+            {floating && Platform.OS === 'web' && count > 0 && (
+              <Text style={{ color: t.faint, fontSize: 12, marginRight: 4 }}>⇧↑↓ extend · ⌫ delete · Esc</Text>
+            )}
             {count > 0 && <Button label="📄 Turn into page" onPress={() => setNaming(defaultTitle())} />}
             {count > 0 && <Button label="↗ Move to…" onPress={() => setPicking(true)} />}
             {count > 0 && <Button label="🗑 Delete" kind="danger" onPress={() => { trashBlocks(selected); onDone(`Moved ${count} blocks to the Trash.`); }} />}
