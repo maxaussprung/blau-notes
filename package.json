@@ -43,7 +43,8 @@
     "test:paste": "node --experimental-strip-types --no-warnings scripts/check-paste-markdown.ts && node --experimental-strip-types --no-warnings scripts/check-paste-html.ts",
     "test:tables": "node --experimental-strip-types --no-warnings scripts/check-markdown-table.ts",
     "test:links": "node --experimental-strip-types --no-warnings scripts/check-links.ts",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:markdown": "node --experimental-strip-types --no-warnings scripts/check-markdown.ts"
   },
   "private": true,
   "license": "AGPL-3.0-or-later"

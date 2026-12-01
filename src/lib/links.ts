@@ -7,6 +7,8 @@
  *   owns a page). The title in the text is a fallback; the app shows the target's current title.
  */
 
+import { inlineText, parseInline } from './inlineMarkdown.ts';
+
 export const PAGE_SCHEME = 'page:';
 
 export const pageHref = (pageId: string) => PAGE_SCHEME + pageId;
@@ -99,62 +101,41 @@ export function matchScore(title: string, query: string): number {
   return t.includes(q) ? 1 : 0;
 }
 
+// ---------- safe hrefs ----------
+
+/** Schemes a link may open. Anything else (javascript:, data:, vbscript:, file:, relative…) is inert. */
+const SAFE_SCHEMES = ['http:', 'https:', 'mailto:', 'tel:'];
+
+/**
+ * The href to open for a link, or null when it must not be opened. Allows http(s), mailto, tel
+ * (and `www.` → https); `page:` links are handled by the caller (pageIdOf). Control characters and
+ * whitespace that browsers ignore inside a scheme ("java\tscript:") are stripped before checking.
+ */
+export function safeHref(href: string): string | null {
+  const v = href.trim();
+  if (!v) return null;
+  const squashed = v.replace(/[\u0000-\u0020\u007f-\u009f\u200b-\u200f\u2028\u2029\ufeff]/g, '').toLowerCase();
+  const scheme = squashed.match(/^([a-z][a-z0-9+.-]*):/)?.[1];
+  if (!scheme) return /^www\.[^\s/]+\.[^\s]/i.test(v) ? 'https://' + v : null;
+  if (!SAFE_SCHEMES.includes(scheme + ':')) return null;
+  // The scheme must be written plainly (no hidden characters inside it).
+  return v.toLowerCase().startsWith(scheme + ':') && !/[\u0000-\u001f\u007f]/.test(v) ? v : null;
+}
+
 // ---------- inline Markdown tokens ----------
 
+export { parseInline, inlineText, type Inline } from './inlineMarkdown.ts';
+
+/** Flat tokens (formatting reduced to its text) – a simple view of parseInline for checks. */
 export type Token =
   | { t: 'text'; v: string }
   | { t: 'bold' | 'italic' | 'code' | 'strike'; v: string }
   | { t: 'link'; v: string; href: string; auto?: boolean };
 
-const URL_SRC = String.raw`(?:https?:\/\/|www\.)[^\s<>"[\]]+`;
-const RE = new RegExp(
-  String.raw`(\*\*[^*\n]+\*\*|__[^_\n]+__|` + '`[^`\\n]+`' + String.raw`|~~[^~\n]+~~|\[[^\]\n]+\]\([^)\s]+\)|${URL_SRC}|\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)`,
-  'gi',
-);
-
-/** Trailing punctuation isn't part of a bare URL ("see https://x.org."); a ")" only if unbalanced. */
-function trimUrl(url: string): string {
-  let u = url;
-  for (;;) {
-    const last = u[u.length - 1];
-    if (/[.,;:!?'"*_~]/.test(last)) u = u.slice(0, -1);
-    else if (last === ')' && (u.match(/\(/g)?.length ?? 0) < (u.match(/\)/g)?.length ?? 0)) u = u.slice(0, -1);
-    else return u;
-  }
-}
-
 export function tokenize(src: string): Token[] {
-  const out: Token[] = [];
-  let last = 0;
-  const text = (v: string) => {
-    if (!v) return;
-    const prev = out[out.length - 1];
-    if (prev?.t === 'text') prev.v += v;
-    else out.push({ t: 'text', v });
-  };
-  for (const m of src.matchAll(RE)) {
-    const s = m[0];
-    const i = m.index ?? 0;
-    if (i < last) continue; // inside a trimmed bare URL's tail
-    text(src.slice(last, i));
-    if (/^(https?:\/\/|www\.)/i.test(s)) {
-      const url = trimUrl(s);
-      // Part of a word ("foowww.x") or nothing left after trimming: plain text.
-      if (url.length < (/^www\./i.test(url) ? 5 : 9) || (i > 0 && /[\w@/.]/.test(src[i - 1]))) text(s);
-      else {
-        out.push({ t: 'link', v: url, href: /^www\./i.test(url) ? 'https://' + url : url, auto: true });
-        last = i + url.length;
-        continue;
-      }
-    } else if (s.startsWith('**') || s.startsWith('__')) out.push({ t: 'bold', v: s.slice(2, -2) });
-    else if (s.startsWith('`')) out.push({ t: 'code', v: s.slice(1, -1) });
-    else if (s.startsWith('~~')) out.push({ t: 'strike', v: s.slice(2, -2) });
-    else if (s.startsWith('[')) {
-      const mm = s.match(/^\[([^\]]+)\]\(([^)]+)\)$/)!;
-      out.push({ t: 'link', v: mm[1], href: mm[2] });
-    } else out.push({ t: 'italic', v: s.slice(1, -1) });
-    last = i + s.length;
-  }
-  text(src.slice(last));
-  return out;
+  return parseInline(src).map((n): Token => {
+    if (n.t === 'text' || n.t === 'code') return n;
+    if (n.t === 'link') return { t: 'link', v: inlineText(n.c), href: n.href, ...(n.auto ? { auto: true } : {}) };
+    return { t: n.t, v: inlineText(n.c) };
+  });
 }
