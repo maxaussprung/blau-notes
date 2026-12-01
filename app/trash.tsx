@@ -6,10 +6,20 @@ import {
   deleteBlockForever, deleteSpaceForever, emptyTrash, isPageAlive, restoreBlock, restoreSpace,
 } from '@/data/model';
 import { Header } from '@/ui/Header';
+import { Confirm, ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Button } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 
-type Entry = { kind: 'block' | 'space'; id: string; label: string; where: string; at: number; pageId?: string };
+type Entry = {
+  kind: 'block' | 'space';
+  id: string;
+  label: string;
+  where: string;
+  at: number;
+  pageId?: string;
+  isPage?: boolean;
+  title?: string;
+};
 
 const TYPE_LABEL: Record<string, string> = {
   page: '📄', image: '🖼 Image', table: '▦ Table', divider: '— Divider', code: '</> Code', task: '◎', todo: '☐',
@@ -20,7 +30,7 @@ export default function TrashScreen() {
   const blocks = useTable('blocks');
   const pages = useTable('pages');
   const spaces = useTable('spaces');
-  const [confirmEmpty, setConfirmEmpty] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
 
   const title = (pageId: string) => String(pages[pageId]?.title || 'Untitled');
   const entries: Entry[] = [];
@@ -36,7 +46,16 @@ export default function TrashScreen() {
       b.type === 'page'
         ? `📄 ${title(String(b.childPageId))}`
         : `${TYPE_LABEL[String(b.type)] ? TYPE_LABEL[String(b.type)] + ' ' : ''}${String(b.text ?? '').slice(0, 80)}`;
-    entries.push({ kind: 'block', id, label: label.trim() || 'Empty block', where: title(pageId), at: Number(b.trashedAt), pageId });
+    entries.push({
+      kind: 'block',
+      id,
+      label: label.trim() || 'Empty block',
+      where: title(pageId),
+      at: Number(b.trashedAt),
+      pageId,
+      isPage: b.type === 'page',
+      title: b.type === 'page' ? title(String(b.childPageId)) : undefined,
+    });
   }
   entries.sort((a, b) => b.at - a.at);
 
@@ -46,14 +65,17 @@ export default function TrashScreen() {
         title="Trash"
         right={
           entries.length > 0 ? (
-            confirmEmpty ? (
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                <Button label="Cancel" onPress={() => setConfirmEmpty(false)} />
-                <Button label="Delete all forever" kind="danger" onPress={() => { emptyTrash(); setConfirmEmpty(false); }} />
-              </View>
-            ) : (
-              <Button label="Empty trash" onPress={() => setConfirmEmpty(true)} />
-            )
+            <Button
+              label="Empty trash"
+              onPress={() =>
+                setConfirm({
+                  title: 'Empty the Trash?',
+                  message: `${describeAll(entries)} will be deleted forever${entries.some((e) => e.kind === 'space' || e.isPage) ? ', with everything inside' : ''}. This can’t be undone.`,
+                  confirmLabel: 'Delete all forever',
+                  onConfirm: emptyTrash,
+                })
+              }
+            />
           ) : null
         }
       />
@@ -85,10 +107,39 @@ export default function TrashScreen() {
                 }
               }}
             />
-            <Button label="Delete" kind="danger" onPress={() => (e.kind === 'space' ? deleteSpaceForever(e.id) : deleteBlockForever(e.id))} />
+            <Button
+              label="Delete forever"
+              kind="danger"
+              onPress={() =>
+                setConfirm({
+                  title: 'Delete forever?',
+                  message: `${describeOne(e)} will be deleted forever${e.kind === 'space' || e.isPage ? ', with everything inside' : ''}. This can’t be undone.`,
+                  confirmLabel: 'Delete forever',
+                  onConfirm: () => (e.kind === 'space' ? deleteSpaceForever(e.id) : deleteBlockForever(e.id)),
+                })
+              }
+            />
           </View>
         ))}
       </ScrollView>
+      <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
     </View>
   );
+}
+
+function describeOne(e: Entry): string {
+  if (e.kind === 'space') return e.label;
+  if (e.isPage) return `The page “${e.title}”`;
+  return e.label === 'Empty block' ? 'This empty block' : `“${e.label}”`;
+}
+
+function describeAll(entries: Entry[]): string {
+  if (entries.length === 1) return describeOne(entries[0]);
+  const n = (k: number, one: string, many: string) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
+  const spaces = entries.filter((e) => e.kind === 'space').length;
+  const pages = entries.filter((e) => e.isPage).length;
+  const blocks = entries.length - spaces - pages;
+  const parts = [...n(spaces, 'space', 'spaces'), ...n(pages, 'page', 'pages'), ...n(blocks, 'block', 'blocks')];
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  return `All ${entries.length} items (${list})`;
 }

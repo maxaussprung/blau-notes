@@ -83,15 +83,7 @@ function SyncManager() {
   useEffect(() => {
     const config = getSyncConfig();
     if (!config) return;
-    let stop: (() => void) | undefined;
-    let cancelled = false;
-    startSync(config)
-      .then((s) => (cancelled ? s() : (stop = s)))
-      .catch((e) => console.warn('Sync failed to start', e));
-    return () => {
-      cancelled = true;
-      stop?.();
-    };
+    return startSync(config);
   }, [server, user, key]);
   return null;
 }

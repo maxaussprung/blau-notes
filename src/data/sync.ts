@@ -10,6 +10,46 @@ import { store } from './store';
 
 export type SyncConfig = { server: string; user: string; key: string };
 
+/** Same rule as the server's `add-user`. */
+export const USER_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+
+const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+const HOST = new RegExp(`^${LABEL}(?:\\.${LABEL})*$`, 'i');
+const IPV6 = /^\[[0-9a-f:.]+\]$/i;
+
+/**
+ * Checks and normalises what was typed as the server address.
+ * "notes.example.com" / "https://notes.example.com/" / "wss://…" → "https://notes.example.com".
+ * Only http, https, ws and wss; a host is required; no spaces, query or fragment.
+ */
+export function normalizeServer(input: string): { url: string } | { error: string } {
+  const s = input.trim();
+  if (!s) return { error: 'Enter the address of your notes server.' };
+  if (/\s/.test(s)) return { error: 'The server address can’t contain spaces.' };
+  const m = /^([a-z][a-z0-9+.-]*):\/\/(.*)$/i.exec(s);
+  if (!m && s.includes('://')) return { error: 'That doesn’t look like a server address.' };
+  const scheme = (m?.[1] ?? 'https').toLowerCase();
+  if (!['http', 'https', 'ws', 'wss'].includes(scheme)) {
+    return { error: 'Use an http(s):// or ws(s):// address, or just the host name.' };
+  }
+  const rest = m ? m[2] : s;
+  if (/[?#]/.test(rest)) return { error: 'The server address can’t contain “?” or “#”.' };
+  const slash = rest.indexOf('/');
+  const authority = slash < 0 ? rest : rest.slice(0, slash);
+  const path = (slash < 0 ? '' : rest.slice(slash)).replace(/\/+$/, '');
+  if (authority.includes('@')) return { error: 'Leave the user name out of the address.' };
+  const hp = /^(\[[^\]]*\]|[^:]*)(?::(\d{1,5}))?$/.exec(authority);
+  const host = hp?.[1] ?? '';
+  if (!hp || !host || !(HOST.test(host) || IPV6.test(host))) {
+    return { error: 'Enter a valid host name, e.g. notes.example.com.' };
+  }
+  const port = hp[2];
+  if (port && (Number(port) < 1 || Number(port) > 65535)) return { error: 'The port must be between 1 and 65535.' };
+  if (path && !/^(\/[A-Za-z0-9._~!$&'()*+,;=:@%-]+)+$/.test(path)) return { error: 'The path in the address isn’t valid.' };
+  const httpScheme = scheme === 'ws' ? 'http' : scheme === 'wss' ? 'https' : scheme;
+  return { url: `${httpScheme}://${host.toLowerCase()}${port ? `:${port}` : ''}${path}` };
+}
+
 export function getSyncConfig(): SyncConfig | null {
   const server = String(localStore.getValue('syncServer') ?? '').trim();
   const user = String(localStore.getValue('syncUser') ?? '').trim().toLowerCase();
@@ -17,15 +57,15 @@ export function getSyncConfig(): SyncConfig | null {
   return server && user && key ? { server, user, key } : null;
 }
 
-/** "notes.example.com" / "https://notes.example.com/" → "wss://notes.example.com" */
-export function toWsBase(server: string): string {
-  let s = server.trim().replace(/\/+$/, '');
-  if (!/^[a-z]+:\/\//i.test(s)) s = `https://${s}`;
-  return s.replace(/^http/i, 'ws');
+/** "notes.example.com" / "https://notes.example.com/" → "wss://notes.example.com" (null if invalid). */
+export function toWsBase(server: string): string | null {
+  const n = normalizeServer(server);
+  return 'url' in n ? n.url.replace(/^http/i, 'ws') : null;
 }
 
-export function syncUrl(c: SyncConfig) {
-  return `${toWsBase(c.server)}/u/${encodeURIComponent(c.user)}?key=${encodeURIComponent(c.key)}`;
+export function syncUrl(c: SyncConfig): string | null {
+  const base = toWsBase(c.server);
+  return base && `${base}/u/${encodeURIComponent(c.user)}?key=${encodeURIComponent(c.key)}`;
 }
 
 /**
@@ -39,29 +79,53 @@ function dropPristineSeed(wasPristine: boolean) {
   if (others.length > 0) deleteSpaceForever(seedSpaceId);
 }
 
-export async function startSync(c: SyncConfig): Promise<() => void> {
+/** How long a connection attempt may take before the status says the server can't be reached. */
+const CONNECT_TIMEOUT_MS = 8000;
+
+/**
+ * Starts syncing and returns the stop function right away (safe to call while still connecting).
+ * The status follows the real socket: connecting → syncing → synced; offline when the server
+ * can't be reached or the connection drops; refused on a bad user/key; error on an invalid
+ * address; off once stopped.
+ */
+export function startSync(c: SyncConfig): () => void {
+  const url = syncUrl(c);
+  if (!url) {
+    setSyncStatus('error', 'The server address isn’t valid. Check it in Settings.');
+    return () => setSyncStatus('off');
+  }
+  const host = url.replace(/^wss?:\/\//, '').split('/')[0];
   setSyncStatus('connecting');
   const wasPristine = !!localStore.getValue('pristine');
 
-  const ws = new ReconnectingWebSocket(syncUrl(c), [], {
+  const ws = new ReconnectingWebSocket(url, [], {
     minReconnectionDelay: 1000,
     maxReconnectionDelay: 30000,
+    connectionTimeout: CONNECT_TIMEOUT_MS,
   });
-  const synchronizer = await createWsSynchronizer(store, ws as unknown as WebSocket, 5);
+  let synchronizer: Awaited<ReturnType<typeof createWsSynchronizer>> | undefined;
   let refused = false;
   let first = true;
   let stopped = false;
 
+  const unreachable = () => {
+    if (stopped || refused) return;
+    setSyncStatus('offline', `Can’t reach ${host} – retrying in the background.`);
+  };
+  // No answer at all (wrong host, firewall): don't keep saying "Connecting…" forever.
+  const timer = setTimeout(() => ws.readyState !== 1 && unreachable(), CONNECT_TIMEOUT_MS + 500);
+
   // Exchange everything after each (re)connect so edits made offline go both ways.
   const onConnected = () => {
-    if (stopped) return;
+    if (stopped || !synchronizer) return;
+    clearTimeout(timer);
     refused = false;
-    setSyncStatus('connecting');
-    synchronizer
-      .load()
-      .then(() => synchronizer.save())
+    setSyncStatus('syncing');
+    const s = synchronizer;
+    s.load()
+      .then(() => s.save())
       .then(() => {
-        if (refused || stopped) return;
+        if (refused || stopped || ws.readyState !== 1) return;
         if (first) {
           first = false;
           dropPristineSeed(wasPristine);
@@ -70,24 +134,46 @@ export async function startSync(c: SyncConfig): Promise<() => void> {
       })
       .catch(() => {});
   };
-  ws.addEventListener('open', onConnected);
+  // TinyBase closes the socket for good if it fails while the synchronizer is being created, so
+  // create it only once the socket is open (the server may be down at first).
+  let creating = false;
+  const ensureSynchronizer = () => {
+    if (synchronizer || creating || stopped || ws.readyState !== 1) return;
+    creating = true;
+    createWsSynchronizer(store, ws as unknown as WebSocket, 5)
+      .then(async (s) => {
+        if (stopped) return s.destroy();
+        synchronizer = s;
+        await s.startSync();
+        if (ws.readyState === 1) onConnected();
+      })
+      .catch(() => {
+        if (stopped) return;
+        unreachable();
+        ws.reconnect();
+      })
+      .finally(() => {
+        creating = false;
+      });
+  };
+  ws.addEventListener('open', () => (synchronizer ? onConnected() : ensureSynchronizer()));
+  ws.addEventListener('error', unreachable);
   ws.addEventListener('close', (e: { code?: number }) => {
     if (stopped) return;
     if (e.code === 1008) {
       refused = true;
       setSyncStatus('refused', 'The server refused this user name or access key.');
-    } else if (!refused) {
-      setSyncStatus('offline');
+    } else {
+      unreachable();
     }
   });
 
-  await synchronizer.startSync();
-  // The socket may already have opened before the listener was attached.
-  if (ws.readyState === 1) onConnected();
+  ensureSynchronizer(); // in case it is already open
 
   return () => {
     stopped = true;
-    synchronizer.destroy();
+    clearTimeout(timer);
+    synchronizer?.destroy();
     ws.close();
     setSyncStatus('off');
   };

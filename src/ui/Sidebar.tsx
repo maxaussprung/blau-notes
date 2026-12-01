@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Text, useColorScheme, View } from 'react-native'
 import { useCell, useRowIds, useSliceRowIds, useTable, useValue } from 'tinybase/ui-react';
 import { STATUS } from '@/data/local';
 import { SyncDot } from './SyncStatus';
-import { createSpace, isPageAlive, liveSpaceIds, setSpaceColor, trashSpace } from '@/data/model';
+import { createSpace, isPageAlive, liveSpaceIds, pagePath, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
 import { IconButton, Row, SectionLabel } from './primitives';
@@ -34,6 +34,13 @@ function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; clo
   const childBlocks = useSliceRowIds(PAGE_LINKS, pageId, indexes);
   const [open, setOpen] = useState(depth === 0);
   const active = path === `/page/${pageId}`;
+  // Navigating to a page (link, search, breadcrumb, back) unfolds the tree down to it.
+  const openPageId = path.startsWith('/page/') ? decodeURIComponent(path.slice('/page/'.length)) : '';
+  const [revealed, setRevealed] = useState('');
+  if (openPageId !== revealed) {
+    setRevealed(openPageId);
+    if (openPageId && openPageId !== pageId && !open && pagePath(openPageId).includes(pageId)) setOpen(true);
+  }
   return (
     <View>
       <Row active={active} onPress={() => go(`/page/${pageId}`, close)} style={{ paddingLeft: 6 + depth * 14, paddingVertical: 4 }}>
@@ -62,6 +69,13 @@ function SpaceSwitcher({ close }: { close: () => void }) {
   const { currentSpaceId, setCurrentSpaceId, isWide } = useShell();
   useTable('spaces'); // re-render on space changes
   const [open, setOpen] = useState(false);
+  const path = usePathname();
+  // Going somewhere else closes the menu.
+  const [menuPath, setMenuPath] = useState(path);
+  if (path !== menuPath) {
+    setMenuPath(path);
+    setOpen(false);
+  }
   const spaces = liveSpaceIds();
   return (
     <View>

@@ -4,6 +4,7 @@ import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useValue } from 'tinybase/ui-react';
 import { APP_NAME } from '@/config';
 import { LOCAL, localStore, STATUS } from '@/data/local';
+import { normalizeServer, USER_NAME } from '@/data/sync';
 import { BackupSection } from '@/ui/BackupSection';
 import { Header } from '@/ui/Header';
 import { Button } from '@/ui/primitives';
@@ -29,10 +30,12 @@ export default function SettingsScreen() {
   const [server, setServer] = useState(savedServer || defaultServer());
   const [user, setUser] = useState(savedUser);
   const [key, setKey] = useState(savedKey);
+  const [errors, setErrors] = useState<{ server?: string; user?: string; key?: string }>({});
   useEffect(() => {
     setServer(savedServer || defaultServer());
     setUser(savedUser);
     setKey(savedKey);
+    setErrors({});
   }, [savedServer, savedUser, savedKey]);
 
   const connected = !!(savedServer && savedUser && savedKey);
@@ -48,6 +51,34 @@ export default function SettingsScreen() {
     fontSize: 15,
     backgroundColor: t.bg,
   } as const;
+  const connect = () => {
+    const n = normalizeServer(server);
+    const u = user.trim().toLowerCase();
+    const k = key.trim();
+    const next = {
+      server: 'error' in n ? n.error : undefined,
+      user: !u
+        ? 'Enter your user name.'
+        : USER_NAME.test(u)
+          ? undefined
+          : 'Use 1–32 letters, digits, “-” or “_”, starting with a letter or digit.',
+      key: k ? undefined : 'Enter the access key for this user.',
+    };
+    setErrors(next);
+    if (next.server || next.user || next.key || !('url' in n)) return;
+    setServer(n.url);
+    setUser(u);
+    setKey(k);
+    localStore.setValues({ ...localStore.getValues(), syncServer: n.url, syncUser: u, syncKey: k });
+  };
+  const fieldError = (msg?: string) =>
+    msg ? (
+      <Text accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 13, marginTop: 4 }}>
+        {msg}
+      </Text>
+    ) : null;
+  const errStyle = (msg?: string) => (msg ? { borderColor: t.danger } : null);
+
   const label = { color: t.muted, fontSize: 13, fontWeight: '600' as const, marginBottom: 4, marginTop: 12 };
 
   return (
@@ -71,49 +102,56 @@ export default function SettingsScreen() {
         <Text style={label}>Server</Text>
         <TextInput
           value={server}
-          onChangeText={setServer}
+          onChangeText={(v) => {
+            setServer(v);
+            if (errors.server) setErrors({ ...errors, server: undefined });
+          }}
           placeholder="notes.example.com"
           placeholderTextColor={t.faint}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
-          style={input}
+          accessibilityLabel="Server"
+          onSubmitEditing={connect}
+          style={[input, errStyle(errors.server)]}
         />
+        {fieldError(errors.server)}
         <Text style={label}>User name</Text>
         <TextInput
           value={user}
-          onChangeText={setUser}
+          onChangeText={(v) => {
+            setUser(v);
+            if (errors.user) setErrors({ ...errors, user: undefined });
+          }}
           placeholder="alice"
           placeholderTextColor={t.faint}
           autoCapitalize="none"
           autoCorrect={false}
-          style={input}
+          accessibilityLabel="User name"
+          onSubmitEditing={connect}
+          style={[input, errStyle(errors.user)]}
         />
+        {fieldError(errors.user)}
         <Text style={label}>Access key</Text>
         <TextInput
           value={key}
-          onChangeText={setKey}
+          onChangeText={(v) => {
+            setKey(v);
+            if (errors.key) setErrors({ ...errors, key: undefined });
+          }}
           placeholder="from: node index.mjs add-user <name>"
           placeholderTextColor={t.faint}
           autoCapitalize="none"
           autoCorrect={false}
           secureTextEntry
-          style={input}
+          accessibilityLabel="Access key"
+          onSubmitEditing={connect}
+          style={[input, errStyle(errors.key)]}
         />
+        {fieldError(errors.key)}
 
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-          <Button
-            label={connected ? (dirty ? 'Save & reconnect' : 'Connected') : 'Connect'}
-            kind="primary"
-            onPress={() =>
-              localStore.setValues({
-                ...localStore.getValues(),
-                syncServer: server.trim(),
-                syncUser: user.trim().toLowerCase(),
-                syncKey: key.trim(),
-              })
-            }
-          />
+          {(!connected || dirty) && <Button label={connected ? 'Save & reconnect' : 'Connect'} kind="primary" onPress={connect} />}
           {connected && (
             <Button
               label="Disconnect"
