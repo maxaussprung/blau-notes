@@ -221,7 +221,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       if (!target) return;
       const r = pasteClipBlocks(target.pageId, group[group.length - 1], items, getBlock(group[0])?.indent ?? 0);
       live.current.selectIds(r.ids);
-      if (r.asTitles) live.current.notify(`Pasted ${plural(r.ids.length)}; ${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} as links.`);
+      if (r.nested) live.current.notify('A page can’t be pasted into itself or one of its sub-pages – it stays in the Trash.');
+      else if (r.asTitles) live.current.notify(`Pasted ${plural(r.ids.length)}; ${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} as links.`);
     };
 
     // Marquee: press in the empty area around the blocks (mouse only) and drag to select the

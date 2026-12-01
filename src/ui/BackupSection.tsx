@@ -161,6 +161,7 @@ export function BackupSection() {
             {pending.summary.pages} pages · {pending.summary.blocks} blocks
             {pending.summary.feedback ? ` · ${pending.summary.feedback} saved feedback items` : ''}
             {pending.summary.images ? ` · ${pending.summary.images} images` : ''}
+            {pending.summary.skipped ? `\n${pending.summary.skipped} damaged entries will be left out.` : ''}
           </Text>
           {!confirmReplace ? (
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>

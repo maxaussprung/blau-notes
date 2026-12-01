@@ -1,0 +1,523 @@
+/**
+ * Data-model checks: regression assertions for bugs found by fuzzing, then a seeded fuzz run that applies random
+ * operations (editing, trash, moves, paste, tables, backups, simulated sync merges) and checks the tree invariants
+ * after every step.
+ *
+ *   npm run test:model                 # assertions + seeds 1–5 × 3000 steps
+ *   npm run test:model -- 10000 7      # assertions + seed 7 × 10000 steps
+ *
+ * Runs the app's TypeScript through scripts/model-test/register.mjs (transpile, `@/` paths, native stubs).
+ */
+import { createMergeableStore } from 'tinybase';
+import { createBackup, importBackup, parseBackup } from '@/data/backup';
+import * as M from '@/data/model';
+import { store } from '@/data/store';
+import { blocksToMarkdown, readBlocks } from '@/editor/clipboard';
+import * as E from '@/editor/editor';
+import * as D from '@/lib/dueDate';
+import { looksLikeMarkdownTable, parseMarkdownTable } from '@/lib/markdownTable';
+import { parseMarkdown } from '@/lib/pasteMarkdown';
+
+let fails = 0;
+const eq = (name: string, got: unknown, want: unknown) => {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g !== w) {
+    fails++;
+    console.log(`✗ ${name}\n  got  ${g}\n  want ${w}`);
+  } else console.log(`✓ ${name}`);
+};
+const ok = (name: string, cond: boolean, detail?: unknown) => eq(name + (cond || detail === undefined ? '' : ` (${JSON.stringify(detail)})`), cond, true);
+
+const cell = (t: string, id: string, c: string) => store.getCell(t, id, c) as any;
+const texts = (pageId: string) => M.liveBlockIds(pageId).map((id) => cell('blocks', id, 'text'));
+const orders = (pageId: string) => M.liveBlockIds(pageId).map((id) => cell('blocks', id, 'order'));
+const unique = (a: unknown[]) => new Set(a).size === a.length;
+
+/** Apply edits made on a copy of the store (another device), like a sync would. */
+function otherDevice(edit: (other: ReturnType<typeof createMergeableStore>) => void) {
+  const other = createMergeableStore();
+  other.setMergeableContent(store.getMergeableContent());
+  edit(other);
+  store.applyMergeableChanges(other.getMergeableContent());
+}
+
+/** Rows that differ between a JSON snapshot of the tables and now (cell order ignored). */
+function tablesDiff(before: string): unknown[] {
+  const was = JSON.parse(before) as Record<string, Record<string, Record<string, unknown>>>;
+  const now = store.getTables() as Record<string, Record<string, Record<string, unknown>>>;
+  const norm = (r: Record<string, unknown> | undefined) => JSON.stringify(r && Object.entries(r).sort());
+  return Object.keys({ ...was, ...now }).flatMap((t) =>
+    Object.keys({ ...was[t], ...now[t] })
+      .filter((id) => norm(was[t]?.[id]) !== norm(now[t]?.[id]))
+      .map((id) => [t, id, was[t]?.[id], now[t]?.[id]]));
+}
+
+// ---------- invariants ----------
+
+/** Problems with the tree; [] when everything holds. */
+function invariants(): string[] {
+  const out: string[] = [];
+  const ids = (t: string) => store.getRowIds(t);
+  const pages = new Set(ids('pages'));
+  const blocks = ids('blocks');
+  const roots = new Map(ids('spaces').map((s) => [cell('spaces', s, 'rootPageId'), s]));
+  const owners = new Map<string, string[]>();
+  for (const b of blocks) {
+    const type = cell('blocks', b, 'type');
+    if (!pages.has(cell('blocks', b, 'pageId'))) out.push(`block-orphan ${b}`);
+    const ind = cell('blocks', b, 'indent');
+    if (!(Number.isInteger(ind) && ind >= 0 && ind <= M.MAX_INDENT)) out.push(`indent-range ${b} ${ind}`);
+    const o = cell('blocks', b, 'order');
+    if (typeof o !== 'number' || !Number.isFinite(o)) out.push(`order-nonfinite ${b}`);
+    const ch = cell('blocks', b, 'childPageId');
+    if (type === 'page' && (!ch || !pages.has(ch))) out.push(`pageblock-no-page ${b}`);
+    if (type !== 'page' && ch) out.push(`nonpage-with-child ${b}`);
+    if (ch) owners.set(ch, [...(owners.get(ch) ?? []), b]);
+    const due = cell('blocks', b, 'due');
+    if (due && (type !== 'task' || !D.isDateKey(due))) out.push(`bad-due ${b} ${type} ${due}`);
+  }
+  for (const [r, s] of roots) {
+    if (!pages.has(r)) out.push(`space-no-root ${s}`);
+    else if (cell('pages', r, 'parentBlockId')) out.push(`space-root-has-parent ${s}`);
+  }
+  for (const p of pages) {
+    const parent = cell('pages', p, 'parentBlockId');
+    if (!parent) {
+      if (!roots.has(p)) out.push(`loose-root-page ${p}`);
+    } else {
+      if ((owners.get(p) ?? []).length !== 1) out.push(`page-owner-count ${p} ${(owners.get(p) ?? []).length}`);
+      if (cell('blocks', parent, 'childPageId') !== p) out.push(`page-parent-mismatch ${p}`);
+    }
+    const path = M.pagePath(p);
+    if (!roots.has(path[0])) out.push(`page-not-in-tree ${p}`);
+    else if (cell('pages', p, 'spaceId') !== roots.get(path[0])) out.push(`page-space-mismatch ${p}`);
+  }
+  const byPage = new Map<string, number[]>();
+  for (const b of blocks) {
+    if (cell('blocks', b, 'trashedAt')) continue;
+    const p = cell('blocks', b, 'pageId');
+    byPage.set(p, [...(byPage.get(p) ?? []), cell('blocks', b, 'order')]);
+  }
+  for (const [p, os] of byPage) if (!unique(os)) out.push(`order-collision ${p}`);
+  for (const p of pages) {
+    const fromIndex = M.liveBlockIds(p).join();
+    const fromStore = blocks
+      .filter((x) => cell('blocks', x, 'pageId') === p && !cell('blocks', x, 'trashedAt'))
+      .sort((x, y) => cell('blocks', x, 'order') - cell('blocks', y, 'order') || (x < y ? -1 : 1))
+      .join();
+    if (fromIndex !== fromStore) out.push(`index-store-order-disagree ${p}`);
+  }
+  const tableBlocks = new Set(blocks.filter((b) => cell('blocks', b, 'type') === 'table'));
+  for (const t of tableBlocks) {
+    if (!M.tableAxis(t, 'tableRows').length || !M.tableAxis(t, 'tableCols').length) out.push(`table-empty-axis ${t}`);
+  }
+  for (const c of ids('tableCells')) {
+    const r = cell('tableCells', c, 'rowId');
+    const col = cell('tableCells', c, 'colId');
+    if (!store.hasRow('tableRows', r) || !store.hasRow('tableCols', col)) out.push(`cell-orphan ${c}`);
+  }
+  // Every live page is reachable in the tree; "Move to…" lists exactly the live pages.
+  for (const p of pages) {
+    if (M.isPageAlive(p) && !M.pagePath(p).every((x) => M.isPageAlive(x))) out.push(`alive-under-dead ${p}`);
+  }
+  return out;
+}
+
+// ---------- regression assertions ----------
+
+async function assertions() {
+  const { rootPageId: P } = M.createSpace('t');
+
+  // #1 restoring a block whose order was taken meanwhile
+  {
+    const a = M.addBlock(P, undefined, { text: 'A' });
+    const b = M.addBlock(P, a, { text: 'B' });
+    M.addBlock(P, b, { text: 'C' });
+    M.trashBlock(b);
+    const n = M.addBlock(P, a, { text: 'N' });
+    M.restoreBlock(b);
+    eq('restore picks a free order', texts(P), ['A', 'N', 'B', 'C']);
+    ok('restore: orders unique', unique(orders(P)));
+    M.moveBlock(n, 1);
+    eq('moveBlock after restore', texts(P), ['A', 'B', 'N', 'C']);
+  }
+  // ties (e.g. two devices inserting at the same spot): same order everywhere, moves still work
+  {
+    const { rootPageId: Q } = M.createSpace('ties');
+    const [x, y, z] = ['x', 'y', 'z'].map((t) => M.addBlock(Q, undefined, { text: t }));
+    store.setCell('blocks', y, 'order', cell('blocks', z, 'order'));
+    const fromStore = [x, y, z].sort((a, b) => cell('blocks', a, 'order') - cell('blocks', b, 'order') || (a < b ? -1 : 1));
+    eq('ties: index order = store order (by id)', M.liveBlockIds(Q), fromStore);
+    const before = texts(Q);
+    M.moveBlock(M.liveBlockIds(Q)[2], -1);
+    eq('ties: moveBlock swaps tied blocks', texts(Q), [before[0], before[2], before[1]]);
+    ok('ties: orders unique after move', unique(orders(Q)));
+  }
+  // #2 many Enters at the same spot
+  {
+    const { rootPageId: Q } = M.createSpace('q');
+    const a = M.addBlock(Q, undefined, { text: 'item0', type: 'bullet' });
+    M.addBlock(Q, a, { text: 'bottom' });
+    let cur = a;
+    for (let i = 0; i < 200; i++) {
+      cur = E.splitLines(cur, `item${i}\n`)!.id;
+      M.updateBlock(cur, { text: `item${i + 1}` });
+    }
+    ok('200 Enters: orders unique', unique(orders(Q)));
+    eq('200 Enters: in order', texts(Q), [...Array.from({ length: 201 }, (_, i) => `item${i}`), 'bottom']);
+    const g = M.liveBlockIds(Q).slice(5, 8);
+    for (let i = 0; i < 80; i++) M.moveGroup([M.liveBlockIds(Q)[100]], M.liveBlockIds(Q)[1]);
+    ok('80 moveGroups to the same spot: orders unique', unique(orders(Q)));
+    M.moveGroup(g, M.liveBlockIds(Q)[0]);
+    eq('moveGroup to top', texts(Q).slice(0, 3), g.map((id) => cell('blocks', id, 'text')));
+  }
+  // #3 table rows inserted repeatedly after row 0
+  {
+    const t = M.addTableBlock(P, undefined, [['r0'], ['last']]);
+    let after = M.tableAxis(t, 'tableRows')[0];
+    const created: string[] = [];
+    for (let i = 0; i < 100; i++) created.push((after = M.insertTableAxis(t, 'tableRows', after)));
+    const rows = M.tableAxis(t, 'tableRows');
+    eq('table: 100 rows inserted below each other stay in order', rows, [rows[0], ...created, rows[rows.length - 1]]);
+    eq('table: "last" stays last', M.getCellText(rows[rows.length - 1], M.tableAxis(t, 'tableCols')[0]), 'last');
+  }
+  // #4 paste can't exceed the max indent
+  {
+    const b = M.addBlock(P, undefined, { text: '', indent: 6 });
+    M.insertPasted(b, '', '', parseMarkdown('            - deep\n- x') as M.PasteBlock[]);
+    eq('insertPasted: first block clamped to MAX_INDENT', M.getBlock(b)!.indent, M.MAX_INDENT);
+  }
+  // #5 / #6 backups
+  {
+    const r = parseBackup('{"app":"simple-notes","format":1,"tables":null}');
+    ok('parseBackup: tables null → clear error', !r.ok && /damaged/.test(r.error), r);
+    ok('parseBackup: null', !parseBackup('null').ok);
+    ok('parseBackup: array tables', !parseBackup('{"app":"simple-notes","format":1,"tables":[]}').ok);
+    ok('parseBackup: format -5 rejected', !parseBackup('{"app":"simple-notes","format":-5,"tables":{}}').ok);
+    ok('parseBackup: format 1.5 rejected', !parseBackup('{"app":"simple-notes","format":1.5,"tables":{}}').ok);
+    ok('parseBackup: newer format', !parseBackup('{"app":"simple-notes","format":99,"tables":{}}').ok);
+    ok('parseBackup: missing tables', !parseBackup('{"app":"simple-notes","format":1}').ok);
+    ok('parseBackup: tables [] refused', !parseBackup('{"app":"simple-notes","format":1,"tables":[]}').ok);
+    ok('parseBackup: tables {} refused (replace would wipe everything)', !parseBackup('{"app":"simple-notes","format":1,"tables":{}}').ok);
+    ok('parseBackup: only a space without root page refused', !parseBackup('{"app":"simple-notes","format":1,"tables":{"spaces":{"s":{"rootPageId":"x"}}}}').ok);
+    const dirty = parseBackup(JSON.stringify({
+      app: 'blau-notes', format: 1, tables: {
+        spaces: { s: { rootPageId: 'r', order: 1, trashedAt: 0 }, s2: { rootPageId: 'nope' } },
+        pages: { r: { spaceId: 's', parentBlockId: '', title: 'Root' } },
+        blocks: {
+          ok: { pageId: 'r', type: 'text', text: 'keep [L](page:r)', order: 'abc', indent: 99, due: '2026-02-31' },
+          lost: { pageId: 'nope', type: 'text', text: 'x', order: 1 },
+          pg: { pageId: 'r', type: 'page', childPageId: 'zz', order: 2 },
+          weird: { pageId: 'r', type: 'blink', text: 'y', order: 3 },
+          bad: { pageId: 'r', text: { nested: 1 } },
+        },
+        tableRows: { tr: { blockId: 'gone', order: 1 } },
+      },
+    }));
+    ok('parseBackup: damaged rows repaired or skipped', dirty.ok);
+    if (dirty.ok) {
+      const bl = dirty.backup.tables.blocks!;
+      eq('parseBackup: skipped count', dirty.summary.skipped, 4); // s2, lost, bad, tr
+      eq('parseBackup: repaired block', [bl.ok.order, bl.ok.indent, bl.ok.due, bl.ok.text], [0, 6, '', 'keep [L](page:r)']);
+      eq('parseBackup: page block without page → text', [bl.pg.type, bl.pg.childPageId], ['text', '']);
+      eq('parseBackup: unknown type → text', bl.weird.type, 'text');
+      // replace-import it (into a scratch copy of the current data) and check the result is a proper tree
+      const saved = store.getMergeableContent();
+      dirty.backup.tables.pages!.orphanPage = { spaceId: 'nowhere', parentBlockId: '', title: 'loose' };
+      dirty.backup.tables.pages!.child = { spaceId: 's', parentBlockId: 'missingBlock', title: 'child' };
+      dirty.backup.tables.blocks!.inChild = { pageId: 'child', type: 'text', text: 'kept', order: 1, indent: 0 };
+      await importBackup(dirty.backup, 'replace');
+      eq('replace import of a damaged backup: invariants', invariants(), []);
+      eq('replace import: one space, with its root page', M.liveSpaceIds().map((id) => cell('spaces', id, 'rootPageId')), ['r']);
+      ok('replace import: orphan pages re-homed', M.isPageAlive('orphanPage') && M.isPageAlive('child') && texts('child')[0] === 'kept');
+      store.setMergeableContent(saved);
+    }
+  }
+  // #7 merge: two devices turned the same block into a sub-page
+  {
+    const { rootPageId: R } = M.createSpace('m');
+    const blk = M.addBlock(R, undefined, { text: 'x' });
+    const snap = await createBackup();
+    const c2 = 'C2page0000000000000';
+    const later = Date.now() + 5000;
+    snap.tables.pages![c2] = { spaceId: M.spaceOf(R)!, parentBlockId: blk, title: 'two', createdAt: later, updatedAt: later };
+    snap.tables.blocks![blk] = { ...snap.tables.blocks![blk], type: 'page', childPageId: c2, updatedAt: later };
+    const c1 = M.convertToSubpage(blk, 'one');
+    M.addBlock(c1, undefined, { text: 'content on device 1' });
+    await importBackup(JSON.parse(JSON.stringify(snap)), 'merge');
+    ok('merge import: both sub-pages alive', M.isPageAlive(c1) && M.isPageAlive(c2));
+    const owner = cell('pages', c1, 'parentBlockId');
+    eq('merge import: device 1 page re-homed after the block', [cell('blocks', owner, 'childPageId'), M.liveBlockIds(R).indexOf(owner)], [c1, 1]);
+    eq('merge import: content kept', texts(c1), ['content on device 1']);
+    eq('merge import: invariants', invariants(), []);
+  }
+  // #7 the same through a sync merge, plus a duplicate re-home converging
+  {
+    const { rootPageId: R } = M.createSpace('sync');
+    const blk = M.addBlock(R, undefined, { text: 'x' });
+    let c2 = '';
+    otherDevice((other) => {
+      c2 = 'C2sync000000000000';
+      other.setRow('pages', c2, { spaceId: M.spaceOf(R)!, parentBlockId: blk, title: 'two', createdAt: 1, updatedAt: 1 });
+      other.setPartialRow('blocks', blk, { type: 'page', childPageId: c2 });
+    });
+    // device 1 converted earlier (its cells are older than device 2's) – simulate by converting before applying
+    const c1 = 'C1sync000000000000';
+    store.setRow('pages', c1, { spaceId: M.spaceOf(R)!, parentBlockId: blk, title: 'one', createdAt: 1, updatedAt: 1 });
+    M.addBlock(c1, undefined, { text: 'kept' });
+    ok('sync: orphan hidden before repair (needs back-pointer)', !M.isPageAlive(c1) && !M.allPages().some((p) => p.id === c1));
+    ok('sync: repair fixes something', M.repairTree() > 0);
+    ok('sync: orphan re-homed', M.isPageAlive(c1) && M.isPageAlive(c2));
+    eq('sync: repair is idempotent', M.repairTree(), 0);
+    eq('sync: invariants', invariants(), []);
+  }
+  // sync: a page block on one device, the page deleted forever on the other; blocks in a deleted page
+  {
+    const { rootPageId: R } = M.createSpace('gone');
+    const sub = M.addSubpage(R, undefined, 'sub');
+    const inner = M.addBlock(sub.childPageId, undefined, { text: 'written offline' });
+    otherDevice((other) => {
+      other.delRow('pages', sub.childPageId);
+      other.delRow('blocks', inner);
+    });
+    M.addBlock(R, undefined, { text: 'unrelated' });
+    M.repairTree();
+    eq('sync: page block whose page vanished → text', M.getBlock(sub.blockId)?.type, 'text');
+    const { rootPageId: R2 } = M.createSpace('gone2');
+    const sub2 = M.addSubpage(R2, undefined, 'sub2');
+    otherDevice((other) => other.delRow('pages', sub2.childPageId));
+    const orphan = M.addBlock(sub2.childPageId, undefined, { text: 'orphan' });
+    store.delRow('pages', sub2.childPageId);
+    M.repairTree();
+    ok('sync: blocks of a vanished page are recovered', M.isPageAlive(M.getBlock(orphan)!.pageId), M.getBlock(orphan));
+    eq('sync: invariants after recovery', invariants(), []);
+  }
+  // #8 copied tables pasted as Markdown
+  {
+    const md = blocksToMarkdown([
+      { type: 'text', text: 'intro', indent: 0 },
+      { type: 'table', text: '', indent: 0, rows: [['h', 'k'], ['a\nb', 'C:\\dir'], ['x|y', 'z\\'], ['[P](page:abc)', '']], header: true },
+    ]);
+    eq('table copy → Markdown paste', parseMarkdown(md).find((b) => b.type === 'table')?.rows, [['h', 'k'], ['a\nb', 'C:\\dir'], ['x|y', 'z\\'], ['[P](page:abc)', '']]);
+    eq('table: -|- separator', parseMarkdown('a | b\n-|-\n1 | 2').map((b) => b.type), ['table']);
+    eq('table: escaped backslash before pipe', parseMarkdown('| a \\\\| b |\n|---|---|').find((b) => b.rows)?.rows, [['a \\', 'b']]);
+    for (const [name, s] of [
+      ['separator regex on long whitespace (paste)', 'a|b\n' + ' '.repeat(50000) + 'x'],
+      ['separator regex on long whitespace (table)', 'a|b\n-' + ' '.repeat(50000) + 'x|'],
+    ]) {
+      const t0 = performance.now();
+      parseMarkdown(s);
+      looksLikeMarkdownTable(s);
+      parseMarkdownTable(s);
+      ok(`${name} is fast`, performance.now() - t0 < 50, Math.round(performance.now() - t0));
+    }
+  }
+  // #9 fences with an info string
+  {
+    eq('fence with info string', parseMarkdown('```js title="x"\ncode\n```\n# after').map((b) => [b.type, b.text]), [['code', 'code'], ['h1', 'after']]);
+    eq('~~~ fence', parseMarkdown('~~~\na\n```\n~~~\nb').map((b) => [b.type, b.text]), [['code', 'a\n```'], ['text', 'b']]);
+    eq('closing fence must be bare', parseMarkdown('```\na\n```js\n```').map((b) => b.text), ['a\n```js']);
+  }
+  // #10 copy → paste round trips
+  {
+    const code = blocksToMarkdown([{ type: 'code', text: 'a\n```\nb', indent: 0 }]);
+    eq('code containing ``` round-trips', parseMarkdown(code).map((b) => [b.type, b.text]), [['code', 'a\n```\nb']]);
+    const task = blocksToMarkdown([{ type: 'task', text: 'pay [bill](page:p1)', indent: 1, due: '2026-12-08', checked: false }]);
+    eq('to-do with due round-trips', parseMarkdown(task), [{ type: 'task', text: 'pay [bill](page:p1)', indent: 1, checked: false, due: '2026-12-08' }]);
+    eq('checkbox stays a checkbox', parseMarkdown('- [x] done').map((b) => b.type), ['todo']);
+    const ind = blocksToMarkdown([{ type: 'bullet', text: 'a', indent: 0 }, { type: 'code', text: 'x\n\n  y', indent: 1 }, { type: 'h2', text: 'h', indent: 1 }]);
+    eq('indented code / heading keep indent', parseMarkdown(ind).map((b) => [b.type, b.text, b.indent]), [['bullet', 'a', 0], ['code', 'x\n\n  y', 1], ['h2', 'h', 1]]);
+    // in-app clipboard (JSON) keeps due dates and links
+    const { rootPageId: Q } = M.createSpace('clip');
+    const t = M.addBlock(Q, undefined, { type: 'task', text: 'see [Q](page:' + Q + ')', due: '2026-12-08' });
+    const clip = M.clipBlocks([t]);
+    const data = new Map<string, string>();
+    const dt = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '' } as unknown as DataTransfer;
+    dt.setData('application/x-simple-notes-blocks', JSON.stringify({ v: 1, blocks: clip }));
+    const read = readBlocks(dt)!;
+    const r = M.pasteClipBlocks(Q, t, read, 0);
+    eq('in-app paste keeps due date and page link', [M.getBlock(r.ids[0])!.due, M.getBlock(r.ids[0])!.text], ['2026-12-08', 'see [Q](page:' + Q + ')']);
+    // Markdown paste of a to-do through insertPasted
+    const e = M.addBlock(Q, undefined, { text: '' });
+    M.insertPasted(e, '', '', parseMarkdown(task) as M.PasteBlock[]);
+    eq('Markdown paste of a to-do keeps its due date', [M.getBlock(e)!.type, M.getBlock(e)!.due], ['task', '2026-12-08']);
+  }
+  // #11 due dates
+  {
+    eq('isDateKey: real dates only', ['2026-02-31', '2026-13-01', '2026-00-10', '2028-02-29', '2026-12-01'].map(D.isDateKey), [false, false, false, true, true]);
+    eq('describeDue: year 99', D.describeDue('0099-01-01'), 'Due Thursday 1 January 99');
+    eq('dateKey(fromKey) round-trip for year 99', D.dateKey(D.fromKey('0099-01-01')), '0099-01-01');
+  }
+  // minor: to-do → text → to-do doesn't bring back the old due date
+  {
+    const t = M.addBlock(P, undefined, { type: 'task', text: 't', due: '2020-01-01' });
+    M.updateBlock(t, { type: 'text' });
+    E.applyShortcut(t, '', '() x');
+    eq('due date dropped when a to-do changes type', [M.getBlock(t)!.type, M.getBlock(t)!.due], ['task', '']);
+  }
+  // minor: cut page pasted into its own sub-page is refused
+  {
+    const sp = M.addSubpage(P, undefined, 'outer');
+    const inner = M.addSubpage(sp.childPageId, undefined, 'inner');
+    const clip = M.clipBlocks([sp.blockId]);
+    M.trashBlocks([sp.blockId]);
+    const r = M.pasteClipBlocks(inner.childPageId, null, clip, 0);
+    eq('cut page into own sub-page: refused, stays in Trash', [r.nested, r.ids.length, !!M.getBlock(sp.blockId)!.trashedAt], [1, 0, true]);
+    M.restoreBlock(sp.blockId);
+  }
+  // minor: no moves into a trashed space
+  {
+    const s2 = M.createSpace('trashed');
+    const b = M.addBlock(P, undefined, { text: 'mv' });
+    M.trashSpace(s2.spaceId);
+    M.moveBlockToPage(b, s2.rootPageId);
+    ok('moveBlockToPage: trashed target rejected', M.getBlock(b)!.pageId === P);
+    ok('moveBlocksToPage: trashed target rejected', !M.moveBlocksToPage([b], s2.rootPageId));
+  }
+  // backup round trip keeps everything (incl. page links)
+  {
+    const before = JSON.stringify(store.getTables());
+    const parsed = parseBackup(JSON.stringify(await createBackup()));
+    ok('backup round trip parses', parsed.ok);
+    if (parsed.ok) {
+      await importBackup(parsed.backup, 'replace');
+      eq('backup round trip: same data', tablesDiff(before).slice(0, 3), []);
+    }
+  }
+  eq('invariants after assertions', invariants(), []);
+}
+
+// ---------- fuzz ----------
+
+async function fuzz(steps: number, seedArg: number): Promise<string[]> {
+  store.delTables();
+  let seed = seedArg;
+  const rnd = () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const ri = (n: number) => Math.floor(rnd() * n);
+  const pick = <T,>(a: T[]): T | undefined => (a.length ? a[ri(a.length)] : undefined);
+  const ids = (t: string) => store.getRowIds(t);
+  const typ = (b: string) => cell('blocks', b, 'type');
+  const MD = [
+    '# a\n- b\n  - c\n    - d\n1. e\n> q\n```js x\ncode\n```\n---\n| a | b |\n|---|---|\n| 1 | 2 |',
+    '- [ ] x (due 2026-12-08)\n- [x] y\n\t- z', '\r\n\r\n', '|||\n|-|-|', '| a |\n| --- |\n| x \\| y |', '```',
+    '    - deep\n        - deeper\n            - x\n                - y\n                    - z\n                        - w\n                            - v',
+    '![i](https://x/y.png)', 'plain', '', '[p](page:nowhere)',
+  ];
+  const randomText = () => {
+    const chars = ['a', ' ', '\n', '|', '-', '#', '>', '`', '*', '[', ']', '(', ')', '\t', '1', '.', 'x', '\\', '!', ':', '\r'];
+    let s = '';
+    for (let i = ri(40); i > 0; i--) s += pick(chars);
+    return rnd() < 0.5 ? pick(MD)! : s;
+  };
+  const livePages = () => ids('pages').filter((p) => M.isPageAlive(p));
+  const anyPage = () => (rnd() < 0.85 ? pick(livePages()) : pick(ids('pages')));
+  const anyBlock = (f: (b: string) => boolean = () => true) => pick(ids('blocks').filter(f));
+  const liveBlock = (f: (b: string) => boolean = () => true) =>
+    anyBlock((b) => !cell('blocks', b, 'trashedAt') && M.isPageAlive(cell('blocks', b, 'pageId')) && f(b));
+
+  const OPS: [string, number, () => void][] = [
+    ['addBlock', 10, () => { const p = anyPage(); if (p) M.addBlock(p, rnd() < 0.3 ? null : rnd() < 0.5 ? undefined : pick(M.liveBlockIds(p)) ?? null, { type: pick(M.TEXT_TYPES)!, text: 'x', indent: ri(3) }); }],
+    ['enterSameSpot', 3, () => { let b = liveBlock((x) => M.isTextType(typ(x))); for (let i = 0; b && i < 30; i++) b = E.splitLines(b, 'a\nb')?.id; }],
+    ['addSubpage', 4, () => { const p = anyPage(); if (p) M.addSubpage(p, pick(M.liveBlockIds(p)), 'sub'); }],
+    ['addTable', 3, () => { const p = anyPage(); if (p) M.addTableBlock(p, undefined, [['a', 'b'], ['c']]); }],
+    ['convertToSubpage', 2, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) M.convertToSubpage(b); }],
+    ['convertToTable', 2, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) M.convertToTable(b); }],
+    ['turnInto', 4, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) M.updateBlock(b, { type: pick(M.TEXT_TYPES)! }); }],
+    ['setDue', 2, () => { const b = liveBlock((x) => typ(x) === 'task'); if (b) M.updateBlock(b, { due: '2026-12-0' + (1 + ri(9)) }); }],
+    ['backspaceAtStart', 4, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) E.backspaceAtStart(b); }],
+    ['splitLines', 5, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) E.splitLines(b, 'a\nb' + (rnd() < 0.5 ? '\nc' : '')); }],
+    ['indent', 4, () => { const b = liveBlock(); if (b) E.indent(b, rnd() < 0.6 ? 1 : -1); }],
+    ['trashBlock', 5, () => { const b = liveBlock(); if (b) M.trashBlock(b); }],
+    ['trashBlocks', 2, () => { const b = liveBlock(); if (b) M.trashBlocks([b]); }],
+    ['restoreBlock', 4, () => { const b = anyBlock((x) => !!cell('blocks', x, 'trashedAt')); if (b) M.restoreBlock(b); }],
+    ['deleteBlockForever', 3, () => { const b = anyBlock((x) => !!cell('blocks', x, 'trashedAt') && M.isPageAlive(cell('blocks', x, 'pageId'))); if (b) M.deleteBlockForever(b); }],
+    ['removeBlock', 2, () => { const b = liveBlock(); if (b) M.removeBlock(b); }],
+    ['moveBlock', 4, () => { const b = liveBlock(); if (b) M.moveBlock(b, rnd() < 0.5 ? -1 : 1); }],
+    ['moveGroup', 4, () => { const b = liveBlock(); if (!b) return; const g = M.blockGroup(b); M.moveGroup(g, rnd() < 0.3 ? null : pick(M.liveBlockIds(cell('blocks', b, 'pageId')).filter((x) => !g.includes(x))) ?? null); }],
+    ['moveBlockToPage', 3, () => { const b = liveBlock(); const p = anyPage(); if (b && p) M.moveBlockToPage(b, p); }],
+    ['moveBlocksToPage', 3, () => { const b = liveBlock(); const p = anyPage(); if (b && p) M.moveBlocksToPage([b], p); }],
+    ['turnIntoPage', 2, () => { const b = liveBlock(); if (b) M.turnIntoPage([b], 'tp'); }],
+    ['insertPasted', 5, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) M.insertPasted(b, rnd() < 0.5 ? '' : 'pre', rnd() < 0.5 ? '' : 'post', parseMarkdown(randomText()) as M.PasteBlock[]); }],
+    ['copyPaste', 4, () => { const b = liveBlock(); const p = anyPage(); if (!b || !p) return; const clip = M.clipBlocks([b]); if (rnd() < 0.5) M.trashBlocks([b]); M.pasteClipBlocks(p, pick(M.liveBlockIds(p)) ?? null, JSON.parse(JSON.stringify(clip)), ri(8)); }],
+    ['pasteCutPageTwice', 1, () => { const b = liveBlock((x) => typ(x) === 'page'); const p = anyPage(); if (!b || !p) return; const clip = M.clipBlocks([b]); M.trashBlocks([b]); M.pasteClipBlocks(p, null, clip, 0); M.pasteClipBlocks(p, null, clip, 0); }],
+    ['tableAxis', 5, () => { const b = liveBlock((x) => typ(x) === 'table'); if (!b) return; const ax = rnd() < 0.5 ? 'tableRows' : 'tableCols'; const list = M.tableAxis(b, ax); if (rnd() < 0.5) M.insertTableAxis(b, ax, rnd() < 0.2 ? null : pick(list)); else M.deleteTableAxis(b, ax, pick(list)!); }],
+    ['setCell', 3, () => { const b = liveBlock((x) => typ(x) === 'table'); if (!b) return; const r = pick(M.tableAxis(b, 'tableRows')); const c = pick(M.tableAxis(b, 'tableCols')); if (r && c) M.setCellText(b, r, c, 'v'); }],
+    ['createSpace', 2, () => { M.createSpace('s'); }],
+    ['trashSpace', 1, () => { const s = pick(M.liveSpaceIds()); if (s && M.liveSpaceIds().length > 1) M.trashSpace(s); }],
+    ['restoreSpace', 1, () => { const s = pick(ids('spaces').filter((x) => cell('spaces', x, 'trashedAt'))); if (s) M.restoreSpace(s); }],
+    ['deleteSpaceForever', 1, () => { const s = pick(ids('spaces').filter((x) => cell('spaces', x, 'trashedAt'))); if (s) M.deleteSpaceForever(s); }],
+    ['emptyTrash', 0.5, () => { M.emptyTrash(); }],
+    // Another device did something conflicting meanwhile; the sync merge is followed by a repair.
+    ['syncConflict', 2, () => {
+      const b = liveBlock((x) => M.isTextType(typ(x)));
+      const p = anyPage();
+      const kind = ri(4);
+      otherDevice((other) => {
+        if (kind === 0 && b) { // same block turned into a different sub-page
+          const c = 'other' + Math.random().toString(36).slice(2);
+          other.setRow('pages', c, { spaceId: String(other.getCell('pages', cell('blocks', b, 'pageId'), 'spaceId') ?? ''), parentBlockId: b, title: 'other', createdAt: 1, updatedAt: 1 });
+          other.setPartialRow('blocks', b, { type: 'page', childPageId: c });
+        } else if (kind === 1 && p) { // a page deleted forever there
+          other.delRow('pages', p);
+        } else if (kind === 2 && b && p) { // a block moved there
+          other.setPartialRow('blocks', b, { pageId: p, order: 1 });
+        } else if (kind === 3 && p) { // inserted at the same spot as here
+          const after = pick(M.liveBlockIds(p));
+          const o = after ? cell('blocks', after, 'order') + 0.5 : 1;
+          other.setRow('blocks', 'x' + Math.random().toString(36).slice(2), { pageId: p, type: 'text', text: 'there', order: o, indent: 0 });
+        }
+        if (kind === 0 && b) M.convertToSubpage(b, 'here'); // …and here too (before the merge lands)
+        if (kind === 3 && p) { const after = pick(M.liveBlockIds(p)); if (after) store.setCell('blocks', M.addBlock(p, after, { text: 'here' }), 'order', cell('blocks', after, 'order') + 0.5); }
+      });
+      M.repairTree();
+    }],
+  ];
+  const total = OPS.reduce((n, o) => n + o[1], 0);
+  const problems = new Map<string, string>();
+  const history: string[] = [];
+  M.seedIfEmpty();
+  for (let step = 0; step < steps; step++) {
+    let r = rnd() * total;
+    const op = OPS.find((o) => (r -= o[1]) < 0) ?? OPS[0];
+    history.push(op[0]);
+    try {
+      op[2]();
+    } catch (e: any) {
+      const k = `crash in ${op[0]}`;
+      if (!problems.has(k)) problems.set(k, String(e?.stack ?? e).split('\n').slice(0, 3).join(' | '));
+    }
+    for (const p of invariants()) {
+      const k = p.split(' ')[0];
+      if (!problems.has(k)) problems.set(k, `step ${step}: ${p} after ${history.slice(-4).join(', ')}`);
+    }
+    if (step % 500 === 499) {
+      const before = JSON.stringify(store.getTables());
+      const parsed = parseBackup(JSON.stringify(await createBackup()));
+      if (!parsed.ok) problems.set('backup-parse', parsed.error);
+      else {
+        if (parsed.summary.skipped) problems.set('backup-skipped', `step ${step}: ${parsed.summary.skipped}`);
+        await importBackup(parsed.backup, 'replace');
+        const diff = tablesDiff(before);
+        if (diff.length) problems.set('backup-roundtrip', `step ${step}: ${JSON.stringify(diff.slice(0, 2))}`);
+      }
+    }
+  }
+  return [...problems].map(([k, v]) => `${k}: ${v}`);
+}
+
+await assertions();
+const steps = Number(process.argv[2] ?? 3000);
+const seeds = process.argv[3] ? [Number(process.argv[3])] : [1, 2, 3, 4, 5];
+for (const s of seeds) {
+  const problems = await fuzz(steps, s);
+  eq(`fuzz seed ${s} × ${steps} steps: no invariant breaks`, problems, []);
+}
+console.log(fails ? `\n${fails} FAILED` : '\nall passed');
+process.exit(fails ? 1 : 0);

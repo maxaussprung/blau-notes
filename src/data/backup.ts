@@ -7,7 +7,9 @@
  */
 import { Platform } from 'react-native';
 import * as io from '@/lib/backupIO';
+import { isDateKey } from '@/lib/dueDate';
 import { localStore } from './local';
+import { BlockType, MAX_INDENT, repairTree } from './model';
 import { store } from './store';
 
 export const BACKUP_FORMAT = 1;
@@ -41,6 +43,8 @@ export type BackupSummary = {
   /** Legacy feedback rows (see src/data/legacyFeedback.ts). */
   feedback: number;
   images: number;
+  /** Damaged or dangling rows left out on import (e.g. a block whose page isn't in the file). */
+  skipped: number;
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -64,7 +68,7 @@ export async function createBackup(): Promise<Backup> {
   };
 }
 
-export function summarize(b: Backup): BackupSummary {
+export function summarize(b: Backup, skipped = 0): BackupSummary {
   const pages = b.tables.pages ?? {};
   const spaces = Object.values(b.tables.spaces ?? {})
     .filter((s) => !s.trashedAt)
@@ -76,7 +80,68 @@ export function summarize(b: Backup): BackupSummary {
     blocks: Object.keys(b.tables.blocks ?? {}).length,
     feedback: Object.keys(b.tables.feedback ?? {}).length,
     images: Object.keys(b.images ?? {}).length,
+    skipped,
   };
+}
+
+const BLOCK_TYPES: BlockType[] = [
+  'text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'task', 'quote', 'code', 'divider', 'image', 'table', 'page',
+];
+type Row = Rows[string];
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * Checks cell types and references, repairing what can be repaired (a page block without its page becomes text,
+ * a bad order/indent/due/type gets a safe value) and leaving out rows that would dangle (a block whose page isn't
+ * in the file, a space without its root page, table rows of a missing table, …). Returns the number left out.
+ */
+function sanitize(tables: Backup['tables']): number {
+  let skipped = 0;
+  const keep = (t: keyof Backup['tables'], ok: (row: Row, id: string) => boolean) => {
+    const rows = tables[t];
+    if (!rows) return;
+    for (const [id, row] of Object.entries(rows)) {
+      if (!ok(row, id)) {
+        delete rows[id];
+        skipped++;
+      }
+    }
+  };
+  const has = (t: keyof Backup['tables'], id: unknown) => isStr(id) && !!tables[t] && Object.prototype.hasOwnProperty.call(tables[t], id);
+  // Repair cell types first.
+  keep('pages', (r) => {
+    if (!isStr(r.spaceId)) return false;
+    if (!isStr(r.parentBlockId)) r.parentBlockId = '';
+    if (!isStr(r.title)) r.title = '';
+    return true;
+  });
+  keep('spaces', (r) => {
+    if (!has('pages', r.rootPageId)) return false;
+    if (!isNum(r.order)) r.order = 0;
+    if (!isNum(r.trashedAt)) r.trashedAt = 0;
+    return true;
+  });
+  keep('blocks', (r) => {
+    if (!has('pages', r.pageId)) return false;
+    if (!BLOCK_TYPES.includes(r.type as BlockType)) r.type = 'text';
+    if (!isStr(r.text)) r.text = '';
+    if (!isNum(r.order)) r.order = 0;
+    r.indent = isNum(r.indent) ? Math.max(0, Math.min(MAX_INDENT, Math.round(r.indent))) : 0;
+    if (r.due !== undefined && !isDateKey(r.due)) r.due = '';
+    if (r.childPageId !== undefined && !isStr(r.childPageId)) r.childPageId = '';
+    if (r.type === 'page' && !has('pages', r.childPageId)) Object.assign(r, { type: 'text', childPageId: '' });
+    return true;
+  });
+  for (const axis of ['tableRows', 'tableCols'] as const) {
+    keep(axis, (r) => {
+      if (!has('blocks', r.blockId)) return false;
+      if (!isNum(r.order)) r.order = 0;
+      return true;
+    });
+  }
+  keep('tableCells', (r) => has('tableRows', r.rowId) && has('tableCols', r.colId) && isStr(r.blockId) && (isStr(r.text) || r.text === undefined));
+  return skipped;
 }
 
 /** Parse and validate a backup file's text. */
@@ -87,25 +152,43 @@ export function parseBackup(text: string): { ok: true; backup: Backup; summary: 
   } catch {
     return { ok: false, error: 'This file is not valid JSON.' };
   }
-  if (!data || !ACCEPTED_MAGIC.includes(data.app) || typeof data.tables !== 'object') {
+  const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!isObject(data) || !ACCEPTED_MAGIC.includes(data.app as string)) {
     return { ok: false, error: 'This is not a Blau Notes backup.' };
   }
-  if (typeof data.format !== 'number' || data.format > BACKUP_FORMAT) {
+  if (!isObject(data.tables)) return { ok: false, error: 'This backup is damaged: it has no notes data.' };
+  if (typeof data.format !== 'number' || !Number.isInteger(data.format) || data.format < 1) {
+    return { ok: false, error: 'This backup is damaged: unknown format.' };
+  }
+  if (data.format > BACKUP_FORMAT) {
     return { ok: false, error: 'This backup was made by a newer version of the app. Please update first.' };
   }
+  const tables: Backup['tables'] = {};
+  let skipped = 0;
   for (const t of TABLES) {
     const rows = data.tables[t];
     if (rows === undefined) continue;
-    if (typeof rows !== 'object' || Array.isArray(rows)) return { ok: false, error: `The backup's "${t}" data is damaged.` };
-    for (const row of Object.values(rows)) {
-      if (!row || typeof row !== 'object') return { ok: false, error: `The backup's "${t}" data is damaged.` };
-      for (const v of Object.values(row as object)) {
-        if (!['string', 'number', 'boolean'].includes(typeof v)) return { ok: false, error: `The backup's "${t}" data is damaged.` };
-      }
+    if (!isObject(rows)) return { ok: false, error: `The backup's "${t}" data is damaged.` };
+    const clean: Rows = {};
+    for (const [id, row] of Object.entries(rows)) {
+      const cellsOk = isObject(row) && Object.values(row).every((v) => ['string', 'number', 'boolean'].includes(typeof v));
+      if (cellsOk) clean[id] = { ...(row as Row) };
+      else skipped++;
     }
+    tables[t] = clean;
   }
-  const backup = data as Backup;
-  return { ok: true, backup, summary: summarize(backup) };
+  skipped += sanitize(tables);
+  // Nothing to restore (e.g. `tables: {}`): refuse, so a "replace" can't wipe the notes for an empty file.
+  if (!Object.keys(tables.spaces ?? {}).length) return { ok: false, error: 'This backup contains no spaces – nothing to import.' };
+  const images = isObject(data.images) ? (Object.fromEntries(Object.entries(data.images).filter(([, v]) => typeof v === 'string')) as Record<string, string>) : undefined;
+  const backup: Backup = {
+    app: BACKUP_MAGIC,
+    format: data.format,
+    createdAt: typeof data.createdAt === 'string' ? data.createdAt : '',
+    tables,
+    ...(images ? { images } : {}),
+  };
+  return { ok: true, backup, summary: summarize(backup, skipped) };
 }
 
 const versionOf = (row: Record<string, unknown> | undefined) => Number(row?.updatedAt ?? row?.createdAt ?? 0);
@@ -142,6 +225,9 @@ export async function importBackup(b: Backup, mode: 'merge' | 'replace'): Promis
         }
       }
     }
+    // Merging can leave a sub-page without an owner that points back (e.g. both sides turned the same block
+    // into a page): re-home it instead of losing it.
+    repairTree();
   });
   localStore.setValue('pristine', false);
   return { added, updated, safetyBackup };

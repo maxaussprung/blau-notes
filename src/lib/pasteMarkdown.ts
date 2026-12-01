@@ -1,11 +1,15 @@
 /**
  * Markdown → blocks for pasting. Pure function, no app imports (unit-checked by a node script).
  */
+import { isSeparatorRow, splitTableRow } from './markdownTable.ts';
+
 export type PastedBlock = {
-  type: 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'numbered' | 'todo' | 'quote' | 'code' | 'divider' | 'image' | 'table';
+  type: 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'numbered' | 'todo' | 'task' | 'quote' | 'code' | 'divider' | 'image' | 'table';
   text: string;
   indent: number;
   checked?: boolean;
+  /** to-do ('task'): due date 'YYYY-MM-DD' – from `- [ ] text (due 2026-12-08)`, how to-dos are copied. */
+  due?: string;
   image?: string;
   /** table: rows of cell text (inline Markdown), all the same length. */
   rows?: string[][];
@@ -14,6 +18,12 @@ export type PastedBlock = {
 };
 
 const MAX_INDENT = 6;
+
+/** A fenced code block whose fence is longer than any backtick run inside, indented with `pad` (pastes back as one block). */
+export function codeFence(text: string, pad = ''): string {
+  const fence = '`'.repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((r) => r.length + 1)));
+  return [fence, ...text.split('\n'), fence].map((l) => pad + l).join('\n');
+}
 
 /**
  * Tables → a table block. Markdown pipe tables and HTML tables (Jira, Confluence, Claude,
@@ -32,9 +42,6 @@ export function tableToBlocks(rows: string[][], opts: { header: boolean; indent:
   return [{ type: 'table', text: '', indent: opts.indent, rows: padded, header }];
 }
 
-const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
-const tableCells = (line: string) =>
-  line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
 
 /** Leading whitespace → indent level (tab = 1 level, 2–4 spaces = 1 level). */
 function indentOf(ws: string, unit: number): number {
@@ -77,12 +84,17 @@ export function parseMarkdown(input: string): PastedBlock[] {
     }
 
     // Fenced code block: everything until the closing fence becomes ONE block.
-    const fence = line.match(/^(```+|~~~+)\s*([\w+-]*)\s*$/);
+    // Opening fence: ``` or ~~~ (or longer), optionally an info string (```js title="x"; no backticks in it for ```).
+    const fence = line.match(/^(`{3,})[^`]*$/) ?? line.match(/^(~{3,}).*$/);
     if (fence) {
-      const close = fence[1];
+      // Closing fence: the same character, at least as long, nothing else on the line.
+      const closes = (l: string) => {
+        const t = l.trim();
+        return t.length >= fence[1].length && t === fence[1][0].repeat(t.length);
+      };
       const body: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].trim().startsWith(close)) {
+      while (i < lines.length && !closes(lines[i])) {
         body.push(lines[i].startsWith(ws) ? lines[i].slice(ws.length) : lines[i]);
         i++;
       }
@@ -92,10 +104,10 @@ export function parseMarkdown(input: string): PastedBlock[] {
     }
 
     // Pipe table: header row, separator row, body rows.
-    if (line.includes('|') && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('|')) {
-      const rows = [tableCells(line)];
+    if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && isSeparatorRow(lines[i + 1])) {
+      const rows = [splitTableRow(line)];
       i += 2;
-      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) rows.push(tableCells(lines[i++]));
+      while (i < lines.length && lines[i].trim() && lines[i].includes('|')) rows.push(splitTableRow(lines[i++]));
       out.push(...tableToBlocks(rows, { header: true, indent }));
       continue;
     }
@@ -104,9 +116,12 @@ export function parseMarkdown(input: string): PastedBlock[] {
     let mm: RegExpMatchArray | null;
     if ((mm = line.match(/^(#{1,6})\s+(.*)$/))) {
       const level = Math.min(3, mm[1].length);
-      b = { type: (`h${level}` as 'h1' | 'h2' | 'h3'), text: mm[2].replace(/\s+#+\s*$/, ''), indent: 0 };
+      b = { type: (`h${level}` as 'h1' | 'h2' | 'h3'), text: mm[2].replace(/\s+#+\s*$/, ''), indent };
     } else if (/^(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
       b = { type: 'divider', text: '', indent: 0 };
+    } else if ((mm = line.match(/^[-*+]\s+\[([ xX])\]\s*(.*?)\s+\(due (\d{4}-\d{2}-\d{2})\)\s*$/))) {
+      // A to-do as this app copies it (a plain checkbox has no due date).
+      b = { type: 'task', text: mm[2], indent, checked: mm[1].toLowerCase() === 'x', due: mm[3] };
     } else if ((mm = line.match(/^[-*+]\s+\[([ xX])\]\s*(.*)$/))) {
       b = { type: 'todo', text: mm[2], indent, checked: mm[1].toLowerCase() === 'x' };
     } else if ((mm = line.match(/^[-*+]\s+(.*)$/))) {
