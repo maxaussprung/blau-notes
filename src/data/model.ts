@@ -1,6 +1,9 @@
 import { newId } from '@/lib/id';
 import { SPACE_COLOR_IDS, SpaceColor } from '@/ui/spaceColors';
 import { LIVE_BLOCKS, indexes, store } from './store';
+import { deleteTableData, fillTable } from './tables';
+
+export * from './tables';
 
 export type BlockType =
   | 'text'
@@ -15,6 +18,7 @@ export type BlockType =
   | 'code'
   | 'divider'
   | 'image'
+  | 'table' // rows × columns of inline-Markdown cells (src/data/tables.ts)
   | 'page'; // sub-page
 
 export type Block = {
@@ -28,6 +32,7 @@ export type Block = {
   image: string;
   imageWidth: number; // fraction of the content width, 0.15 – 1
   imageAspect: number; // width / height
+  tableHeader: boolean; // table: first row is a header
   trashedAt: number;
   createdAt: number;
   updatedAt: number;
@@ -58,7 +63,7 @@ export function getBlock(id: string): Block | undefined {
   const r = store.getRow('blocks', id) as Partial<Block>;
   return {
     pageId: '', type: 'text', text: '', checked: false, indent: 0, order: 0, childPageId: '',
-    image: '', imageWidth: 1, imageAspect: 1.5, trashedAt: 0, createdAt: 0, updatedAt: 0,
+    image: '', imageWidth: 1, imageAspect: 1.5, tableHeader: false, trashedAt: 0, createdAt: 0, updatedAt: 0,
     ...r,
   } as Block;
 }
@@ -168,6 +173,7 @@ function deletePageTree(pageId: string) {
     if (store.getCell('blocks', id, 'pageId') !== pageId) continue;
     const child = String(store.getCell('blocks', id, 'childPageId') ?? '');
     if (child) deletePageTree(child);
+    if (store.getCell('blocks', id, 'type') === 'table') deleteTableData(id);
     store.delRow('blocks', id);
   }
   store.delRow('pages', pageId);
@@ -219,6 +225,7 @@ export function removeBlock(id: string) {
   if (!b) return;
   store.transaction(() => {
     if (b.childPageId) deletePageTree(b.childPageId);
+    if (b.type === 'table') deleteTableData(id);
     store.delRow('blocks', id);
   });
 }
@@ -248,6 +255,34 @@ export function convertToSubpage(blockId: string, title = '') {
     updateBlock(blockId, { type: 'page', childPageId, text: '' });
   });
   return childPageId;
+}
+
+// ---------- tables ----------
+
+/** Turn an existing (empty) block into a table – "/table": 3×3 with a header row. */
+export function convertToTable(blockId: string, rows: string[][] = [['', '', ''], ['', '', ''], ['', '', '']], header = true) {
+  if (!getBlock(blockId)) return;
+  store.transaction(() => {
+    updateBlock(blockId, { type: 'table', text: '', tableHeader: header });
+    fillTable(blockId, rows);
+  });
+}
+
+/**
+ * Insert a table block filled with `rows` (e.g. from `parseMarkdownTable`). `afterId` as in addBlock.
+ * Returns the block id.
+ */
+export function addTableBlock(pageId: string, afterId: string | null | undefined, rows: string[][], header = true): string {
+  let id = '';
+  store.transaction(() => {
+    id = addBlock(pageId, afterId, { type: 'table', tableHeader: header });
+    fillTable(id, rows);
+  });
+  return id;
+}
+
+export function setTableHeader(blockId: string, on: boolean) {
+  updateBlock(blockId, { tableHeader: on });
 }
 
 /** Deleting via the block menu moves the block (and a sub-page with everything in it) to the trash. */

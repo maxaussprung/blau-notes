@@ -39,23 +39,25 @@ export function splitLines(id: string, value: string): FocusRequest | null {
   return focusReq(last, parts.length === 2 ? 0 : 'end');
 }
 
+/** Previous block that takes the caret (text or table). */
 export function prevTextBlock(id: string): string | undefined {
   const b = getBlock(id);
   if (!b) return;
   const ids = liveBlockIds(b.pageId);
   for (let i = ids.indexOf(id) - 1; i >= 0; i--) {
     const p = getBlock(ids[i]);
-    if (p && isTextType(p.type)) return ids[i];
+    if (p && (isTextType(p.type) || p.type === 'table')) return ids[i]; // a table focuses a cell
   }
 }
 
+/** Next block that takes the caret (text or table). */
 export function nextTextBlock(id: string): string | undefined {
   const b = getBlock(id);
   if (!b) return;
   const ids = liveBlockIds(b.pageId);
   for (let i = ids.indexOf(id) + 1; i < ids.length; i++) {
     const p = getBlock(ids[i]);
-    if (p && isTextType(p.type)) return ids[i];
+    if (p && (isTextType(p.type) || p.type === 'table')) return ids[i]; // a table focuses a cell
   }
 }
 
@@ -86,7 +88,7 @@ export function backspaceAtStart(id: string): FocusRequest | null {
   // Previous block is an image/divider/page: an empty block just disappears.
   if (!b.text) {
     removeBlock(id);
-    const p = prevTextBlock(prevId);
+    const p = prev.type === 'table' ? prevId : prevTextBlock(prevId);
     return p ? focusReq(p, 'end') : null;
   }
   return null;
@@ -151,6 +153,7 @@ export const BLOCK_OPTIONS: { type: BlockType; label: string; hint: string; icon
   { type: 'quote', label: 'Quote', hint: '> ', icon: '❝', keywords: 'quote' },
   { type: 'code', label: 'Code', hint: '```', icon: '</>', keywords: 'code snippet' },
   { type: 'image', label: 'Image', hint: 'Upload an image', icon: '🖼', keywords: 'image picture photo' },
+  { type: 'table', label: 'Table', hint: 'Rows and columns', icon: '▦', keywords: 'table grid rows columns' },
   { type: 'divider', label: 'Divider', hint: '---', icon: '—', keywords: 'divider line separator hr' },
 ];
 

@@ -509,11 +509,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
             onOutdent={() => indent(focus!.id, -1)}
             onToggleCheckbox={() => {
               const b = getBlock(focus!.id)!;
-              updateBlock(focus!.id, { type: b.type === 'todo' ? 'text' : 'todo' });
+              if (isTextType(b.type)) updateBlock(focus!.id, { type: b.type === 'todo' ? 'text' : 'todo' });
             }}
             onToggleTask={() => {
               const b = getBlock(focus!.id)!;
-              updateBlock(focus!.id, { type: b.type === 'task' ? 'text' : 'task' });
+              if (isTextType(b.type)) updateBlock(focus!.id, { type: b.type === 'task' ? 'text' : 'task' });
             }}
             onNewBelow={() => {
               const b = getBlock(focus!.id)!;
@@ -580,6 +580,7 @@ function DragGhost({ id, top, count }: { id: string; top: number; count: number 
     b.type === 'page' ? `📄 ${childTitle}` :
     b.type === 'image' ? '🖼 Image' :
     b.type === 'divider' ? '———' :
+    b.type === 'table' ? '▦ Table' :
     b.type === 'todo' || b.type === 'task' ? `${b.checked ? '☑' : '☐'} ${b.text}` :
     b.type === 'bullet' ? `• ${b.text}` :
     b.text || ' ';

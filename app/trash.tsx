@@ -12,7 +12,7 @@ import { useTheme } from '@/ui/theme';
 type Entry = { kind: 'block' | 'space'; id: string; label: string; where: string; at: number; pageId?: string };
 
 const TYPE_LABEL: Record<string, string> = {
-  page: '📄', image: '🖼 Image', divider: '— Divider', code: '</> Code', task: '◎', todo: '☐',
+  page: '📄', image: '🖼 Image', table: '▦ Table', divider: '— Divider', code: '</> Code', task: '◎', todo: '☐',
 };
 
 export default function TrashScreen() {

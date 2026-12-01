@@ -5,6 +5,7 @@ import { useRow } from 'tinybase/ui-react';
 import { BlockType, isTextType, moveBlock, trashBlock, updateBlock } from '@/data/model';
 import { useTheme } from '@/ui/theme';
 import { BLOCK_OPTIONS, indent } from './editor';
+import { TableMenuItems } from './TableBlock';
 
 /** Block actions: turn into, move, indent, resize, delete (→ Trash). */
 export function BlockMenu({
@@ -72,6 +73,7 @@ export function BlockMenu({
                   </View>
                 </>
               )}
+              {type === 'table' && <TableMenuItems blockId={blockId} Item={Item} Label={Label} />}
               {isTextType(type) && (
                 <>
                   <Label>Turn into</Label>

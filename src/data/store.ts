@@ -12,7 +12,12 @@
  *             parentBlockId is '' for a space's root page; every other page is
  *             owned by exactly one block of type 'page'. Nothing exists loose.
  *  blocks   – { pageId, type, text, checked, indent, order, childPageId,
- *               image, imageWidth, imageAspect, trashedAt, createdAt, updatedAt }
+ *               image, imageWidth, imageAspect, tableHeader, trashedAt, createdAt, updatedAt }
+ *  tableRows  – { blockId, order, createdAt }   rows of a 'table' block
+ *  tableCols  – { blockId, order, createdAt }   columns of a 'table' block
+ *  tableCells – { blockId, rowId, colId, text, updatedAt }, keyed "<rowId>_<colId>", so two devices
+ *               editing different cells (or adding rows) merge cleanly. A table's data follows
+ *               its block: trashed/restored with it, deleted with it (src/data/tables.ts).
  *  feedback – legacy: { title, body, kind, status, context, createdAt, updatedAt } from versions that kept
  *             feedback in the app. No longer written; leftovers are listed on the Feedback screen
  *             (src/data/legacyFeedback.ts) until sent to GitHub or removed.
@@ -28,6 +33,9 @@ export const LIVE_BLOCKS = 'liveBlocksByPage';
 export const PAGE_LINKS = 'pageLinksByPage';
 /** All live space checkboxes. */
 export const TASKS = 'tasks';
+/** Rows / columns of each table block, ordered. */
+export const TABLE_ROWS = 'tableRowsByBlock';
+export const TABLE_COLS = 'tableColsByBlock';
 
 const NONE = '~';
 
@@ -50,3 +58,5 @@ indexes.setIndexDefinition(
   (getCell) => (getCell('type') === 'task' && !getCell('trashedAt') ? 'all' : NONE),
   'order',
 );
+indexes.setIndexDefinition(TABLE_ROWS, 'tableRows', 'blockId', 'order');
+indexes.setIndexDefinition(TABLE_COLS, 'tableCols', 'blockId', 'order');

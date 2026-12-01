@@ -3,7 +3,7 @@ import { CheckBox } from '@/ui/CheckBox';
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, TextStyle, View } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
-import { addBlock, Block, BlockType, convertToSubpage, getBlock, insertPasted, PasteBlock, updateBlock } from '@/data/model';
+import { addBlock, Block, BlockType, convertToSubpage, convertToTable, getBlock, insertPasted, PasteBlock, updateBlock } from '@/data/model';
 import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
 import { selectableText, webData } from '@/lib/desktop';
 import { pickImage } from '@/lib/images';
@@ -16,6 +16,7 @@ import {
 import { useEditor } from './EditorContext';
 import { DragHandle } from './DragHandle';
 import { ImageBlock } from './ImageBlock';
+import { TableBlock } from './TableBlock';
 
 const INDENT = 26;
 
@@ -209,6 +210,9 @@ export const BlockRow = memo(function BlockRow({
       const child = convertToSubpage(id);
       editor.setFocus(null);
       router.push(`/page/${child}?focusTitle=1` as any);
+    } else if (newType === 'table') {
+      convertToTable(id);
+      editor.setFocus(focusReq(id, 0));
     } else if (newType === 'image') {
       updateBlock(id, { text: '' });
       editor.setFocus(null);
@@ -518,6 +522,9 @@ export const BlockRow = memo(function BlockRow({
           onLongPress={() => editor.openMenu(id)}
         />
       );
+      break;
+    case 'table':
+      body = <TableBlock id={id} width={containerWidth - indentLevel * INDENT} />;
       break;
     case 'page':
       body = <SubpageLink pageId={String(row.childPageId)} t={t} onLongPress={() => editor.openMenu(id)} />;

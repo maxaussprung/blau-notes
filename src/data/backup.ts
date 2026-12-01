@@ -1,5 +1,5 @@
 /**
- * Backups: a single self-contained JSON file with all notes (spaces, pages, blocks)
+ * Backups: a single self-contained JSON file with all notes (spaces, pages, blocks, table cells)
  * and – on iOS/Android – the image files, embedded as base64.
  *
  * Import can MERGE (add missing rows, keep whichever version of a row is newer) or REPLACE
@@ -12,8 +12,9 @@ import { store } from './store';
 
 export const BACKUP_FORMAT = 1;
 // `feedback` is legacy (feedback now goes to GitHub Issues): kept so leftover rows survive
-// backups and older backups that contain it still restore.
-const TABLES = ['spaces', 'pages', 'blocks', 'feedback'] as const;
+// backups and older backups that contain it still restore. `tableRows/Cols/Cells` hold table blocks'
+// content (older versions ignore them on import).
+const TABLES = ['spaces', 'pages', 'blocks', 'tableRows', 'tableCols', 'tableCells', 'feedback'] as const;
 const KEEP_AUTO_BACKUPS = 30;
 
 type Rows = Record<string, Record<string, string | number | boolean>>;

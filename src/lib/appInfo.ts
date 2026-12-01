@@ -6,7 +6,7 @@
 import Constants from 'expo-constants';
 import { Appearance, Dimensions, Platform } from 'react-native';
 import { statusStore } from '@/data/local';
-import { Block, getBlock, getPage, isTextType, liveBlockIds } from '@/data/model';
+import { Block, getBlock, getPage, isTextType, liveBlockIds, tableAxis, tableMarkdown } from '@/data/model';
 import { store } from '@/data/store';
 import { isDesktopApp } from './openUrl';
 
@@ -119,6 +119,7 @@ function structure(pageId: string): string {
     let s = '↳ '.repeat(Math.max(0, b.indent)) + (TYPE_NAME[b.type] ?? b.type);
     if (b.type === 'todo' || b.type === 'task') s += b.checked ? ' ✓' : ' ☐';
     if (b.type === 'code') s += ` (${plural(b.text.split('\n').length, 'line')})`;
+    else if (b.type === 'table') s += ` (${tableAxis(id, 'tableRows').length}×${tableAxis(id, 'tableCols').length})`;
     else if (isTextType(b.type)) s += i === 0 ? ` (${b.text.length} chars)` : ` (${b.text.length})`;
     return s;
   });
@@ -126,7 +127,7 @@ function structure(pageId: string): string {
   return parts.join(' · ') + (ids.length > MAX_BLOCKS ? ` · …and ${ids.length - MAX_BLOCKS} more` : '');
 }
 
-function blockMarkdown(b: Block, n: number): string {
+function blockMarkdown(b: Block, n: number, id: string): string {
   const pad = '  '.repeat(Math.max(0, b.indent));
   const text = b.text.replace(/\n/g, '  \n' + pad);
   switch (b.type) {
@@ -140,6 +141,7 @@ function blockMarkdown(b: Block, n: number): string {
     case 'quote': return `${pad}> ${text}`;
     case 'code': return '```\n' + b.text + '\n```';
     case 'divider': return '---';
+    case 'table': return '\n' + tableMarkdown(id) + '\n'; // blank lines around, so it parses as a table
     case 'image': return `${pad}[image]`; // never the image data
     case 'page': return `${pad}[sub-page: ${getPage(b.childPageId)?.title || 'Untitled'}]`;
     default: return pad + text;
@@ -156,7 +158,7 @@ function content(pageId: string): string {
   for (; i < Math.min(ids.length, MAX_BLOCKS); i++) {
     const b = getBlock(ids[i])!;
     n = b.type === 'numbered' ? n + 1 : 0;
-    const md = blockMarkdown(b, n);
+    const md = blockMarkdown(b, n, ids[i]);
     const cost = encodeURIComponent(md + '\n').length;
     if (used + cost > CONTENT_BUDGET) break;
     out.push(md);

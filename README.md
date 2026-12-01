@@ -43,7 +43,11 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
 - **Space** – a workspace. Each space *is* a root page (the space's name is the root page's title).
 - **Page** – a list of blocks. A **sub-page is a block** inside its parent page; nothing exists loose.
 - **Blocks** – text, H1–H3, bulleted/numbered lists, checkbox, **space checkbox**, quote, code, divider,
-  image (drag the right edge to resize), sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile toolbar).
+  image (drag the right edge to resize), table, sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile toolbar).
+- **Table** – `/table` inserts 3×3 with a header row. Cells hold inline Markdown (Shift+Enter for a line break).
+  Tab / Shift+Tab move between cells (Tab in the last cell adds a row), Enter goes to the cell below (from the last
+  row: to the block below), arrows at the text edge cross cells. Desktop: hover for ＋ row / column and a toolbar
+  (header row, delete row / column); phone: long-press a cell or ⋯ in the toolbar. Wide tables scroll sideways.
 - **Space checkbox** – a checkbox that also appears in the global **To-dos** view (sidebar), grouped by space and page.
   Completed ones are hidden by default (toggle "Show completed").
 - **Backups** – Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder
@@ -81,7 +85,8 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
 
 - `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `feedback`; `_layout.tsx` is the shell (sidebar on wide
   screens, drawer on phones).
-- `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks` (plus legacy
+- `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks`,
+  `tableRows` / `tableCols` / `tableCells` (table blocks' content, merged per cell – `src/data/tables.ts`) (plus legacy
   `feedback` rows from older versions, listed on the Feedback screen until sent to GitHub or removed).
 - `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web.
 - `src/data/model.ts` – all data operations (create, move, trash, restore, …).
