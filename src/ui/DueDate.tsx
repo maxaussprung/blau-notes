@@ -98,7 +98,8 @@ function Calendar({ value, today, color, onPick }: { value: string; today: strin
     ...Array.from({ length: lead }, () => null),
     ...Array.from({ length: days }, (_, i) => dateKey(new Date(month.y, month.m, i + 1, 12))),
   ];
-  while (cells.length % 7) cells.push(null);
+  // Always six weeks, so the popover keeps its size (and position) when changing months.
+  while (cells.length < 42) cells.push(null);
   const shift = (d: number) => setMonth(({ y, m }) => ({ y: m + d < 0 ? y - 1 : m + d > 11 ? y + 1 : y, m: (m + d + 12) % 12 }));
   return (
     <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>
@@ -117,7 +118,7 @@ function Calendar({ value, today, color, onPick }: { value: string; today: strin
           const selected = key === value;
           const isToday = key === today;
           return (
-            <View key={key ?? `x${i}`} style={{ width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 2 }}>
+            <View key={key ?? `x${i}`} style={{ width: `${100 / 7}%`, height: 38, alignItems: 'center', justifyContent: 'center' }}>
               {key && (
                 <Pressable
                   onPress={() => onPick(key)}

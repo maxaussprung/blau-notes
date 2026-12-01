@@ -11,7 +11,12 @@ export const LOCAL = 'local'; // Provider id for hooks: useValue('syncServer', L
 export const statusStore = createStore();
 export const STATUS = 'status';
 
-export type SyncStatus = 'off' | 'connecting' | 'synced' | 'offline' | 'refused';
+/**
+ * off: not configured · connecting: opening the socket · syncing: connected, exchanging changes ·
+ * synced: connected and up to date · offline: server unreachable or connection lost (retrying) ·
+ * refused: bad user name or key · error: invalid settings.
+ */
+export type SyncStatus = 'off' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'refused' | 'error';
 
 export function setSyncStatus(status: SyncStatus, detail = '') {
   statusStore.setValues({ status, detail, at: Date.now() });
