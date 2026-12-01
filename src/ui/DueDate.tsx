@@ -5,6 +5,7 @@ import { updateBlock } from '@/data/model';
 import {
   addDays, dateKey, describeDue, DueStatus, dueStatus, formatDue, fromKey, isDateKey, MONTH_NAMES, todayKey,
 } from '@/lib/dueDate';
+import { DialogFrame, spaceKey } from './primitives';
 import { usePageSpaceColor } from './spaceColors';
 import { Theme, useTheme } from './theme';
 
@@ -29,8 +30,8 @@ export function dueColor(status: DueStatus, spaceColor: string, t: Theme): strin
 
 /** "Today", "Tomorrow", "Mon 8 Dec", "3 Dec" – coloured by urgency; pressing it changes the date. */
 export function DueLabel({
-  due, checked, spaceColor, onPress, fontSize = 13,
-}: { due: string; checked: boolean; spaceColor: string; onPress?: () => void; fontSize?: number }) {
+  due, checked, spaceColor, onPress, fontSize = 13, nativeID,
+}: { due: string; checked: boolean; spaceColor: string; onPress?: () => void; fontSize?: number; nativeID?: string }) {
   const t = useTheme();
   const today = useToday();
   const status = dueStatus(due, checked, today);
@@ -38,6 +39,7 @@ export function DueLabel({
   const color = dueColor(status, spaceColor, t);
   return (
     <Pressable
+      nativeID={nativeID}
       onPress={onPress}
       hitSlop={6}
       accessibilityRole="button"
@@ -57,6 +59,7 @@ function Arrow({ label, a11y, onPress }: { label: string; a11y: string; onPress:
   const t = useTheme();
   return (
     <Pressable
+      role="button"
       onPress={onPress}
       accessibilityLabel={a11y}
       hitSlop={6}
@@ -74,6 +77,8 @@ function Quick({ label, selected, color, onPress }: { label: string; selected: b
   const t = useTheme();
   return (
     <Pressable
+      role="button"
+      aria-pressed={selected}
       onPress={onPress}
       style={({ pressed, hovered }: any) => ({
         flex: 1, paddingVertical: 8, borderRadius: 6, borderWidth: 1, alignItems: 'center',
@@ -86,11 +91,24 @@ function Quick({ label, selected, color, onPress }: { label: string; selected: b
   );
 }
 
-/** Month grid, weeks starting on Monday. */
+/** The same day `n` months later (clamped to the month's last day). */
+function addMonths(key: string, n: number): string {
+  const d = fromKey(key);
+  const target = new Date(d.getFullYear(), d.getMonth() + n, 1, 12);
+  const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(d.getDate(), last));
+  return dateKey(target);
+}
+
+/**
+ * Month grid, weeks starting on Monday. One tab stop (the chosen day, else today, else the 1st);
+ * ←→ day, ↑↓ week, PageUp/PageDown month, Home/End start/end of the week, Enter/Space picks.
+ */
 function Calendar({ value, today, color, onPick }: { value: string; today: string; color: string; onPick: (key: string) => void }) {
   const t = useTheme();
   const start = fromKey(isDateKey(value) ? value : today);
   const [month, setMonth] = useState({ y: start.getFullYear(), m: start.getMonth() });
+  const [focusKey, setFocusKey] = useState(dateKey(start));
   const first = new Date(month.y, month.m, 1, 12);
   const lead = (first.getDay() + 6) % 7; // Monday = 0
   const days = new Date(month.y, month.m + 1, 0).getDate();
@@ -100,45 +118,84 @@ function Calendar({ value, today, color, onPick }: { value: string; today: strin
   ];
   // Always six weeks, so the popover keeps its size (and position) when changing months.
   while (cells.length < 42) cells.push(null);
+  const weeks = Array.from({ length: 6 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
   const shift = (d: number) => setMonth(({ y, m }) => ({ y: m + d < 0 ? y - 1 : m + d > 11 ? y + 1 : y, m: (m + d + 12) % 12 }));
+  // The tab stop stays in the month on screen (‹ › change it without moving focus).
+  const stop = cells.includes(focusKey) ? focusKey : cells[lead]!;
+  const moveTo = (key: string, grid: any) => {
+    setFocusKey(key);
+    // Web: focus the new tab stop once it has rendered (possibly in another month).
+    requestAnimationFrame(() => grid?.querySelector?.('[role="gridcell"][tabindex="0"]')?.focus());
+    const d = fromKey(key);
+    if (d.getFullYear() !== month.y || d.getMonth() !== month.m) setMonth({ y: d.getFullYear(), m: d.getMonth() });
+  };
+  const onKey = (key: string, e: any) => {
+    const k = e.nativeEvent?.key;
+    if (e.nativeEvent?.metaKey || e.nativeEvent?.ctrlKey || e.nativeEvent?.altKey) return;
+    const weekday = (fromKey(key).getDay() + 6) % 7;
+    const next =
+      k === 'ArrowLeft' ? addDays(key, -1)
+      : k === 'ArrowRight' ? addDays(key, 1)
+      : k === 'ArrowUp' ? addDays(key, -7)
+      : k === 'ArrowDown' ? addDays(key, 7)
+      : k === 'PageUp' ? addMonths(key, e.nativeEvent.shiftKey ? -12 : -1)
+      : k === 'PageDown' ? addMonths(key, e.nativeEvent.shiftKey ? 12 : 1)
+      : k === 'Home' ? addDays(key, -weekday)
+      : k === 'End' ? addDays(key, 6 - weekday)
+      : '';
+    if (!next) return;
+    e.preventDefault();
+    moveTo(next, e.currentTarget?.closest?.('[role="grid"]'));
+  };
   return (
     <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
         <Arrow label="‹" a11y="Previous month" onPress={() => shift(-1)} />
-        <Text style={{ color: t.text, fontSize: 14, fontWeight: '600' }}>{`${MONTH_NAMES[month.m]} ${month.y}`}</Text>
+        <Text aria-live="polite" style={{ color: t.text, fontSize: 14, fontWeight: '600' }}>{`${MONTH_NAMES[month.m]} ${month.y}`}</Text>
         <Arrow label="›" a11y="Next month" onPress={() => shift(1)} />
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-        {WEEK.map((w) => (
-          <View key={w} style={{ width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4 }}>
-            <Text style={{ color: t.muted, fontSize: 11 }}>{w}</Text>
+      <View role="grid" aria-label={`${MONTH_NAMES[month.m]} ${month.y}`}>
+        <View role="row" style={{ flexDirection: 'row' }}>
+          {WEEK.map((w) => (
+            <View key={w} role="columnheader" style={{ width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 4 }}>
+              <Text style={{ color: t.muted, fontSize: 11 }}>{w}</Text>
+            </View>
+          ))}
+        </View>
+        {weeks.map((week, w) => (
+          <View key={w} role="row" style={{ flexDirection: 'row' }}>
+            {week.map((key, i) => {
+              const selected = key === value;
+              const isToday = key === today;
+              return (
+                <View key={key ?? `x${w * 7 + i}`} style={{ width: `${100 / 7}%`, height: 38, alignItems: 'center', justifyContent: 'center' }}>
+                  {key && (
+                    <Pressable
+                      role={"gridcell" as any}
+                      aria-selected={selected}
+                      aria-current={isToday ? 'date' : undefined}
+                      tabIndex={key === stop ? 0 : -1}
+                      onFocus={() => setFocusKey(key)}
+                      {...spaceKey(() => onPick(key), (e) => onKey(key, e))}
+                      onPress={() => onPick(key)}
+                      accessibilityLabel={describeDue(key).replace(/^Due /, '')}
+                      style={({ pressed, hovered, focused }: any) => ({
+                        width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
+                        borderWidth: (isToday && !selected) || focused ? 1.5 : 0,
+                        borderColor: focused && !isToday ? t.text : color,
+                        backgroundColor: selected ? color : pressed || hovered ? t.hover : 'transparent',
+                      })}
+                    >
+                      <Text style={{ color: selected ? t.onSpace : isToday ? color : t.text, fontSize: 14, fontWeight: isToday || selected ? '600' : '400' }}>
+                        {Number(key.slice(8))}
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              );
+            })}
           </View>
         ))}
-        {cells.map((key, i) => {
-          const selected = key === value;
-          const isToday = key === today;
-          return (
-            <View key={key ?? `x${i}`} style={{ width: `${100 / 7}%`, height: 38, alignItems: 'center', justifyContent: 'center' }}>
-              {key && (
-                <Pressable
-                  onPress={() => onPick(key)}
-                  accessibilityLabel={describeDue(key).replace(/^Due /, '')}
-                  accessibilityState={{ selected }}
-                  style={({ pressed, hovered }: any) => ({
-                    width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center',
-                    borderWidth: isToday && !selected ? 1.5 : 0,
-                    borderColor: color,
-                    backgroundColor: selected ? color : pressed || hovered ? t.hover : 'transparent',
-                  })}
-                >
-                  <Text style={{ color: selected ? t.onSpace : isToday ? color : t.text, fontSize: 14, fontWeight: isToday || selected ? '600' : '400' }}>
-                    {Number(key.slice(8))}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          );
-        })}
       </View>
     </View>
   );
@@ -164,6 +221,7 @@ export function DuePicker({ value, color, onPick }: { value: string; color: stri
         <>
           <View style={{ height: 1, backgroundColor: t.border }} />
           <Pressable
+            role="button"
             onPress={() => onPick('')}
             style={({ pressed, hovered }: any) => ({ paddingHorizontal: 14, paddingVertical: 12, backgroundColor: pressed || hovered ? t.hover : 'transparent' })}
           >
@@ -181,19 +239,23 @@ export function setDue(blockId: string, key: string) {
 }
 
 /** The picker as a dialog for one to-do block; `blockId` null = closed. */
-export function DueDateModal({ blockId, onClose }: { blockId: string | null; onClose: () => void }) {
-  const t = useTheme();
+export function DueDateModal({
+  blockId,
+  onClose,
+  fallbackFocus,
+}: {
+  blockId: string | null;
+  onClose: () => void;
+  /** Focus on close when the opener was replaced (e.g. "Set due date" became the date label). */
+  fallbackFocus?: () => any;
+}) {
   const id = blockId ?? '__none__';
   const due = String(useCell('blocks', id, 'due') ?? '');
   const pageId = useCell('blocks', id, 'pageId') as string | undefined;
   const color = usePageSpaceColor(pageId);
   return (
     <Modal visible={!!blockId} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: t.overlay, justifyContent: 'center', padding: 16 }}>
-        <Pressable
-          onPress={() => {}}
-          style={{ backgroundColor: t.card, borderRadius: 12, width: '100%', maxWidth: 360, alignSelf: 'center', overflow: 'hidden' }}
-        >
+      <DialogFrame onClose={onClose} fallbackFocus={fallbackFocus} label="Due date" cardStyle={{ maxWidth: 360, overflow: 'hidden' }}>
           {blockId && (
             <DuePicker
               key={blockId}
@@ -205,8 +267,7 @@ export function DueDateModal({ blockId, onClose }: { blockId: string | null; onC
               }}
             />
           )}
-        </Pressable>
-      </Pressable>
+      </DialogFrame>
     </Modal>
   );
 }

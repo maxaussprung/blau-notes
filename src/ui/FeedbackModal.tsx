@@ -1,27 +1,32 @@
 import React from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text } from 'react-native';
 import { FeedbackForm } from './FeedbackForm';
+import { DialogFrame } from './primitives';
 import { useTheme } from './theme';
 
 /** "Send feedback" from anywhere (⌘⇧I, sidebar ＋, desktop menu): the same form as the Feedback screen. */
-export function FeedbackModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function FeedbackModal({
+  visible,
+  onClose,
+  fallbackFocus,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  /** Focus on close when the opener is gone (e.g. ＋ in the phone drawer, which closes first). */
+  fallbackFocus?: () => any;
+}) {
   const t = useTheme();
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: t.overlay, justifyContent: 'center', padding: 16 }}>
-          <Pressable
-            onPress={() => {}}
-            style={{ backgroundColor: t.card, borderRadius: 12, width: '100%', maxWidth: 520, maxHeight: '100%', alignSelf: 'center' }}
-          >
+        <DialogFrame onClose={onClose} label="Send feedback" fallbackFocus={fallbackFocus} cardStyle={{ maxWidth: 520, maxHeight: '100%' }}>
             <ScrollView contentContainerStyle={{ padding: 18, gap: 12 }} keyboardShouldPersistTaps="handled">
               <Text style={{ color: t.text, fontSize: 18, fontWeight: '600' }} accessibilityRole="header">
                 Send feedback
               </Text>
               {visible && <FeedbackForm autoFocus onOpened={onClose} onCancel={onClose} />}
             </ScrollView>
-          </Pressable>
-        </Pressable>
+        </DialogFrame>
       </KeyboardAvoidingView>
     </Modal>
   );

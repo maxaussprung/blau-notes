@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useValue } from 'tinybase/ui-react';
 import { APP_NAME } from '@/config';
@@ -31,6 +31,9 @@ export default function SettingsScreen() {
   const [user, setUser] = useState(savedUser);
   const [key, setKey] = useState(savedKey);
   const [errors, setErrors] = useState<{ server?: string; user?: string; key?: string }>({});
+  const serverRef = useRef<any>(null);
+  const userRef = useRef<any>(null);
+  const keyRef = useRef<any>(null);
   // Reset the fields when the saved settings change (connect/disconnect, sync) – during render, not in an effect.
   const savedKeyTriple = `${savedServer}\n${savedUser}\n${savedKey}`;
   const [lastSaved, setLastSaved] = useState(savedKeyTriple);
@@ -69,7 +72,9 @@ export default function SettingsScreen() {
       key: k ? undefined : 'Enter the access key for this user.',
     };
     setErrors(next);
-    if (next.server || next.user || next.key || !('url' in n)) return;
+    const invalid = (['server', 'user', 'key'] as const).find((f) => next[f]);
+    if (invalid) ({ server: serverRef, user: userRef, key: keyRef })[invalid].current?.focus(); // land on the first problem
+    if (invalid || !('url' in n)) return;
     setServer(n.url);
     setUser(u);
     setKey(k);
@@ -116,6 +121,8 @@ export default function SettingsScreen() {
           autoCorrect={false}
           keyboardType="url"
           accessibilityLabel="Server"
+          ref={serverRef}
+          aria-invalid={!!errors.server}
           onSubmitEditing={connect}
           style={[input, errStyle(errors.server)]}
         />
@@ -132,6 +139,8 @@ export default function SettingsScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel="User name"
+          ref={userRef}
+          aria-invalid={!!errors.user}
           onSubmitEditing={connect}
           style={[input, errStyle(errors.user)]}
         />
@@ -149,6 +158,8 @@ export default function SettingsScreen() {
           autoCorrect={false}
           secureTextEntry
           accessibilityLabel="Access key"
+          ref={keyRef}
+          aria-invalid={!!errors.key}
           onSubmitEditing={connect}
           style={[input, errStyle(errors.key)]}
         />

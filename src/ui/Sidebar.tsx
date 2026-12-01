@@ -1,5 +1,5 @@
 import { router, usePathname } from 'expo-router';
-import React, { useState } from 'react';
+import React, { createContext, useContext, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
 import { useCell, useRowIds, useSliceRowIds, useTable, useValue } from 'tinybase/ui-react';
 import { STATUS } from '@/data/local';
@@ -7,7 +7,7 @@ import { SyncDot } from './SyncStatus';
 import { createSpace, isPageAlive, liveSpaceIds, pagePath, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
-import { IconButton, Row, SectionLabel } from './primitives';
+import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
 import { FeedbackIcon, SettingsIcon, TodoIcon, TrashIcon } from './icons';
@@ -28,33 +28,108 @@ function PageTitle({ pageId, style }: { pageId: string; style?: any }) {
   );
 }
 
+/** The tree's single tab stop (roving focus): the row focused last, else the space's root page. */
+const TreeFocus = createContext<{ stop: string; setStop: (pageId: string) => void }>({ stop: '', setStop: () => {} });
+
+/** Keyboard focus to another visible row of the tree containing `row` (web: refs are DOM nodes). */
+function treeRows(row: any): any[] {
+  const tree = row?.closest?.('[role="tree"]');
+  return tree ? [...tree.querySelectorAll('[role="treeitem"]')] : [];
+}
+
 function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; close: () => void }) {
   const t = useTheme();
   const path = usePathname();
   const childBlocks = useSliceRowIds(PAGE_LINKS, pageId, indexes);
-  const [open, setOpen] = useState(depth === 0);
+  const [open, setOpenState] = useState(depth === 0);
+  const { stop, setStop } = useContext(TreeFocus);
   const active = path === `/page/${pageId}`;
   // Navigating to a page (link, search, breadcrumb, back) unfolds the tree down to it.
   const openPageId = path.startsWith('/page/') ? decodeURIComponent(path.slice('/page/'.length)) : '';
   const [revealed, setRevealed] = useState('');
   if (openPageId !== revealed) {
     setRevealed(openPageId);
-    if (openPageId && openPageId !== pageId && !open && pagePath(openPageId).includes(pageId)) setOpen(true);
+    if (openPageId && openPageId !== pageId && !open && pagePath(openPageId).includes(pageId)) setOpenState(true);
   }
+  const hasChildren = childBlocks.length > 0;
+  const setOpen = (next: boolean) => {
+    // Folding away the row that holds the tab stop hands it to this row.
+    if (!next && stop !== pageId && pagePath(stop).includes(pageId)) setStop(pageId);
+    setOpenState(next);
+  };
+  const onKeyDown = (e: any) => {
+    const key = e.nativeEvent?.key;
+    if (e.nativeEvent?.metaKey || e.nativeEvent?.ctrlKey || e.nativeEvent?.altKey) return;
+    const rows = treeRows(e.currentTarget);
+    const i = rows.indexOf(e.currentTarget);
+    const focus = (row: any) => row?.focus();
+    if (key === 'ArrowDown') focus(rows[i + 1]);
+    else if (key === 'ArrowUp') focus(rows[i - 1]);
+    else if (key === 'Home') focus(rows[0]);
+    else if (key === 'End') focus(rows[rows.length - 1]);
+    else if (key === 'ArrowRight') {
+      if (hasChildren && !open) setOpen(true);
+      else if (hasChildren) focus(rows[i + 1]);
+    } else if (key === 'ArrowLeft') {
+      if (hasChildren && open) setOpen(false);
+      else {
+        // To the parent: the closest row above with a lower level.
+        for (let j = i - 1; j >= 0; j--) {
+          if (Number(rows[j].getAttribute('aria-level')) < depth + 1) {
+            focus(rows[j]);
+            break;
+          }
+        }
+      }
+    } else return;
+    e.preventDefault();
+  };
   return (
-    <View>
-      <Row active={active} onPress={() => go(`/page/${pageId}`, close)} style={{ paddingLeft: 6 + depth * 14, paddingVertical: 4 }}>
+    <View role="none">
+      <Row
+        role="treeitem"
+        aria-level={depth + 1}
+        aria-expanded={hasChildren ? open : undefined}
+        aria-selected={active}
+        aria-current={active ? 'page' : undefined}
+        tabIndex={stop === pageId ? 0 : -1}
+        onFocus={() => setStop(pageId)}
+        onKeyDown={onKeyDown}
+        active={active}
+        onPress={() => go(`/page/${pageId}`, close)}
+        style={{ paddingLeft: 6 + depth * 14, paddingVertical: 4 }}
+      >
         <Text
+          aria-hidden
           onPress={() => setOpen(!open)}
-          style={{ width: 16, textAlign: 'center', color: childBlocks.length ? t.muted : t.faint, fontSize: 10 }}
+          style={{ width: 16, textAlign: 'center', color: hasChildren ? t.muted : t.faint, fontSize: 10 }}
         >
-          {childBlocks.length ? (open ? '▼' : '▶') : '•'}
+          {hasChildren ? (open ? '▼' : '▶') : '•'}
         </Text>
-        <Text style={{ fontSize: 14 }}>{depth === 0 ? '🏠' : '📄'}</Text>
+        <Text aria-hidden style={{ fontSize: 14 }}>{depth === 0 ? '🏠' : '📄'}</Text>
         <PageTitle pageId={pageId} />
       </Row>
-      {open && childBlocks.map((b) => <TreeChild key={b} blockId={b} depth={depth + 1} close={close} />)}
+      {open && hasChildren && (
+        <View role="group">
+          {childBlocks.map((b) => <TreeChild key={b} blockId={b} depth={depth + 1} close={close} />)}
+        </View>
+      )}
     </View>
+  );
+}
+
+/** The current space's page tree: ↑↓ move, → unfolds / goes to the first child, ← folds / goes to the parent. */
+function PageTree({ rootPageId, close }: { rootPageId: string; close: () => void }) {
+  const [focused, setFocused] = useState('');
+  // The remembered row may be gone (trashed, other space): fall back to the root.
+  const stop = focused && isPageAlive(focused) && pagePath(focused)[0] === rootPageId ? focused : rootPageId;
+  const value = { stop, setStop: setFocused };
+  return (
+    <TreeFocus.Provider value={value}>
+      <View role="tree" aria-label="Pages">
+        <TreeNode key={rootPageId} pageId={rootPageId} depth={0} close={close} />
+      </View>
+    </TreeFocus.Provider>
   );
 }
 
@@ -77,47 +152,76 @@ function SpaceSwitcher({ close }: { close: () => void }) {
     setOpen(false);
   }
   const spaces = liveSpaceIds();
+  const switcherRef = useRef<any>(null);
+  const currentTitle = (useCell('pages', rootPageOf(currentSpaceId), 'title') as string | undefined) || 'Untitled';
+  // Esc closes the menu and puts focus back on the switcher.
+  const onMenuKey = (e: any) => {
+    if (e.nativeEvent?.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(false);
+    focusLater(() => switcherRef.current);
+  };
   return (
     <View>
-      <Row onPress={() => setOpen(!open)} style={{ paddingVertical: 8 }}>
+      <Row
+        ref={switcherRef}
+        label={`Space: ${currentTitle}. Switch space`}
+        aria-expanded={open}
+        onKeyDown={open ? onMenuKey : undefined}
+        onPress={() => setOpen(!open)}
+        style={{ paddingVertical: 8 }}
+      >
         <SpaceBadge spaceId={currentSpaceId} />
         <PageTitle pageId={rootPageOf(currentSpaceId)} style={{ fontWeight: '600' }} />
-        <Text style={{ color: t.muted, fontSize: 11 }}>{open ? '▲' : '▼'}</Text>
+        <Text aria-hidden style={{ color: t.muted, fontSize: 11 }}>{open ? '▲' : '▼'}</Text>
       </Row>
       {open && (
-        <View style={{ marginLeft: 8, marginBottom: 6, borderLeftWidth: 1, borderLeftColor: t.border, paddingLeft: 4 }}>
+        <View
+          onKeyDown={onMenuKey}
+          role="group"
+          aria-label="Spaces"
+          style={{ marginLeft: 8, marginBottom: 6, borderLeftWidth: 1, borderLeftColor: t.border, paddingLeft: 4 }}
+        >
           {spaces.map((sid) => (
             // The active space's highlight wraps its row and the colour swatches under it as one group.
             <View key={sid} style={sid === currentSpaceId ? { backgroundColor: t.active, borderRadius: 6 } : undefined}>
-              <Row
-                active={sid === currentSpaceId}
-                // The delete button sets the height; keep the row no taller than it.
-                style={spaces.length > 1 ? { paddingVertical: 0, paddingRight: 0 } : undefined}
-                onPress={() => {
-                  setCurrentSpaceId(sid);
-                  setOpen(false);
-                  go(`/page/${rootPageOf(sid)}`, close);
-                }}
-              >
-                <SpaceBadge spaceId={sid} size={16} />
-                <PageTitle pageId={rootPageOf(sid)} />
+              <View>
+                <Row
+                  active={sid === currentSpaceId}
+                  aria-current={sid === currentSpaceId ? true : undefined}
+                  // The delete button sets the height; keep the row no taller than it (it sits on top, not inside:
+                  // a button can't contain another button).
+                  style={spaces.length > 1 ? { paddingVertical: 0, paddingRight: isWide ? 32 : 44, minHeight: isWide ? 32 : 44 } : undefined}
+                  onPress={() => {
+                    setCurrentSpaceId(sid);
+                    setOpen(false);
+                    go(`/page/${rootPageOf(sid)}`, close);
+                  }}
+                >
+                  <SpaceBadge spaceId={sid} size={16} />
+                  <PageTitle pageId={rootPageOf(sid)} />
+                </Row>
                 {spaces.length > 1 && (
-                  <IconButton
-                    icon={<TrashIcon size={16} color={t.muted} />}
-                    // Touch needs a full 44pt target; with a mouse 32px is plenty and keeps the row compact.
-                    target={isWide ? 32 : 44}
-                    title="Move space to trash"
-                    onPress={() => {
-                      trashSpace(sid);
-                      if (sid === currentSpaceId) {
-                        const next = liveSpaceIds()[0];
-                        setCurrentSpaceId(next);
-                        go(`/page/${rootPageOf(next)}`, close);
-                      }
-                    }}
-                  />
+                  <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center' }}>
+                    <IconButton
+                      icon={<TrashIcon size={16} color={t.muted} />}
+                      // Touch needs a full 44pt target; with a mouse 32px is plenty and keeps the row compact.
+                      target={isWide ? 32 : 44}
+                      title={`Move space “${String(store.getCell('pages', rootPageOf(sid), 'title') || 'Untitled')}” to trash`}
+                      onPress={() => {
+                        trashSpace(sid);
+                        if (sid === currentSpaceId) {
+                          const next = liveSpaceIds()[0];
+                          setCurrentSpaceId(next);
+                          go(`/page/${rootPageOf(next)}`, close);
+                        }
+                        focusLater(() => switcherRef.current);
+                      }}
+                    />
+                  </View>
                 )}
-              </Row>
+              </View>
               {/* The colour belongs to the active space, so its swatches sit right under it. */}
               {sid === currentSpaceId && <SpaceColorPicker spaceId={sid} />}
             </View>
@@ -159,22 +263,32 @@ function SpaceColorPicker({ spaceId }: { spaceId: string }) {
   const t = useTheme();
   const current = (useCell('spaces', spaceId, 'color') as SpaceColor | undefined) ?? 'blue';
   const dark = useColorScheme() === 'dark';
+  const select = (i: number) => setSpaceColor(spaceId, SPACE_COLOR_IDS[i]);
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 10, paddingTop: 4, paddingBottom: 8 }}>
-      {SPACE_COLOR_IDS.map((c) => (
+    <View
+      role="radiogroup"
+      aria-label="Space color"
+      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 10, paddingTop: 4, paddingBottom: 8 }}
+    >
+      {SPACE_COLOR_IDS.map((c, i) => (
         <Pressable
           key={c}
-          accessibilityLabel={`${SPACE_COLORS[c].label} space color`}
+          role="radio"
+          aria-checked={c === current}
+          accessibilityLabel={SPACE_COLORS[c].label}
+          // One tab stop for the group (the chosen colour); arrows move between colours.
+          tabIndex={c === current ? 0 : -1}
+          {...spaceKey(() => setSpaceColor(spaceId, c), radioKeys(i, SPACE_COLOR_IDS.length, select))}
           onPress={() => setSpaceColor(spaceId, c)}
           hitSlop={4}
-          style={{
+          style={({ focused }: any) => ({
             width: 20,
             height: 20,
             borderRadius: 10,
             backgroundColor: dark ? SPACE_COLORS[c].dark : SPACE_COLORS[c].light,
             borderWidth: 2,
-            borderColor: c === current ? t.text : 'transparent',
-          }}
+            borderColor: c === current || focused ? t.text : 'transparent',
+          })}
         />
       ))}
     </View>
@@ -202,14 +316,14 @@ export function Sidebar() {
   const rootPageId = String(rootPageOf(currentSpaceId));
   const close = () => !isWide && setSidebarOpen(false);
   return (
-    <View style={{ flex: 1, backgroundColor: t.sidebar }} {...webData(chrome)}>
+    <View role="navigation" aria-label="Sidebar" style={{ flex: 1, backgroundColor: t.sidebar }} {...webData(chrome)}>
       {/* macOS desktop app: room for the traffic lights, and a handle to drag the window. */}
       {isMacDesktopApp && <View style={{ height: TITLE_BAR_HEIGHT }} {...webData(dragRegion)} />}
       <ScrollView contentContainerStyle={{ padding: 8, paddingBottom: 24 }}>
         <SpaceSwitcher close={close} />
 
         <View style={{ marginTop: 4 }}>
-          <Row active={path === '/todos'} onPress={() => go('/todos', close)}>
+          <Row active={path === '/todos'} aria-current={path === '/todos' ? 'page' : undefined} onPress={() => go('/todos', close)}>
             <TodoIcon size={16} color={t.muted} />
             <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>To-dos</Text>
             <OpenTaskCount />
@@ -217,28 +331,38 @@ export function Sidebar() {
         </View>
 
         <SectionLabel>Pages</SectionLabel>
-        {rootPageId ? <TreeNode key={rootPageId} pageId={rootPageId} depth={0} close={close} /> : null}
+        {rootPageId ? <PageTree key={rootPageId} rootPageId={rootPageId} close={close} /> : null}
       </ScrollView>
       <View style={{ borderTopWidth: 1, borderTopColor: t.border, padding: 8 }}>
-        <Row active={path === '/trash'} onPress={() => go('/trash', close)}>
+        <Row active={path === '/trash'} aria-current={path === '/trash' ? 'page' : undefined} onPress={() => go('/trash', close)}>
           <TrashIcon size={16} color={t.muted} />
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Trash</Text>
         </Row>
-        {/* Feedback: the row opens the Feedback screen, ＋ opens the same form as a quick modal. */}
-        <Row active={path === '/feedback'} onPress={() => go('/feedback', close)}>
-          <FeedbackIcon size={16} color={t.muted} />
-          <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
-          <IconButton
-            label="＋"
-            size={16}
-            title={isWide ? 'Send feedback (⌘⇧I)' : 'Send feedback'}
-            onPress={() => {
-              close();
-              openFeedback();
-            }}
-          />
-        </Row>
-        <Row active={path === '/settings'} onPress={() => go('/settings', close)}>
+        {/* Feedback: the row opens the Feedback screen, ＋ opens the same form as a quick modal.
+            ＋ sits on top of the row, not inside it: a button can't contain another button. */}
+        <View>
+          <Row
+            active={path === '/feedback'}
+            aria-current={path === '/feedback' ? 'page' : undefined}
+            onPress={() => go('/feedback', close)}
+            style={{ paddingRight: 40 }}
+          >
+            <FeedbackIcon size={16} color={t.muted} />
+            <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
+          </Row>
+          <View style={{ position: 'absolute', right: 6, top: 0, bottom: 0, justifyContent: 'center' }}>
+            <IconButton
+              label="＋"
+              size={16}
+              title={isWide ? 'Send feedback (⌘⇧I)' : 'Send feedback'}
+              onPress={() => {
+                close();
+                openFeedback();
+              }}
+            />
+          </View>
+        </View>
+        <Row active={path === '/settings'} aria-current={path === '/settings' ? 'page' : undefined} onPress={() => go('/settings', close)}>
           <SettingsIcon size={16} color={t.muted} />
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Settings</Text>
           <BackupDueBadge />
