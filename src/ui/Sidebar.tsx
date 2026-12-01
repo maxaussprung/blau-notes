@@ -10,6 +10,7 @@ import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '
 import { IconButton, Row, SectionLabel } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
+import { FeedbackIcon, SettingsIcon, TodoIcon, TrashIcon } from './icons';
 import { useTheme } from './theme';
 
 function go(path: string, close: () => void) {
@@ -58,7 +59,7 @@ function TreeChild({ blockId, depth, close }: { blockId: string; depth: number; 
 
 function SpaceSwitcher({ close }: { close: () => void }) {
   const t = useTheme();
-  const { currentSpaceId, setCurrentSpaceId } = useShell();
+  const { currentSpaceId, setCurrentSpaceId, isWide } = useShell();
   useTable('spaces'); // re-render on space changes
   const [open, setOpen] = useState(false);
   const spaces = liveSpaceIds();
@@ -72,35 +73,40 @@ function SpaceSwitcher({ close }: { close: () => void }) {
       {open && (
         <View style={{ marginLeft: 8, marginBottom: 6, borderLeftWidth: 1, borderLeftColor: t.border, paddingLeft: 4 }}>
           {spaces.map((sid) => (
-            <Row
-              key={sid}
-              active={sid === currentSpaceId}
-              onPress={() => {
-                setCurrentSpaceId(sid);
-                setOpen(false);
-                go(`/page/${rootPageOf(sid)}`, close);
-              }}
-            >
-              <SpaceBadge spaceId={sid} size={16} />
-              <PageTitle pageId={rootPageOf(sid)} />
-              {spaces.length > 1 && (
-                <IconButton
-                  label="🗑"
-                  size={12}
-                  title="Move space to trash"
-                  onPress={() => {
-                    trashSpace(sid);
-                    if (sid === currentSpaceId) {
-                      const next = liveSpaceIds()[0];
-                      setCurrentSpaceId(next);
-                      go(`/page/${rootPageOf(next)}`, close);
-                    }
-                  }}
-                />
-              )}
-            </Row>
+            <React.Fragment key={sid}>
+              <Row
+                active={sid === currentSpaceId}
+                // The delete button sets the height; keep the row no taller than it.
+                style={spaces.length > 1 ? { paddingVertical: 0, paddingRight: 0 } : undefined}
+                onPress={() => {
+                  setCurrentSpaceId(sid);
+                  setOpen(false);
+                  go(`/page/${rootPageOf(sid)}`, close);
+                }}
+              >
+                <SpaceBadge spaceId={sid} size={16} />
+                <PageTitle pageId={rootPageOf(sid)} />
+                {spaces.length > 1 && (
+                  <IconButton
+                    icon={<TrashIcon size={16} color={t.muted} />}
+                    // Touch needs a full 44pt target; with a mouse 32px is plenty and keeps the row compact.
+                    target={isWide ? 32 : 44}
+                    title="Move space to trash"
+                    onPress={() => {
+                      trashSpace(sid);
+                      if (sid === currentSpaceId) {
+                        const next = liveSpaceIds()[0];
+                        setCurrentSpaceId(next);
+                        go(`/page/${rootPageOf(next)}`, close);
+                      }
+                    }}
+                  />
+                )}
+              </Row>
+              {/* The colour belongs to the active space, so its swatches sit right under it. */}
+              {sid === currentSpaceId && <SpaceColorPicker spaceId={sid} />}
+            </React.Fragment>
           ))}
-          <SpaceColorPicker spaceId={currentSpaceId} />
           <Row
             onPress={() => {
               const { spaceId, rootPageId } = createSpace('');
@@ -139,7 +145,7 @@ function SpaceColorPicker({ spaceId }: { spaceId: string }) {
   const current = (useCell('spaces', spaceId, 'color') as SpaceColor | undefined) ?? 'blue';
   const dark = useColorScheme() === 'dark';
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 10, paddingVertical: 8 }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 10, paddingTop: 4, paddingBottom: 8 }}>
       {SPACE_COLOR_IDS.map((c) => (
         <Pressable
           key={c}
@@ -189,13 +195,9 @@ export function Sidebar() {
 
         <View style={{ marginTop: 4 }}>
           <Row active={path === '/todos'} onPress={() => go('/todos', close)}>
-            <Text style={{ fontSize: 14 }}>☑️</Text>
+            <TodoIcon size={16} color={t.muted} />
             <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>To-dos</Text>
             <OpenTaskCount />
-          </Row>
-          <Row active={path === '/trash'} onPress={() => go('/trash', close)}>
-            <Text style={{ fontSize: 14 }}>🗑</Text>
-            <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Trash</Text>
           </Row>
         </View>
 
@@ -203,9 +205,13 @@ export function Sidebar() {
         {rootPageId ? <TreeNode key={rootPageId} pageId={rootPageId} depth={0} close={close} /> : null}
       </ScrollView>
       <View style={{ borderTopWidth: 1, borderTopColor: t.border, padding: 8 }}>
+        <Row active={path === '/trash'} onPress={() => go('/trash', close)}>
+          <TrashIcon size={16} color={t.muted} />
+          <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Trash</Text>
+        </Row>
         {/* Feedback: the row opens the Feedback screen, ＋ opens the same form as a quick modal. */}
         <Row active={path === '/feedback'} onPress={() => go('/feedback', close)}>
-          <Text style={{ fontSize: 14 }}>💡</Text>
+          <FeedbackIcon size={16} color={t.muted} />
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
           <IconButton
             label="＋"
@@ -218,7 +224,7 @@ export function Sidebar() {
           />
         </Row>
         <Row active={path === '/settings'} onPress={() => go('/settings', close)}>
-          <Text style={{ fontSize: 14 }}>⚙️</Text>
+          <SettingsIcon size={16} color={t.muted} />
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Settings</Text>
           <BackupDueBadge />
           <SidebarSyncDot />

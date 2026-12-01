@@ -44,16 +44,22 @@ export function Row({
 
 export function IconButton({
   label,
+  icon,
   onPress,
   title,
   size = 16,
   color,
+  target = 28,
 }: {
-  label: string;
+  label?: string;
+  /** Drawn icon instead of a text `label`. */
+  icon?: ReactNode;
   onPress: () => void;
   title?: string;
   size?: number;
   color?: string;
+  /** Width and height of the pressable square (use ≥44 for touch). */
+  target?: number;
 }) {
   const t = useTheme();
   const [hover, setHover] = useState(false);
@@ -65,8 +71,8 @@ export function IconButton({
       onHoverOut={() => setHover(false)}
       hitSlop={6}
       style={{
-        minWidth: 28,
-        height: 28,
+        minWidth: target,
+        height: target,
         borderRadius: 6,
         alignItems: 'center',
         justifyContent: 'center',
@@ -74,7 +80,7 @@ export function IconButton({
         backgroundColor: hover ? t.hover : 'transparent',
       }}
     >
-      <Text style={{ fontSize: size, color: color ?? t.muted }}>{label}</Text>
+      {icon ?? <Text style={{ fontSize: size, color: color ?? t.muted }}>{label}</Text>}
     </Pressable>
   );
 }
