@@ -4,7 +4,7 @@
  */
 import ReconnectingWebSocket from 'reconnecting-websocket';
 import { createWsSynchronizer } from 'tinybase/synchronizers/synchronizer-ws-client';
-import { deleteSpaceForever, liveSpaceIds } from './model';
+import { deleteSpaceForever, liveSpaceIds, repairTree } from './model';
 import { localStore, setSyncStatus } from './local';
 import { store } from './store';
 
@@ -62,6 +62,8 @@ export async function startSync(c: SyncConfig): Promise<() => void> {
       .then(() => synchronizer.save())
       .then(() => {
         if (refused || stopped) return;
+        // Other devices' changes are merged in now: fix what the merge broke (e.g. a sub-page left without owner).
+        repairTree();
         if (first) {
           first = false;
           dropPristineSeed(wasPristine);

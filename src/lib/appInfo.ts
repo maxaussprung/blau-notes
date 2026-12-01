@@ -9,6 +9,7 @@ import { statusStore } from '@/data/local';
 import { Block, getBlock, getPage, isTextType, liveBlockIds, tableAxis, tableMarkdown } from '@/data/model';
 import { store } from '@/data/store';
 import { isDesktopApp } from './openUrl';
+import { codeFence } from './pasteMarkdown';
 
 // ---------- recent errors: last few console.error / uncaught errors, in memory only ----------
 
@@ -131,15 +132,15 @@ function blockMarkdown(b: Block, n: number, id: string): string {
   const pad = '  '.repeat(Math.max(0, b.indent));
   const text = b.text.replace(/\n/g, '  \n' + pad);
   switch (b.type) {
-    case 'h1': return `# ${text}`;
-    case 'h2': return `## ${text}`;
-    case 'h3': return `### ${text}`;
+    case 'h1': return `${pad}# ${text}`;
+    case 'h2': return `${pad}## ${text}`;
+    case 'h3': return `${pad}### ${text}`;
     case 'bullet': return `${pad}- ${text}`;
     case 'numbered': return `${pad}${n}. ${text}`;
     case 'todo': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}`;
     case 'task': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}${b.due ? ` (due ${b.due})` : ''}`;
     case 'quote': return `${pad}> ${text}`;
-    case 'code': return '```\n' + b.text + '\n```';
+    case 'code': return codeFence(b.text, pad);
     case 'divider': return '---';
     case 'table': return '\n' + tableMarkdown(id) + '\n'; // blank lines around, so it parses as a table
     case 'image': return `${pad}[image]`; // never the image data

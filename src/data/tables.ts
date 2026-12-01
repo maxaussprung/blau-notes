@@ -2,13 +2,14 @@
  * Table blocks: rows, columns and cells. Re-exported from model.ts (use it from there).
  *
  * A table is a block of type 'table'; its content lives in three tables keyed by the block id
- * (see store.ts). Rows and columns carry a fractional `order`, cells are keyed by "<rowId>_<colId>",
+ * (see store.ts). Rows and columns carry a fractional `order` (src/data/order.ts), cells are keyed by "<rowId>_<colId>",
  * so concurrent edits on different devices merge per cell instead of overwriting one big value.
  * Removing a row/column is an edit inside the block (like deleting text), not a Trash item;
  * the whole table goes to the Trash with its block.
  */
 import { newId } from '@/lib/id';
 import { tableToMarkdown } from '@/lib/markdownTable';
+import { compareOrder, orderBetween, toOrder } from './order';
 import { store } from './store';
 
 export type Axis = 'tableRows' | 'tableCols';
@@ -17,16 +18,14 @@ export const TABLE_STORE_TABLES = ['tableRows', 'tableCols', 'tableCells'] as co
 export const cellKey = (rowId: string, colId: string) => `${rowId}_${colId}`;
 
 const now = () => Date.now();
-/** A little jitter so two devices inserting at the same spot don't produce equal orders. */
-const jitter = () => Math.random() * 1e-6;
 
 /** Row or column ids of a table, ordered (read straight from the store: indexes lag in transactions). */
 export function tableAxis(blockId: string, axis: Axis): string[] {
-  const orderOf = (id: string) => Number(store.getCell(axis, id, 'order') ?? 0);
+  const orderOf = (id: string) => toOrder(store.getCell(axis, id, 'order'));
   return store
     .getRowIds(axis)
     .filter((id) => store.getCell(axis, id, 'blockId') === blockId)
-    .sort((a, b) => orderOf(a) - orderOf(b) || (a < b ? -1 : 1));
+    .sort((a, b) => compareOrder(orderOf(a), a, orderOf(b), b));
 }
 
 export function getCellText(rowId: string, colId: string): string {
@@ -42,18 +41,24 @@ export function setCellText(blockId: string, rowId: string, colId: string, text:
  * Returns the new id.
  */
 export function insertTableAxis(blockId: string, axis: Axis, afterId?: string | null): string {
-  const ids = tableAxis(blockId, axis);
-  const orderOf = (id: string) => Number(store.getCell(axis, id, 'order') ?? 0);
-  let order: number;
-  if (!ids.length) order = 1;
-  else if (afterId === null) order = orderOf(ids[0]) - 1;
-  else {
-    const i = afterId === undefined ? ids.length - 1 : ids.indexOf(afterId);
-    if (i < 0 || i === ids.length - 1) order = orderOf(ids[ids.length - 1]) + 1;
-    else order = (orderOf(ids[i]) + orderOf(ids[i + 1])) / 2;
-  }
+  const orderAt = () => {
+    const ids = tableAxis(blockId, axis);
+    const orderOf = (id: string | undefined) => (id === undefined ? undefined : toOrder(store.getCell(axis, id, 'order')));
+    if (afterId === null) return orderBetween(undefined, orderOf(ids[0]));
+    const i = afterId === undefined ? -1 : ids.indexOf(afterId);
+    if (i < 0) return orderBetween(orderOf(ids[ids.length - 1]), undefined);
+    return orderBetween(orderOf(ids[i]), orderOf(ids[i + 1]));
+  };
   const id = newId();
-  store.setRow(axis, id, { blockId, order: order + jitter(), createdAt: now() });
+  store.transaction(() => {
+    let order = orderAt();
+    if (order === undefined) {
+      // No room left between the neighbours: renumber the rows/columns 1, 2, 3, … and try again.
+      tableAxis(blockId, axis).forEach((r, i) => store.setCell(axis, r, 'order', i + 1));
+      order = orderAt()!;
+    }
+    store.setRow(axis, id, { blockId, order, createdAt: now() });
+  });
   return id;
 }
 

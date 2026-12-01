@@ -6,8 +6,10 @@
  * Pasting reads the JSON first, so blocks come back exactly, in any page.
  */
 import { BlockType, ClipBlock } from '@/data/model';
+import { isDateKey } from '@/lib/dueDate';
 import { tableToMarkdown } from '@/lib/markdownTable';
 import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
+import { codeFence } from '@/lib/pasteMarkdown';
 
 // Kept from the old app name (Simple Notes) so copy/paste works between old and new versions.
 export const BLOCKS_MIME = 'application/x-simple-notes-blocks';
@@ -43,15 +45,15 @@ export function blocksToMarkdown(blocks: ClipBlock[]): string {
       } else counters.length = b.indent;
       const text = b.text.replace(/\n/g, '  \n' + pad);
       switch (b.type) {
-        case 'h1': return `# ${text}`;
-        case 'h2': return `## ${text}`;
-        case 'h3': return `### ${text}`;
+        case 'h1': return `${pad}# ${text}`;
+        case 'h2': return `${pad}## ${text}`;
+        case 'h3': return `${pad}### ${text}`;
         case 'bullet': return `${pad}- ${text}`;
         case 'numbered': return `${pad}${counters[b.indent]}. ${text}`;
         case 'todo': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}`;
         case 'task': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}${b.due ? ` (due ${b.due})` : ''}`;
         case 'quote': return `${pad}> ${text}`;
-        case 'code': return '```\n' + b.text + '\n```';
+        case 'code': return codeFence(b.text, pad);
         case 'divider': return '---';
         case 'table': return '\n' + tableToMarkdown(b.rows ?? [['']], !!b.header) + '\n'; // blank lines: parses as a table
         case 'image': return httpImage(b.image) ? `${pad}![${b.text}](${b.image})` : `${pad}[image]`;
@@ -129,6 +131,7 @@ export function readBlocks(dt: DataTransfer): ClipBlock[] | null {
     for (const b of data.blocks) {
       if (!b || !TYPES.includes(b.type) || typeof b.text !== 'string') continue;
       const block: ClipBlock = { type: b.type, text: b.text, indent: Math.max(0, Math.min(6, Number(b.indent) || 0)), checked: !!b.checked };
+      if (b.type === 'task' && isDateKey(b.due)) block.due = b.due;
       if (b.type === 'image') {
         if (typeof b.image !== 'string' || !/^(https?:\/\/|data:image\/)/i.test(b.image)) continue;
         Object.assign(block, { image: b.image, imageWidth: Number(b.imageWidth) || 1, imageAspect: Number(b.imageAspect) || 1.5 });

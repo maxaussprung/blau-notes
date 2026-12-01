@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider, useValue } from 'tinybase/ui-react';
-import { addSubpage, ensureSpaceColors, isPageAlive, liveSpaceIds, seedIfEmpty } from '@/data/model';
+import { addSubpage, ensureSpaceColors, isPageAlive, liveSpaceIds, repairTree, seedIfEmpty } from '@/data/model';
 import { startPersistence } from '@/data/persist';
 import { indexes, store } from '@/data/store';
 import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
@@ -37,6 +37,7 @@ export default function RootLayout() {
         const seeded = seedIfEmpty();
         if (seeded) localStore.setValues({ ...localStore.getValues(), pristine: true, seedSpaceId: seeded });
         ensureSpaceColors();
+        repairTree(); // leftovers of merges (sync, backup import) from older versions
         // First open of the day: back up (after sync had a moment to bring in other devices' changes).
         setTimeout(() => runDailyBackup().catch(() => {}), 4000);
         // The first real edit makes this device's data worth keeping.

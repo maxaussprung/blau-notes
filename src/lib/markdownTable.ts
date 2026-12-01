@@ -28,8 +28,8 @@ export function tableToMarkdown(rows: string[][], header: boolean): string {
   return [line(head), sep, ...body.map(line)].join('\n');
 }
 
-/** Splits one table line on unescaped pipes, dropping the optional outer pipes. */
-function splitRow(line: string): string[] {
+/** Splits one table line on unescaped pipes, dropping the optional outer pipes; cells unescaped (`<br>`, `\|`, `\\`). */
+export function splitTableRow(line: string): string[] {
   let s = line.trim();
   if (s.startsWith('|')) s = s.slice(1);
   if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
@@ -49,12 +49,18 @@ function splitRow(line: string): string[] {
   return cells.map(unescapeCell);
 }
 
-const SEPARATOR = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+/** `| --- | :-: |`, `-|-`, … (checked cell by cell: a regex over the whole line backtracks badly on long whitespace). */
+export function isSeparatorRow(line: string): boolean {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  return s.split('|').every((c) => /^:?-+:?$/.test(c.trim()));
+}
 
 /** Is this (whole, trimmed) text a single Markdown table? */
 export function looksLikeMarkdownTable(text: string): boolean {
   const lines = text.replace(/\r\n?/g, '\n').trim().split('\n');
-  return lines.length >= 2 && lines[0].includes('|') && SEPARATOR.test(lines[1].trim()) && lines.every((l) => l.includes('|'));
+  return lines.length >= 2 && lines[0].includes('|') && isSeparatorRow(lines[1]) && lines.every((l) => l.includes('|'));
 }
 
 /**
@@ -65,9 +71,9 @@ export function looksLikeMarkdownTable(text: string): boolean {
 export function parseMarkdownTable(text: string): MarkdownTable | null {
   if (!looksLikeMarkdownTable(text)) return null;
   const lines = text.replace(/\r\n?/g, '\n').trim().split('\n');
-  const head = splitRow(lines[0]);
-  const body = lines.slice(2).filter((l) => l.trim()).map(splitRow);
-  const cols = Math.max(head.length, splitRow(lines[1]).length, ...body.map((r) => r.length));
+  const head = splitTableRow(lines[0]);
+  const body = lines.slice(2).filter((l) => l.trim()).map(splitTableRow);
+  const cols = Math.max(head.length, splitTableRow(lines[1]).length, ...body.map((r) => r.length));
   const pad = (r: string[]) => Array.from({ length: cols }, (_, i) => r[i] ?? '');
   const header = head.some((c) => c !== '');
   const rows = (header ? [head, ...body] : body).map(pad);

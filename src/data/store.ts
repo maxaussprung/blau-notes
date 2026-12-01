@@ -23,6 +23,7 @@
  *             (src/data/legacyFeedback.ts) until sent to GitHub or removed.
  */
 import { createIndexes, createMergeableStore } from 'tinybase';
+import { compareOrderKeys, orderKey } from './order';
 
 export const store = createMergeableStore();
 export const indexes = createIndexes(store);
@@ -38,25 +39,33 @@ export const TABLE_ROWS = 'tableRowsByBlock';
 export const TABLE_COLS = 'tableColsByBlock';
 
 const NONE = '~';
+// Ordered by `order`, ties by row id – the same order model.ts / tables.ts compute from the store.
+const byOrder = (getCell: (cellId: string) => unknown, rowId: string) => orderKey(getCell('order'), rowId);
 
 indexes.setIndexDefinition(
   LIVE_BLOCKS,
   'blocks',
   (getCell) => (getCell('trashedAt') ? NONE : String(getCell('pageId'))),
-  'order',
+  byOrder,
+  undefined,
+  compareOrderKeys,
 );
 indexes.setIndexDefinition(
   PAGE_LINKS,
   'blocks',
   (getCell) =>
     getCell('type') === 'page' && !getCell('trashedAt') ? String(getCell('pageId')) : NONE,
-  'order',
+  byOrder,
+  undefined,
+  compareOrderKeys,
 );
 indexes.setIndexDefinition(
   TASKS,
   'blocks',
   (getCell) => (getCell('type') === 'task' && !getCell('trashedAt') ? 'all' : NONE),
-  'order',
+  byOrder,
+  undefined,
+  compareOrderKeys,
 );
-indexes.setIndexDefinition(TABLE_ROWS, 'tableRows', 'blockId', 'order');
-indexes.setIndexDefinition(TABLE_COLS, 'tableCols', 'blockId', 'order');
+indexes.setIndexDefinition(TABLE_ROWS, 'tableRows', 'blockId', byOrder, undefined, compareOrderKeys);
+indexes.setIndexDefinition(TABLE_COLS, 'tableCols', 'blockId', byOrder, undefined, compareOrderKeys);

@@ -42,6 +42,7 @@
     "test:paste": "node --experimental-strip-types --no-warnings scripts/check-paste-markdown.ts && node --experimental-strip-types --no-warnings scripts/check-paste-html.ts",
     "test:tables": "node --experimental-strip-types --no-warnings scripts/check-markdown-table.ts",
     "test:links": "node --experimental-strip-types --no-warnings scripts/check-links.ts",
+    "test:model": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-model.ts",
     "lint": "expo lint"
   },
   "private": true,

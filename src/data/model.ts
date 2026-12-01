@@ -1,9 +1,10 @@
-import { todayKey } from '@/lib/dueDate';
+import { isDateKey, todayKey } from '@/lib/dueDate';
 import { newId } from '@/lib/id';
 import { linkMarkdown, linksToPage, matchScore, pageHref, pageLinkIds } from '@/lib/links';
 import { SPACE_COLOR_IDS, SpaceColor } from '@/ui/spaceColors';
+import { compareOrder, MIN_GAP, orderBetween as between, toOrder } from './order';
 import { LIVE_BLOCKS, indexes, store } from './store';
-import { deleteTableData, fillTable, tableText } from './tables';
+import { deleteTableData, fillTable, insertTableAxis, tableAxis, tableText } from './tables';
 
 export * from './tables';
 export { linkMarkdown, pageHref, pageIdOf, pageLinkIds, wrapLink } from '@/lib/links';
@@ -96,7 +97,8 @@ export function isPageAlive(pageId: string, depth = 0): boolean {
     return !!space.rootPageId && !space.trashedAt;
   }
   const parent = getBlock(page.parentBlockId);
-  if (!parent || parent.trashedAt) return false;
+  // The owner block must point back (a merge can leave a page whose block now owns another page).
+  if (!parent || parent.trashedAt || parent.type !== 'page' || parent.childPageId !== pageId) return false;
   return isPageAlive(parent.pageId, depth + 1);
 }
 
@@ -186,21 +188,46 @@ function deletePageTree(pageId: string) {
 
 // ---------- blocks ----------
 
-/** Live block ids of a page read straight from the store (indexes lag inside transactions). */
+const orderOf = (id: string) => toOrder(store.getCell('blocks', id, 'order'));
+const byOrder = (a: string, b: string) => compareOrder(orderOf(a), a, orderOf(b), b);
+
+/** Live block ids of a page read straight from the store (indexes lag inside transactions). Ties by id, like the index. */
 function orderedIds(pageId: string): string[] {
   return store
     .getRowIds('blocks')
     .filter((id) => store.getCell('blocks', id, 'pageId') === pageId && !store.getCell('blocks', id, 'trashedAt'))
-    .sort((a, b) => Number(store.getCell('blocks', a, 'order')) - Number(store.getCell('blocks', b, 'order')));
+    .sort(byOrder);
+}
+
+/**
+ * Orders 1, 2, 3, … for all blocks of a page (trashed ones too, so they restore in place), keeping their
+ * order. Used when there's no room left between two neighbours – rare, and deterministic across devices.
+ */
+function renumberPage(pageId: string) {
+  store.transaction(() => {
+    store
+      .getRowIds('blocks')
+      .filter((id) => store.getCell('blocks', id, 'pageId') === pageId)
+      .sort(byOrder)
+      .forEach((id, i) => {
+        if (orderOf(id) !== i + 1) store.setCell('blocks', id, 'order', i + 1);
+      });
+  });
 }
 
 function orderBetween(pageId: string, afterId: string | null): number {
-  const ids = orderedIds(pageId);
-  const orderOf = (id: string) => Number(store.getCell('blocks', id, 'order') ?? 0);
-  if (afterId === null) return ids.length ? orderOf(ids[0]) - 1 : 1;
-  const idx = ids.indexOf(afterId);
-  if (idx === -1 || idx === ids.length - 1) return (ids.length ? orderOf(ids[ids.length - 1]) : 0) + 1;
-  return (orderOf(ids[idx]) + orderOf(ids[idx + 1])) / 2;
+  const at = () => {
+    const ids = orderedIds(pageId);
+    const o = (id: string | undefined) => (id === undefined ? undefined : orderOf(id));
+    if (afterId === null) return between(undefined, o(ids[0]));
+    const idx = ids.indexOf(afterId);
+    if (idx === -1) return between(o(ids[ids.length - 1]), undefined);
+    return between(o(ids[idx]), o(ids[idx + 1]));
+  };
+  const order = at();
+  if (order !== undefined) return order;
+  renumberPage(pageId);
+  return at()!;
 }
 
 /**
@@ -221,7 +248,9 @@ export function addBlock(pageId: string, afterId: string | null | undefined, par
 
 export function updateBlock(id: string, partial: Partial<Block>) {
   if (!store.hasRow('blocks', id)) return;
-  store.setPartialRow('blocks', id, { ...(partial as any), updatedAt: now() });
+  // A due date belongs to the to-do: turning it into something else drops it (it doesn't come back later).
+  const dropDue = partial.type && partial.type !== 'task' && partial.due === undefined && store.getCell('blocks', id, 'due');
+  store.setPartialRow('blocks', id, { ...(partial as any), ...(dropDue ? { due: '' } : {}), updatedAt: now() });
 }
 
 /** Remove a block that was never meaningful (e.g. merged away while typing). */
@@ -298,8 +327,11 @@ export function trashBlock(id: string) {
 export function restoreBlock(id: string) {
   const b = getBlock(id);
   if (!b) return;
-  // Put it back at its original position if possible – order is preserved.
-  updateBlock(id, { trashedAt: 0 });
+  // Back at its original position – unless a block inserted meanwhile took its order: then right after that one.
+  const live = orderedIds(b.pageId).filter((x) => x !== id);
+  if (!live.some((x) => orderOf(x) === b.order)) return updateBlock(id, { trashedAt: 0 });
+  const prev = live.filter((x) => orderOf(x) <= b.order).pop() ?? null;
+  store.transaction(() => updateBlock(id, { trashedAt: 0, order: orderBetween(b.pageId, prev) }));
 }
 
 export function deleteBlockForever(id: string) {
@@ -313,10 +345,11 @@ export function moveBlock(id: string, dir: -1 | 1) {
   const i = ids.indexOf(id);
   const j = i + dir;
   if (i < 0 || j < 0 || j >= ids.length) return;
-  const other = getBlock(ids[j])!;
   store.transaction(() => {
-    updateBlock(id, { order: other.order });
-    updateBlock(ids[j], { order: b.order });
+    if (orderOf(id) === orderOf(ids[j])) renumberPage(b.pageId); // equal orders can't be swapped
+    const [mine, other] = [orderOf(id), orderOf(ids[j])];
+    updateBlock(id, { order: other });
+    updateBlock(ids[j], { order: mine });
   });
 }
 
@@ -343,14 +376,21 @@ export function moveGroup(group: string[], beforeId: string | null) {
   const ids = orderedIds(first.pageId).filter((id) => !group.includes(id));
   const at = beforeId ? ids.indexOf(beforeId) : ids.length;
   if (at < 0) return;
-  const orderOf = (id: string | undefined) => (id ? getBlock(id)!.order : undefined);
-  const prevOrder = orderOf(ids[at - 1]);
-  const nextOrder = orderOf(ids[at]);
-  const lo = prevOrder ?? (nextOrder !== undefined ? nextOrder - group.length - 1 : 0);
-  const hi = nextOrder ?? lo + group.length + 1;
+  const bounds = () => {
+    const o = (id: string | undefined) => (id ? orderOf(id) : undefined);
+    const prevOrder = o(ids[at - 1]);
+    const nextOrder = o(ids[at]);
+    const lo = prevOrder ?? (nextOrder !== undefined ? nextOrder - group.length - 1 : 0);
+    return [lo, nextOrder ?? lo + group.length + 1];
+  };
   const prevIndent = ids[at - 1] ? getBlock(ids[at - 1])!.indent : -1;
   const shift = Math.min(first.indent, prevIndent + 1) - first.indent;
   store.transaction(() => {
+    let [lo, hi] = bounds();
+    if (!((hi - lo) / (group.length + 1) > MIN_GAP)) {
+      renumberPage(first.pageId);
+      [lo, hi] = bounds();
+    }
     group.forEach((id, i) => {
       const b = getBlock(id)!;
       updateBlock(id, {
@@ -364,7 +404,7 @@ export function moveGroup(group: string[], beforeId: string | null) {
 /** Move a block (and a sub-page with its whole tree) to another page. */
 export function moveBlockToPage(id: string, targetPageId: string) {
   const b = getBlock(id);
-  if (!b || b.pageId === targetPageId) return;
+  if (!b || b.pageId === targetPageId || !isPageAlive(targetPageId)) return;
   // Prevent moving a page into itself or its own descendants.
   if (b.childPageId && pagePath(targetPageId).includes(b.childPageId)) return;
   const targetSpace = spaceOf(targetPageId) ?? '';
@@ -397,7 +437,7 @@ function wouldNest(blockIds: string[], targetPageId: string) {
 /** Move blocks (keeping order and relative indent) to the end of another page. */
 export function moveBlocksToPage(ids: string[], targetPageId: string): boolean {
   const group = expandSelection(ids);
-  if (!group.length || wouldNest(group, targetPageId)) return false;
+  if (!group.length || wouldNest(group, targetPageId) || !isPageAlive(targetPageId)) return false;
   const minIndent = Math.min(...group.map((id) => getBlock(id)!.indent));
   const targetSpace = spaceOf(targetPageId) ?? '';
   store.transaction(() => {
@@ -535,7 +575,8 @@ export function insertPasted(id: string, before: string, after: string, pasted: 
       // Empty text block: it becomes the first pasted block.
       rest.shift();
       updateBlock(id, {
-        type: head.type, text: head.text, indent: cur.indent + head.indent, checked: !!head.checked,
+        type: head.type, text: head.text, indent: Math.min(MAX_INDENT, cur.indent + head.indent), checked: !!head.checked,
+        ...(head.type === 'task' && isDateKey(head.due) ? { due: head.due } : {}),
         ...(head.image ? { image: head.image, imageWidth: 1, imageAspect: 1.5 } : {}),
         ...(head.type === 'table' ? { tableHeader: !!head.header } : {}),
       });
@@ -550,6 +591,7 @@ export function insertPasted(id: string, before: string, after: string, pasted: 
     for (const b of rest) {
       last = addBlock(cur.pageId, last, {
         type: b.type, text: b.text, indent: Math.min(MAX_INDENT, cur.indent + b.indent), checked: !!b.checked,
+        ...(b.type === 'task' && isDateKey(b.due) ? { due: b.due } : {}),
         ...(b.image ? { image: b.image, imageWidth: 1, imageAspect: 1.5 } : {}),
         ...(b.type === 'table' ? { tableHeader: !!b.header } : {}),
       });
@@ -595,12 +637,14 @@ export function clipBlocks(ids: string[]): ClipBlock[] {
  * Paste copied blocks after `afterId` (null = top of the page), indented relative to `baseIndent`.
  * A page has exactly one owner block, so sub-pages are never duplicated: one that was cut (its
  * block is still in the Trash) moves here; otherwise it becomes a text line linking to it (`page:`).
+ * A cut page pasted into itself or one of its own sub-pages is skipped (`nested`) and stays in the Trash.
  */
 export function pasteClipBlocks(
   pageId: string, afterId: string | null, items: ClipBlock[], baseIndent: number,
-): { ids: string[]; asTitles: number } {
+): { ids: string[]; asTitles: number; nested: number } {
   const ids: string[] = [];
   let asTitles = 0;
+  let nested = 0;
   store.transaction(() => {
     let last = afterId;
     const targetSpace = spaceOf(pageId) ?? '';
@@ -608,10 +652,15 @@ export function pasteClipBlocks(
       const indent = Math.max(0, Math.min(MAX_INDENT, baseIndent + it.indent));
       if (it.type === 'page' || it.subpage) {
         const cut = it.subpage ? getBlock(it.subpage.blockId) : undefined;
-        if (cut && cut.trashedAt && cut.type === 'page' && cut.childPageId === it.subpage!.pageId && !wouldNest([it.subpage!.blockId], pageId)) {
+        const isCut = !!cut && !!cut.trashedAt && cut.type === 'page' && cut.childPageId === it.subpage!.pageId;
+        if (isCut && wouldNest([it.subpage!.blockId], pageId)) {
+          nested++;
+          continue;
+        }
+        if (isCut) {
           const id = it.subpage!.blockId;
           updateBlock(id, { pageId, indent, trashedAt: 0, order: orderBetween(pageId, last) });
-          setSpaceRecursive(cut.childPageId, targetSpace);
+          setSpaceRecursive(cut!.childPageId, targetSpace);
           ids.push((last = id));
           continue;
         }
@@ -629,13 +678,13 @@ export function pasteClipBlocks(
         type: it.type, text: it.text, indent, checked: !!it.checked,
         ...(it.type === 'image' ? { image: it.image ?? '', imageWidth: it.imageWidth ?? 1, imageAspect: it.imageAspect ?? 1.5 } : {}),
         ...(it.type === 'table' ? { tableHeader: !!it.header } : {}),
-        ...(it.type === 'task' && it.due ? { due: it.due } : {}),
+        ...(it.type === 'task' && isDateKey(it.due) ? { due: it.due } : {}),
       });
       fillPastedTable(last, it);
       ids.push(last);
     }
   });
-  return { ids, asTitles };
+  return { ids, asTitles, nested };
 }
 
 function setSpaceRecursive(pageId: string, spaceId: string) {
@@ -652,6 +701,194 @@ export function emptyTrash() {
     for (const id of store.getRowIds('blocks')) if (store.getCell('blocks', id, 'trashedAt')) removeBlock(id);
     for (const id of store.getRowIds('spaces')) if (store.getCell('spaces', id, 'trashedAt')) deleteSpaceForever(id);
   });
+}
+
+// ---------- repair after merges (sync, backup import) ----------
+
+/** Page that collects blocks whose page no longer exists (fixed ids: devices repairing at once write the same rows). */
+const RECOVERED_PAGE = 'recoveredBlocksPage';
+const RECOVERED_BLOCK = 'recoveredBlocksOwner';
+
+/**
+ * Restores the tree invariants a merge of two devices' changes can break, without losing content:
+ * - a sub-page whose owner block no longer points back (both devices turned the same block into a page) or
+ *   is gone gets a new `page` block – right after the old owner, else at the end of its space's root page;
+ * - a page block whose page is gone becomes an empty text block; a second block owning the same page is dropped;
+ * - blocks whose page is gone move to a "Recovered blocks" page; sub-page cycles (crossed moves) are cut;
+ * - spaces without a root page get an empty one; spaceIds follow the tree; equal block orders are renumbered.
+ * Idempotent. Rows it creates get ids derived from what they repair, so concurrent repairs converge.
+ * Returns the number of fixes.
+ */
+export function repairTree(): number {
+  let fixes = 0;
+  const str = (t: string, id: string, c: string) => String(store.getCell(t, id, c) ?? '');
+  store.transaction(() => {
+    // Spaces and their root pages.
+    for (const s of store.getRowIds('spaces')) {
+      const root = str('spaces', s, 'rootPageId');
+      if (!root) {
+        store.delRow('spaces', s);
+        fixes++;
+      } else if (!store.hasRow('pages', root)) {
+        store.setRow('pages', root, { spaceId: s, parentBlockId: '', title: '', createdAt: now(), updatedAt: now() });
+        fixes++;
+      } else if (str('pages', root, 'parentBlockId')) {
+        store.setCell('pages', root, 'parentBlockId', '');
+        fixes++;
+      }
+    }
+    const rootOf = new Map(store.getRowIds('spaces').map((s) => [str('spaces', s, 'rootPageId'), s]));
+    const anyRoot = () => {
+      const s = liveSpaceIds()[0] ?? store.getRowIds('spaces')[0];
+      if (s) return str('spaces', s, 'rootPageId');
+      const created = createSpace('Recovered');
+      rootOf.set(created.rootPageId, created.spaceId);
+      return created.rootPageId;
+    };
+    const rootFor = (pageId: string) => {
+      const s = str('pages', pageId, 'spaceId');
+      const root = str('spaces', s, 'rootPageId');
+      return root && store.hasRow('pages', root) ? root : anyRoot();
+    };
+    /** A new owner block for `pageId` in `inPage`, after `afterId` (undefined = end). */
+    const adopt = (pageId: string, inPage: string, afterId?: string) => {
+      const id = store.hasRow('blocks', `${pageId}-owner`) ? newId() : `${pageId}-owner`;
+      store.setRow('blocks', id, {
+        pageId: inPage, type: 'page', text: '', checked: false, indent: 0, childPageId: pageId, image: '',
+        imageWidth: 1, imageAspect: 1.5, trashedAt: 0, createdAt: now(), updatedAt: now(),
+        order: orderBetween(inPage, afterId && store.getCell('blocks', afterId, 'pageId') === inPage ? afterId : '__end__'),
+      });
+      store.setCell('pages', pageId, 'parentBlockId', id);
+      fixes++;
+    };
+
+    // Loose root pages (no parent, no space) become sub-pages of their space's root.
+    for (const p of store.getRowIds('pages')) {
+      if (!str('pages', p, 'parentBlockId') && !rootOf.has(p)) adopt(p, rootFor(p));
+    }
+
+    // Blocks whose page is gone → "Recovered blocks".
+    const lost = store.getRowIds('blocks').filter((b) => !store.hasRow('pages', str('blocks', b, 'pageId')));
+    if (lost.length) {
+      if (!store.hasRow('pages', RECOVERED_PAGE)) {
+        store.setRow('pages', RECOVERED_PAGE, { spaceId: '', parentBlockId: '', title: 'Recovered blocks', createdAt: now(), updatedAt: now() });
+      }
+      if (!str('pages', RECOVERED_PAGE, 'parentBlockId') || !store.hasRow('blocks', str('pages', RECOVERED_PAGE, 'parentBlockId'))) {
+        const root = anyRoot();
+        const owner = RECOVERED_BLOCK;
+        store.setRow('blocks', owner, {
+          pageId: root, type: 'page', text: '', checked: false, indent: 0, childPageId: RECOVERED_PAGE, image: '',
+          imageWidth: 1, imageAspect: 1.5, trashedAt: 0, createdAt: now(), updatedAt: now(), order: orderBetween(root, '__end__'),
+        });
+        store.setCell('pages', RECOVERED_PAGE, 'parentBlockId', owner);
+      }
+      for (const b of lost.sort(byOrder)) {
+        store.setPartialRow('blocks', b, { pageId: RECOVERED_PAGE, indent: 0, order: orderBetween(RECOVERED_PAGE, '__end__') });
+        fixes++;
+      }
+    }
+
+    // Sub-pages: exactly one owner block that points back.
+    const owners = new Map<string, string[]>();
+    for (const b of store.getRowIds('blocks')) {
+      const child = str('blocks', b, 'childPageId');
+      if (child) owners.set(child, [...(owners.get(child) ?? []), b]);
+    }
+    for (const p of store.getRowIds('pages')) {
+      if (rootOf.has(p)) continue;
+      const parent = str('pages', p, 'parentBlockId');
+      if (owners.get(p)?.includes(parent)) continue;
+      const candidates = (owners.get(p) ?? [])
+        .filter((b) => str('blocks', b, 'type') === 'page')
+        .sort((a, b) => Number(!!store.getCell('blocks', a, 'trashedAt')) - Number(!!store.getCell('blocks', b, 'trashedAt')) || (a < b ? -1 : 1));
+      if (candidates.length) {
+        store.setCell('pages', p, 'parentBlockId', candidates[0]);
+        fixes++;
+      } else if (store.hasRow('blocks', parent)) adopt(p, str('blocks', parent, 'pageId'), parent);
+      else adopt(p, rootFor(p));
+    }
+    for (const b of store.getRowIds('blocks')) {
+      const child = str('blocks', b, 'childPageId');
+      const isPage = str('blocks', b, 'type') === 'page';
+      if (!child) {
+        if (isPage) {
+          store.setPartialRow('blocks', b, { type: 'text', updatedAt: now() });
+          fixes++;
+        }
+      } else if (!store.hasRow('pages', child)) {
+        store.setPartialRow('blocks', b, { type: 'text', childPageId: '', updatedAt: now() });
+        fixes++;
+      } else if (str('pages', child, 'parentBlockId') !== b) {
+        // Another block owns this page: this one is a leftover duplicate (page blocks hold no text).
+        if (isPage) store.delRow('blocks', b);
+        else store.setPartialRow('blocks', b, { childPageId: '', updatedAt: now() });
+        fixes++;
+      } else if (!isPage) {
+        store.setPartialRow('blocks', b, { type: 'page', updatedAt: now() });
+        fixes++;
+      }
+    }
+
+    // Cycles (two devices moved pages into each other): move the owner block to the space's root.
+    for (const p of store.getRowIds('pages')) {
+      const seen = new Set<string>();
+      let cur = p;
+      while (cur && !rootOf.has(cur) && !seen.has(cur)) {
+        seen.add(cur);
+        cur = str('blocks', str('pages', cur, 'parentBlockId'), 'pageId');
+      }
+      if (cur && seen.has(cur)) {
+        const owner = str('pages', cur, 'parentBlockId');
+        const root = rootFor(cur);
+        store.setPartialRow('blocks', owner, { pageId: root, indent: 0, order: orderBetween(root, '__end__') });
+        fixes++;
+      }
+    }
+
+    // spaceId follows the tree.
+    for (const p of store.getRowIds('pages')) {
+      const space = rootOf.get(pagePath(p)[0]);
+      if (space && str('pages', p, 'spaceId') !== space) {
+        store.setCell('pages', p, 'spaceId', space);
+        fixes++;
+      }
+    }
+
+    // Equal orders among a page's live blocks (two devices inserted at the same spot).
+    const seenOrders = new Map<string, Set<number>>();
+    const tied = new Set<string>();
+    for (const b of store.getRowIds('blocks')) {
+      if (store.getCell('blocks', b, 'trashedAt')) continue;
+      const p = str('blocks', b, 'pageId');
+      const set = seenOrders.get(p) ?? seenOrders.set(p, new Set()).get(p)!;
+      if (set.has(orderOf(b))) tied.add(p);
+      set.add(orderOf(b));
+    }
+    for (const p of tied) {
+      renumberPage(p);
+      fixes++;
+    }
+
+    // Table blocks keep at least one row and column; rows/columns/cells of vanished blocks go.
+    for (const t of ['tableRows', 'tableCols', 'tableCells']) {
+      for (const r of store.getRowIds(t)) {
+        if (!store.hasRow('blocks', str(t, r, 'blockId'))) {
+          store.delRow(t, r);
+          fixes++;
+        }
+      }
+    }
+    for (const b of store.getRowIds('blocks')) {
+      if (str('blocks', b, 'type') !== 'table') continue;
+      for (const axis of ['tableRows', 'tableCols'] as const) {
+        if (!tableAxis(b, axis).length) {
+          insertTableAxis(b, axis);
+          fixes++;
+        }
+      }
+    }
+  });
+  return fixes;
 }
 
 // ---------- first run ----------

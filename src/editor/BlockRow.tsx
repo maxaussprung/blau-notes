@@ -335,10 +335,11 @@ export const BlockRow = memo(function BlockRow({
     const b = getBlock(id);
     if (!b) return;
     const r = pasteClipBlocks(b.pageId, id, items, b.indent);
-    if (empty && type === 'text') removeBlock(id);
+    if (empty && type === 'text' && r.ids.length) removeBlock(id);
     const last = getBlock(r.ids[r.ids.length - 1] ?? '');
     editor.setFocus(last && isTextType(last.type) ? focusReq(r.ids[r.ids.length - 1], 'end') : null);
-    if (r.asTitles) editor.notify(`${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} pasted as a link.`);
+    if (r.nested) editor.notify('A page can’t be pasted into itself or one of its sub-pages – it stays in the Trash.');
+    else if (r.asTitles) editor.notify(`${r.asTitles} sub-page${r.asTitles === 1 ? '' : 's'} pasted as a link.`);
   }
 
   function pasteBlocks(blocks: PasteBlock[], before: string, after: string) {

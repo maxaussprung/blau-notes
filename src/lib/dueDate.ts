@@ -13,17 +13,23 @@ export const MONTH_NAMES = [
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-export const isDateKey = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+/** A real calendar date as 'YYYY-MM-DD' (not '2026-02-31' or '2026-13-01'). */
+export function isDateKey(s: unknown): s is string {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  return dateKey(fromKey(s)) === s;
+}
 
 /** Local calendar date → 'YYYY-MM-DD'. */
 export function dateKey(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${String(d.getFullYear()).padStart(4, '0')}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 /** 'YYYY-MM-DD' → a local Date at noon (safe across DST changes). */
 export function fromKey(key: string): Date {
   const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, m - 1, d, 12);
+  const date = new Date(2000, m - 1, d, 12);
+  date.setFullYear(y, m - 1, d); // `new Date(99, …)` would mean 1999
+  return date;
 }
 
 export const todayKey = (now = new Date()) => dateKey(now);

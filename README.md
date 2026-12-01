@@ -113,7 +113,10 @@ accept both names) and the blocks clipboard MIME type.
   `tableRows` / `tableCols` / `tableCells` (table blocks' content, merged per cell – `src/data/tables.ts`) (plus legacy
   `feedback` rows from older versions, listed on the Feedback screen until sent to GitHub or removed).
 - `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web.
-- `src/data/model.ts` – all data operations (create, move, trash, restore, …).
+- `src/data/model.ts` – all data operations (create, move, trash, restore, …). `repairTree()` restores the tree
+  invariants after merges (sync, backup import): orphaned sub-pages get a new owner block, nothing is dropped.
+- `src/data/order.ts` – fractional `order`s (midpoint inserts, renumbered when the gap runs out, ties by id).
+- `npm run test:model` – data-model assertions + seeded fuzz run (`scripts/test-model.ts`).
 - `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.
 
 - `server/` – self-hosted sync server (Node, TinyBase WsServer + SQLite). One isolated store per
