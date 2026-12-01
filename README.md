@@ -1,3 +1,5 @@
+<img src="assets/icon.png" alt="Blau Notes icon: a blue tit sitting on a note card" width="96" height="96" align="right">
+
 # Blau Notes
 
 A minimal, block-based notes app (Notion-style) for mobile and desktop, built with Expo / React Native.
