@@ -3,11 +3,12 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { Backup } from '@/data/backup';
+import { isAutoBackupName } from './backupNames';
 
 type Rows = Record<string, Record<string, string | number | boolean>>;
 type Result = { ok: true; location: string } | { ok: false; reason: string };
 
-const FOLDER_LABEL = 'Files app → Notes → Backups';
+const FOLDER_LABEL = 'Files app → Blau Notes → Backups';
 
 function backupDir() {
   const dir = new Directory(Paths.document, 'Backups');
@@ -67,7 +68,7 @@ export async function writeToBackupFolder(json: string, name: string, keep: numb
   writeFile(dir, name, json);
   const autos = dir
     .list()
-    .filter((e): e is File => e instanceof File && e.name.startsWith('simple-notes-auto-'))
+    .filter((e): e is File => e instanceof File && isAutoBackupName(e.name))
     .sort((a, b) => b.name.localeCompare(a.name));
   for (const old of autos.slice(keep)) old.delete();
   return { ok: true, location: FOLDER_LABEL };

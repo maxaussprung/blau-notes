@@ -4,6 +4,8 @@
 //  - Other browsers: no folder access – backups are downloaded instead.
 import * as DocumentPicker from 'expo-document-picker';
 import type { Backup } from '@/data/backup';
+import { isAutoBackupName } from './backupNames';
+import { APP_NAME } from '@/config';
 import { localStore } from '@/data/local';
 import { isDesktopApp } from './openUrl';
 
@@ -19,7 +21,7 @@ export const folderKind: FolderKind = isDesktopApp ? 'desktop' : hasFsAccess ? '
 
 function handleDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('notes-app-handles', 1);
+    const req = indexedDB.open('notes-app-handles', 1) /* old name kept: holds the chosen backup folder */;
     req.onupgradeneeded = () => req.result.createObjectStore('kv');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -60,7 +62,7 @@ const join = (dir: string, name: string) => `${dir.replace(/[\\/]+$/, '')}/${nam
 async function pruneDesktop(dir: string, keep: number) {
   const entries: { name: string; isFile: boolean }[] = await tauri().fs.readDir(dir);
   const autos = entries
-    .filter((e) => e.isFile && e.name.startsWith('simple-notes-auto-'))
+    .filter((e) => e.isFile && isAutoBackupName(e.name))
     .map((e) => e.name)
     .sort()
     .reverse();
@@ -70,7 +72,7 @@ async function pruneDesktop(dir: string, keep: number) {
 async function pruneBrowser(handle: any, keep: number) {
   const names: string[] = [];
   for await (const [name, entry] of handle.entries()) {
-    if (entry.kind === 'file' && name.startsWith('simple-notes-auto-')) names.push(name);
+    if (entry.kind === 'file' && isAutoBackupName(name)) names.push(name);
   }
   names.sort().reverse();
   for (const name of names.slice(keep)) await handle.removeEntry(name);
@@ -131,6 +133,7 @@ export async function chooseFolder(): Promise<string | null> {
   }
   if (folderKind === 'browser') {
     try {
+      // Keeps the old app name: the browser remembers the last folder per id.
       const handle = await (window as any).showDirectoryPicker({ id: 'simple-notes-backups', mode: 'readwrite' });
       await setHandle(handle);
       localStore.setValue('backupDirLabel', handle.name);
@@ -169,7 +172,7 @@ export async function exportFile(json: string, name: string): Promise<Result> {
     const path = await tauri().dialog.save({
       title: 'Save backup',
       defaultPath: desktopDir() ? join(desktopDir(), name) : name,
-      filters: [{ name: 'Simple Notes backup', extensions: ['json'] }],
+      filters: [{ name: `${APP_NAME} backup`, extensions: ['json'] }],
     });
     if (!path) return { ok: false, reason: 'cancelled' };
     await tauri().fs.writeTextFile(String(path), json);

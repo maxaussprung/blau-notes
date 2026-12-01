@@ -1,6 +1,8 @@
+import Constants from 'expo-constants';
 import React, { useEffect, useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useValue } from 'tinybase/ui-react';
+import { APP_NAME } from '@/config';
 import { LOCAL, localStore, STATUS } from '@/data/local';
 import { BackupSection } from '@/ui/BackupSection';
 import { Header } from '@/ui/Header';
@@ -127,6 +129,12 @@ export default function SettingsScreen() {
           Disconnecting keeps all notes on this device. The access key is stored only on this device.
         </Text>
         <BackupSection />
+
+        <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 32 }}>About</Text>
+        <Text style={{ color: t.muted, fontSize: 14, marginTop: 4 }}>
+          {APP_NAME} {Constants.expoConfig?.version ?? ''} – small and colourful, like the Blaumeise it is named after.
+          Only what you need to take notes.
+        </Text>
       </ScrollView>
     </View>
   );

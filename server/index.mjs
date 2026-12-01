@@ -1,4 +1,4 @@
-// Notes sync server: hosts the web app and syncs each user's notes over WebSockets.
+// Blau Notes sync server: hosts the web app and syncs each user's notes over WebSockets.
 //
 //   node index.mjs                    start the server
 //   node index.mjs add-user <name>    create a user and print their access key
@@ -174,7 +174,7 @@ const wsServer = createWsServer(new WebSocketServer({ server, maxPayload: 32 * 1
 
 server.listen(PORT, () => {
   const users = Object.keys(loadUsers());
-  console.log(`Notes server on :${PORT} · data ${DATA_DIR} · web ${WEB_DIR}`);
+  console.log(`Blau Notes server on :${PORT} · data ${DATA_DIR} · web ${WEB_DIR}`);
   if (!users.length) console.log('No users yet. Create one with: node index.mjs add-user <name>');
 });
 

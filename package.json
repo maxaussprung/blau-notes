@@ -1,5 +1,6 @@
 {
-  "name": "notes-app",
+  "name": "blau-notes",
+  "description": "Blau Notes – a small, colourful, block-based notes app",
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {

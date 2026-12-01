@@ -1,10 +1,11 @@
 [package]
+# Crate name kept from the old app name (Simple Notes); users see productName in tauri.conf.json.
 name = "simple-notes"
 version = "0.1.0"
-description = "Simple Notes desktop app"
+description = "Blau Notes desktop app"
 authors = ["Maximilian Aussprung"]
 license = "AGPL-3.0-or-later"
-repository = "https://github.com/maxaussprung/simple-notes"
+repository = "https://github.com/maxaussprung/blau-notes"
 edition = "2024"
 rust-version = "1.90"
 

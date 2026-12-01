@@ -18,8 +18,14 @@ const TABLES = ['spaces', 'pages', 'blocks', 'tableRows', 'tableCols', 'tableCel
 const KEEP_AUTO_BACKUPS = 30;
 
 type Rows = Record<string, Record<string, string | number | boolean>>;
+
+// The app was called Simple Notes before it became Blau Notes. Backups keep `app: 'simple-notes'` as their format
+// magic so older versions can still import new backups; imports accept both names.
+const BACKUP_MAGIC = 'simple-notes';
+const ACCEPTED_MAGIC = [BACKUP_MAGIC, 'blau-notes'];
+
 export type Backup = {
-  app: 'simple-notes';
+  app: typeof BACKUP_MAGIC;
   format: number;
   createdAt: string;
   tables: Partial<Record<(typeof TABLES)[number], Rows>>;
@@ -41,7 +47,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 export function backupFileName(kind: 'auto' | 'manual' | 'before-import', d = new Date()) {
-  return `simple-notes-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
+  return `blau-notes-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
 }
 
 export async function createBackup(): Promise<Backup> {
@@ -50,7 +56,7 @@ export async function createBackup(): Promise<Backup> {
   for (const t of TABLES) tables[t] = all[t] ?? {};
   const images = await io.collectImages(tables.blocks ?? {});
   return {
-    app: 'simple-notes',
+    app: BACKUP_MAGIC,
     format: BACKUP_FORMAT,
     createdAt: new Date().toISOString(),
     tables,
@@ -81,8 +87,8 @@ export function parseBackup(text: string): { ok: true; backup: Backup; summary: 
   } catch {
     return { ok: false, error: 'This file is not valid JSON.' };
   }
-  if (!data || data.app !== 'simple-notes' || typeof data.tables !== 'object') {
-    return { ok: false, error: 'This is not a Simple Notes backup.' };
+  if (!data || !ACCEPTED_MAGIC.includes(data.app) || typeof data.tables !== 'object') {
+    return { ok: false, error: 'This is not a Blau Notes backup.' };
   }
   if (typeof data.format !== 'number' || data.format > BACKUP_FORMAT) {
     return { ok: false, error: 'This backup was made by a newer version of the app. Please update first.' };

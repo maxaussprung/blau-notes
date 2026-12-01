@@ -9,6 +9,7 @@ import { BlockType, ClipBlock } from '@/data/model';
 import { tableToMarkdown } from '@/lib/markdownTable';
 import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 
+// Kept from the old app name (Simple Notes) so copy/paste works between old and new versions.
 export const BLOCKS_MIME = 'application/x-simple-notes-blocks';
 const ATTR = 'data-simple-notes-blocks';
 const TYPES: BlockType[] = ['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'task', 'quote', 'code', 'divider', 'image', 'table', 'page'];

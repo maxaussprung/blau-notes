@@ -52,7 +52,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'Simple Notes ${{ github.ref_name }}'
-          releaseBody: 'Desktop builds of Simple Notes. See the README for details.'
+          releaseName: 'Blau Notes ${{ github.ref_name }}'
+          releaseBody: 'Desktop builds of Blau Notes. See the README for details.'
           releaseDraft: true
           args: ${{ matrix.args }}

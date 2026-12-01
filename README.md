@@ -1,6 +1,7 @@
-# Notes
+# Blau Notes
 
 A minimal, block-based notes app (Notion-style) for mobile and desktop, built with Expo / React Native.
+Named after the *Blaumeise* (blue tit): small and colourful. Only the features you need – and a little playful.
 Offline-first today, designed for sync and a native desktop app later.
 
 ## Dev setup
@@ -38,6 +39,12 @@ mise run desktop:build  # release build → src-tauri/target/release/bundle/
 Pushing a version tag (`git tag v1.0.0 && git push origin v1.0.0`) builds installers for
 macOS (universal), Windows and Linux on GitHub Actions and attaches them to a draft release.
 
+The app used to be called Simple Notes (and Notes). Identifiers that existing installs and data depend on keep the old
+names on purpose: the Tauri `identifier` (`com.maxaussprung.simplenotes` – it decides where the desktop app stores
+notes), the Windows MSI `upgradeCode` (pinned to the value derived from the old product name so installers upgrade in
+place), the iOS/Android ids, Expo `slug`/`scheme`, IndexedDB names, the backup magic `app: "simple-notes"` (imports
+accept both names) and the blocks clipboard MIME type.
+
 ## Concepts
 
 - **Space** – a workspace. Each space *is* a root page (the space's name is the root page's title).
@@ -53,10 +60,10 @@ macOS (universal), Windows and Linux on GitHub Actions and attaches them to a dr
 - **Space checkbox** – a checkbox that also appears in the global **To-dos** view (sidebar), grouped by space and page.
   Completed ones are hidden by default (toggle "Show completed").
 - **Backups** – Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder
-  (iOS: Files app → Notes → Backups; desktop/Chromium: a folder you choose). Keeps the last 30.
+  (iOS: Files app → Blau Notes → Backups; desktop/Chromium: a folder you choose). Keeps the last 30.
 - **Trash** – deleting a block, sub-page or space moves it to the Trash; restoring brings it back in place with
   everything inside.
-- **Feedback** – a form for [GitHub Issues](https://github.com/maxaussprung/simple-notes/issues) (Feedback in the
+- **Feedback** – a form for [GitHub Issues](https://github.com/maxaussprung/blau-notes/issues) (Feedback in the
   sidebar, its ＋, ⌘/Ctrl+Shift+I, or Send Feedback… in the desktop menu). Pick bug, feature, accessibility or
   question; it opens the matching issue form (`.github/ISSUE_TEMPLATE/`) prefilled in the browser. Nothing is stored in
   the app. "Include app info" (on for bugs) attaches a technical snapshot – version, platform, window, theme,

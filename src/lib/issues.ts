@@ -11,7 +11,7 @@ export type IssueKind = 'bug' | 'feature' | 'accessibility' | 'question' | 'docu
 
 /**
  * One per GitHub label an issue form applies – name, colour and description exactly as on
- * github.com/maxaussprung/simple-notes/labels, so the app and GitHub use the same tags.
+ * github.com/maxaussprung/blau-notes/labels, so the app and GitHub use the same tags.
  * Maintainer-only labels (duplicate, invalid, wontfix, good first issue, help wanted) aren't offered.
  */
 export const ISSUE_KINDS: { kind: IssueKind; label: string; color: string; description: string; template: string }[] = [

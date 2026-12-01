@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Simple Notes",
+  "productName": "Blau Notes",
   "version": "../package.json",
   "identifier": "com.maxaussprung.simplenotes",
   "build": {
@@ -11,7 +11,7 @@
   "app": {
     "windows": [
       {
-        "title": "Simple Notes",
+        "title": "Blau Notes",
         "width": 1200,
         "height": 800,
         "minWidth": 420,
@@ -38,6 +38,9 @@
     "category": "Productivity",
     "shortDescription": "Minimal block-based notes",
     "copyright": "Copyright (c) 2026 Maximilian Aussprung",
-    "licenseFile": "../LICENSE"
+    "licenseFile": "../LICENSE",
+    "windows": {
+      "wix": { "upgradeCode": "1668b0d9-6f87-594e-b835-bb0f87e64d83" }
+    }
   }
 }

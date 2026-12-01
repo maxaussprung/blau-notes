@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Notes",
+    "name": "Blau Notes",
     "slug": "notes-app",
     "version": "1.0.0",
     "orientation": "default",
@@ -35,7 +35,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Notes to add photos to your pages."
+          "photosPermission": "Allow Blau Notes to add photos to your pages."
         }
       ],
       "expo-sharing"
