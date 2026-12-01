@@ -74,7 +74,9 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
       mods.current = { shift: e.shiftKey, meta: e.metaKey || e.ctrlKey };
-      if (e.type === 'keydown' && e.key === 'Escape' && selectedRef.current.length) clearSelection();
+      // An open menu/picker (RNW Modal, closes itself on keyup) takes this Esc; the next one clears.
+      const modalOpen = !!document.querySelector('[aria-modal="true"]');
+      if (e.type === 'keydown' && e.key === 'Escape' && selectedRef.current.length && !modalOpen) clearSelection();
     };
     const onPointer = (e: MouseEvent) => {
       mods.current = { shift: e.shiftKey, meta: e.metaKey || e.ctrlKey };
