@@ -1,25 +1,85 @@
-import React, { ReactNode, useState } from 'react';
-import { Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
+import React, { ReactNode, useEffect, useState } from 'react';
+import { Platform, Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import { useTheme } from './theme';
 
+/**
+ * Web: Space activates a custom control. react-native-web renders role="button" as a native
+ * <button> (Space works by itself) and only reacts to Enter on other roles – spread this onto
+ * checkboxes, radios, switches, tree items… `onKeyDown` runs first and may `preventDefault()`.
+ */
+export function spaceKey(onPress?: () => void, onKeyDown?: (e: any) => void): { onKeyDown?: (e: any) => void } {
+  if (Platform.OS !== 'web') return onKeyDown ? { onKeyDown } : {};
+  return {
+    onKeyDown: (e: any) => {
+      onKeyDown?.(e);
+      if (e.defaultPrevented || e.nativeEvent?.key !== ' ' || e.target !== e.currentTarget) return;
+      if (e.nativeEvent.metaKey || e.nativeEvent.ctrlKey || e.nativeEvent.altKey) return;
+      e.preventDefault(); // no page scroll
+      onPress?.();
+    },
+  };
+}
+
+/**
+ * Roving focus in a radio group (one tab stop): arrows move to and select the previous / next
+ * radio of the surrounding role="radiogroup", Home / End the first / last. Web only.
+ */
+export function radioKeys(index: number, count: number, select: (index: number) => void) {
+  return (e: any) => {
+    const key = e.nativeEvent?.key;
+    const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 0;
+    if (!step && key !== 'Home' && key !== 'End') return;
+    if (e.nativeEvent.metaKey || e.nativeEvent.ctrlKey || e.nativeEvent.altKey) return;
+    e.preventDefault();
+    const next = key === 'Home' ? 0 : key === 'End' ? count - 1 : (index + step + count) % count;
+    select(next);
+    const radios = e.currentTarget?.closest?.('[role="radiogroup"]')?.querySelectorAll?.('[role="radio"]');
+    radios?.[next]?.focus();
+  };
+}
+
+/** Accessibility props shared by the pressables below (`role` defaults to "button"). */
+export type A11yProps = {
+  role?: any;
+  /** Accessible name; defaults to the visible text. */
+  label?: string;
+  tabIndex?: 0 | -1;
+  onKeyDown?: (e: any) => void;
+  onFocus?: (e: any) => void;
+  nativeID?: string;
+  'aria-expanded'?: boolean;
+  'aria-selected'?: boolean;
+  'aria-checked'?: boolean;
+  'aria-current'?: any;
+  'aria-level'?: number;
+  'aria-haspopup'?: any;
+};
+
 /** A pressable row with hover feedback on desktop. */
-export function Row({
-  onPress,
-  onLongPress,
-  active,
-  style,
-  children,
-}: {
+export const Row = React.forwardRef<any, A11yProps & {
+  /** Aliases of `role` / `label`. */
+  accessibilityRole?: 'button' | 'link';
+  accessibilityLabel?: string;
   onPress?: () => void;
   onLongPress?: () => void;
   active?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
-}) {
+}>(function Row(
+  { onPress, onLongPress, active, style, children, role: roleProp, label: labelProp, accessibilityRole, accessibilityLabel, onKeyDown, ...a11y },
+  ref,
+) {
+  const role = roleProp ?? accessibilityRole ?? 'button';
+  const label = labelProp ?? accessibilityLabel;
   const t = useTheme();
   const [hover, setHover] = useState(false);
   return (
     <Pressable
+      ref={ref}
+      role={role}
+      aria-label={label}
+      {...a11y}
+      {...(role === 'button' ? (onKeyDown ? { onKeyDown } : {}) : spaceKey(onPress, onKeyDown))}
       onPress={onPress}
       onLongPress={onLongPress}
       onHoverIn={() => setHover(true)}
@@ -40,7 +100,7 @@ export function Row({
       {children}
     </Pressable>
   );
-}
+});
 
 export function IconButton({
   label,
@@ -50,6 +110,8 @@ export function IconButton({
   size = 16,
   color,
   target = 28,
+  tabIndex,
+  pressableRef,
 }: {
   label?: string;
   /** Drawn icon instead of a text `label`. */
@@ -60,11 +122,16 @@ export function IconButton({
   color?: string;
   /** Width and height of the pressable square (use ≥44 for touch). */
   target?: number;
+  tabIndex?: 0 | -1;
+  pressableRef?: React.Ref<any>;
 }) {
   const t = useTheme();
   const [hover, setHover] = useState(false);
   return (
     <Pressable
+      ref={pressableRef}
+      role="button"
+      tabIndex={tabIndex}
       accessibilityLabel={title}
       onPress={onPress}
       onHoverIn={() => setHover(true)}
@@ -89,10 +156,16 @@ export function Button({
   label,
   onPress,
   kind = 'plain',
+  a11yLabel,
+  nativeID,
 }: {
   label: string;
   onPress: () => void;
   kind?: 'plain' | 'primary' | 'danger';
+  /** Accessible name when the visible label alone is ambiguous (e.g. "Restore “Groceries”"). */
+  a11yLabel?: string;
+  /** DOM id on web (e.g. to move focus to it). */
+  nativeID?: string;
 }) {
   const t = useTheme();
   const [hover, setHover] = useState(false);
@@ -100,6 +173,9 @@ export function Button({
   const color = kind === 'primary' ? t.onAccent : kind === 'danger' ? t.danger : t.text;
   return (
     <Pressable
+      nativeID={nativeID}
+      role="button"
+      aria-label={a11yLabel}
       onPress={onPress}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
@@ -125,4 +201,71 @@ export function SectionLabel({ children }: { children: ReactNode }) {
       <Text style={{ fontSize: 12, fontWeight: '600', color: t.muted }}>{children}</Text>
     </View>
   );
+}
+
+/**
+ * A dialog backdrop that closes on a tap but is no tab stop (react-native-web's Modal focuses the
+ * first focusable element on open, which used to be the backdrop), wrapping a card that swallows
+ * taps. Render it as the content of an RN `Modal`.
+ *
+ * Web: on close, focus goes back to the control that had it when the dialog opened (RN Web's own
+ * restore remembers whatever an autoFocus inside the dialog grabbed first), or – when that control
+ * is gone (the deleted item, the closed drawer) – to `fallbackFocus()`.
+ */
+export function DialogFrame({
+  onClose,
+  label,
+  cardStyle,
+  fallbackFocus,
+  children,
+}: {
+  onClose: () => void;
+  label?: string;
+  cardStyle?: StyleProp<ViewStyle>;
+  fallbackFocus?: () => any;
+  children: ReactNode;
+}) {
+  const t = useTheme();
+  // Read during the render that opens the dialog: focus is still on the opener.
+  const [opener] = useState(() => (Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement : null));
+  const fallback = React.useRef(fallbackFocus);
+  useEffect(() => {
+    fallback.current = fallbackFocus;
+  });
+  useEffect(
+    () => () => {
+      if (Platform.OS !== 'web') return;
+      // After the Modal (and its focus trap) has gone.
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected) return; // someone else placed focus
+        const target = opener && opener !== document.body && opener.isConnected ? opener : fallback.current?.();
+        (target as any)?.focus?.();
+      }, 0);
+    },
+    [opener],
+  );
+  return (
+    <View
+      onStartShouldSetResponder={() => true}
+      onResponderRelease={onClose}
+      style={{ flex: 1, backgroundColor: t.overlay, justifyContent: 'center', padding: 16 }}
+    >
+      <View
+        role="dialog"
+        aria-modal
+        aria-label={label}
+        onStartShouldSetResponder={() => true}
+        style={[{ backgroundColor: t.card, borderRadius: 12, width: '100%', alignSelf: 'center' }, cardStyle]}
+      >
+        {children}
+      </View>
+    </View>
+  );
+}
+
+/** Web: focus a host element (RN refs are DOM nodes there) on the next frame, after a re-render. */
+export function focusLater(get: () => any) {
+  if (Platform.OS !== 'web') return;
+  requestAnimationFrame(() => get()?.focus?.());
 }

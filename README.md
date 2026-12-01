@@ -87,6 +87,10 @@ accept both names) and the blocks clipboard MIME type.
 
 ### Editor shortcuts
 
+The full, searchable list is in the app: **Settings → Keyboard shortcuts & Markdown**, ⌘/Ctrl+/ from anywhere, or
+Help → Keyboard Shortcuts in the desktop app (`app/shortcuts.tsx`). Its data lives in `src/lib/shortcuts.ts` – update
+it whenever a key handler or Markdown shortcut changes. Highlights:
+
 | Type | Result |
 | --- | --- |
 | `/` | block menu (filter by typing, Enter to pick) |
@@ -102,14 +106,14 @@ accept both names) and the blocks clipboard MIME type.
 | ⌘/Ctrl+K · `[[` · `@` | link the selection to a URL or page · link to a page |
 | Tab / Shift+Tab | indent / outdent |
 | Shift+Enter | line break inside a block |
-| Paste Markdown or rich text | headings, lists (nested), checkboxes, quotes, code, dividers, images and links become blocks – from Markdown (Claude's copy button, `.md`) or HTML (Jira, Confluence, Google Docs, a selection in Claude chat or a web page; whichever kept more structure). Tables paste as `a \| b` rows for now (`tableToBlocks` in `src/lib/pasteMarkdown.ts`) |
+| Paste Markdown or rich text | headings, lists (nested), checkboxes, quotes, code, dividers, images and links become blocks – from Markdown (Claude's copy button, `.md`) or HTML (Jira, Confluence, Google Docs, a selection in Claude chat or a web page; whichever kept more structure). Tables become table blocks (`tableToBlocks` in `src/lib/pasteMarkdown.ts`) |
 | Shift / Cmd-click ⋮⋮ | select a range / toggle blocks → Move to… (or a new page) · Delete (phone: block menu → Select) |
 | Drag from the empty area around the text | select the blocks the rectangle crosses (Shift adds) – desktop/web |
 | ⌘/Ctrl+C · X · V with blocks selected | copy / cut (to the Trash) / paste blocks after the selection or the focused block, in any page. The clipboard gets Markdown + HTML for other apps and the exact blocks for this one; a sub-page is pasted as a link to it, or moved when it was cut |
 
 ## Architecture
 
-- `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `feedback`; `_layout.tsx` is the shell (sidebar on wide
+- `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `feedback`, `settings`, `shortcuts`; `_layout.tsx` is the shell (sidebar on wide
   screens, drawer on phones).
 - `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks`,
   `tableRows` / `tableCols` / `tableCells` (table blocks' content, merged per cell – `src/data/tables.ts`) (plus legacy

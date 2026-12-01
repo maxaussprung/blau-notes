@@ -9,6 +9,7 @@ import { dueStatus, isDateKey } from '@/lib/dueDate';
 import { InlineMarkdown } from '@/lib/markdown';
 import { DueDateModal, DueLabel, useToday } from '@/ui/DueDate';
 import { Header } from '@/ui/Header';
+import { focusLater, spaceKey } from '@/ui/primitives';
 import { Toggle } from '@/ui/Toggle';
 import { CalendarIcon } from '@/ui/icons';
 import { resolveSpaceColor } from '@/ui/spaceColors';
@@ -41,7 +42,13 @@ export default function TodosScreen() {
   const spaces = useTable('spaces');
   const dark = useColorScheme() === 'dark';
   const [showDone, setShowDone] = useState(false);
-  const [dueFor, setDueFor] = useState<string | null>(null);
+  const [dueFor, setDueForState] = useState<string | null>(null);
+  // The last to-do whose date was edited (kept after closing: focus returns to its date button).
+  const [dueTarget, setDueTarget] = useState('');
+  const setDueFor = (id: string | null) => {
+    setDueForState(id);
+    if (id) setDueTarget(id);
+  };
   const today = useToday();
 
   const bySpace = new Map<string, Map<string, Item[]>>();
@@ -76,6 +83,21 @@ export default function TodosScreen() {
   const spaceOrder = liveSpaceIds();
   const title = (pageId: string) => String(pages[pageId]?.title || 'Untitled');
 
+  // Checking a to-do off by keyboard: focus stays on its row, or moves to the next row when the
+  // checked one disappears ("Show completed" off).
+  const box = (id: string) => (typeof document === 'undefined' ? null : document.getElementById(`todo-check-${id}`));
+  const toggle = (it: Item) => {
+    const order = spaceOrder
+      .filter((s) => bySpace.has(s))
+      .flatMap((s) => pagesOf(s).flatMap(([, items]) => items.map((i) => i.id)));
+    const i = order.indexOf(it.id);
+    const stays = it.checked || showDone;
+    const target = stays ? it.id : (order[i + 1] ?? order[i - 1]);
+    updateBlock(it.id, { checked: !it.checked });
+    const hadFocus = !!box(it.id) && document.activeElement === box(it.id);
+    if (hadFocus && target) focusLater(() => box(target));
+  };
+
   return (
     <View style={{ flex: 1 }}>
       <Header
@@ -107,17 +129,31 @@ export default function TodosScreen() {
                 </View>
                 {pagesOf(spaceId).map(([pageId, items]) => (
                   <View key={pageId} style={{ marginBottom: 10 }}>
-                    <Pressable onPress={() => router.push(`/page/${pageId}` as any)}>
+                    <Pressable role="button" onPress={() => router.push(`/page/${pageId}` as any)}>
                       <Text style={{ color: t.muted, fontSize: 13, marginBottom: 2 }}>
                         📄 {pagePath(pageId).slice(1).map(title).join(' / ') || title(pageId)}
                       </Text>
                     </Pressable>
                     {items.map((it) => (
                       <View key={it.id} style={{ flexDirection: 'row', alignItems: 'flex-start', paddingVertical: 5 }}>
-                        <Pressable hitSlop={8} onPress={() => updateBlock(it.id, { checked: !it.checked })} style={{ paddingTop: 3, paddingRight: 10 }}>
+                        <Pressable
+                          nativeID={`todo-check-${it.id}`}
+                          role="checkbox"
+                          aria-checked={it.checked}
+                          accessibilityLabel={it.text || 'Untitled to-do'}
+                          hitSlop={8}
+                          {...spaceKey(() => toggle(it))}
+                          onPress={() => toggle(it)}
+                          style={{ paddingTop: 3, paddingRight: 10 }}
+                        >
                           <CheckBox checked={!!it.checked} round color={color} mark={t.onSpace} />
                         </Pressable>
-                        <Pressable style={{ flex: 1 }} onPress={() => router.push(`/page/${pageId}?block=${it.id}` as any)}>
+                        <Pressable
+                          role="button"
+                          aria-label={`Open “${it.text || 'Untitled to-do'}” on its page`}
+                          style={{ flex: 1 }}
+                          onPress={() => router.push(`/page/${pageId}?block=${it.id}` as any)}
+                        >
                           <InlineMarkdown
                             text={it.text || 'Untitled to-do'}
                             theme={t}
@@ -131,9 +167,17 @@ export default function TodosScreen() {
                         </Pressable>
                         <View style={{ height: 24, justifyContent: 'center', marginLeft: 8, flexShrink: 0 }}>
                           {it.due ? (
-                            <DueLabel due={it.due} checked={it.checked} spaceColor={color} onPress={() => setDueFor(it.id)} fontSize={14} />
+                            <DueLabel
+                              nativeID={`todo-due-${it.id}`}
+                              due={it.due}
+                              checked={it.checked}
+                              spaceColor={color}
+                              onPress={() => setDueFor(it.id)}
+                              fontSize={14}
+                            />
                           ) : (
                             <Pressable
+                              nativeID={`todo-due-${it.id}`}
                               onPress={() => setDueFor(it.id)}
                               hitSlop={8}
                               accessibilityRole="button"
@@ -152,7 +196,11 @@ export default function TodosScreen() {
             );
           })}
       </ScrollView>
-      <DueDateModal blockId={dueFor} onClose={() => setDueFor(null)} />
+      <DueDateModal
+        blockId={dueFor}
+        onClose={() => setDueFor(null)}
+        fallbackFocus={() => document.getElementById(`todo-due-${dueTarget}`)}
+      />
     </View>
   );
 }

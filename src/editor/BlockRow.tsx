@@ -496,6 +496,7 @@ export const BlockRow = memo(function BlockRow({
     rerender((n) => n + 1);
   }
 
+  // Keys are listed for users in src/lib/shortcuts.ts (Settings → Keyboard shortcuts) – keep it current.
   function onKeyPress(e: any) {
     const key: string = e.nativeEvent.key;
     const ne = e.nativeEvent;

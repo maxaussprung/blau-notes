@@ -1,6 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
-import { Button } from './primitives';
+import { Modal, Text, View } from 'react-native';
+import { Button, DialogFrame } from './primitives';
 import { useTheme } from './theme';
 
 export type Confirm = {
@@ -11,16 +11,21 @@ export type Confirm = {
 };
 
 /** A small yes/no dialog for destructive actions; `confirm` null = closed. Esc / backdrop cancel. */
-export function ConfirmDialog({ confirm, onClose }: { confirm: Confirm | null; onClose: () => void }) {
+export function ConfirmDialog({
+  confirm,
+  onClose,
+  fallbackFocus,
+}: {
+  confirm: Confirm | null;
+  onClose: () => void;
+  /** Where focus goes on close when the button that opened the dialog is gone (e.g. the deleted item's). */
+  fallbackFocus?: () => any;
+}) {
   const t = useTheme();
   return (
     <Modal visible={!!confirm} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable onPress={onClose} style={{ flex: 1, backgroundColor: t.overlay, justifyContent: 'center', padding: 16 }}>
-        <Pressable
-          onPress={() => {}}
-          accessibilityRole="alert"
-          style={{ backgroundColor: t.card, borderRadius: 12, width: '100%', maxWidth: 400, alignSelf: 'center', padding: 18, gap: 10 }}
-        >
+      {/* Focus starts on Cancel (the first button): the safe choice for a destructive action. */}
+      <DialogFrame onClose={onClose} label={confirm?.title} fallbackFocus={fallbackFocus} cardStyle={{ maxWidth: 400, padding: 18, gap: 10 }}>
           {confirm && (
             <>
               <Text style={{ color: t.text, fontSize: 18, fontWeight: '600' }} accessibilityRole="header">
@@ -40,8 +45,7 @@ export function ConfirmDialog({ confirm, onClose }: { confirm: Confirm | null; o
               </View>
             </>
           )}
-        </Pressable>
-      </Pressable>
+      </DialogFrame>
     </Modal>
   );
 }

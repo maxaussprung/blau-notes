@@ -2,7 +2,8 @@ use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Runtime};
 
 /// Ids of the app's own menu items; the webview gets them as the "menu" event (src/lib/desktop.ts).
-const APP_ACTIONS: [&str; 3] = ["new-page", "feedback", "settings"];
+/// Accelerators are listed for users in src/lib/shortcuts.ts – keep that list current.
+const APP_ACTIONS: [&str; 4] = ["new-page", "feedback", "settings", "shortcuts"];
 
 /// Standard App/File/Edit/View/Window menus (like Tauri's default) plus the app's own items.
 fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
@@ -16,6 +17,7 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
   let new_page = MenuItem::with_id(app, "new-page", "New Page", true, Some("CmdOrCtrl+N"))?;
   let feedback = MenuItem::with_id(app, "feedback", "Send Feedback…", true, Some("CmdOrCtrl+Shift+I"))?;
   let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
+  let shortcuts = MenuItem::with_id(app, "shortcuts", "Keyboard Shortcuts", true, Some("CmdOrCtrl+/"))?;
   let sep = || PredefinedMenuItem::separator(app);
 
   #[cfg(target_os = "macos")]
@@ -81,8 +83,15 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
       &PredefinedMenuItem::close_window(app, None)?,
     ],
   )?;
+  #[cfg(target_os = "macos")]
+  let help = Submenu::with_items(app, "Help", true, &[&shortcuts])?;
   #[cfg(not(target_os = "macos"))]
-  let help = Submenu::with_items(app, "Help", true, &[&PredefinedMenuItem::about(app, None, Some(about))?])?;
+  let help = Submenu::with_items(
+    app,
+    "Help",
+    true,
+    &[&shortcuts, &sep()?, &PredefinedMenuItem::about(app, None, Some(about))?],
+  )?;
 
   Menu::with_items(
     app,
@@ -93,7 +102,6 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
       &edit,
       &view,
       &window,
-      #[cfg(not(target_os = "macos"))]
       &help,
     ],
   )

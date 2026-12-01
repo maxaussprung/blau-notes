@@ -146,7 +146,7 @@ export function indent(id: string, delta: 1 | -1) {
   if (next !== b.indent) updateBlock(id, { indent: next });
 }
 
-/** Markdown shortcuts typed at the start of a plain text block. */
+/** Markdown shortcuts typed at the start of a plain text block (also listed in src/lib/shortcuts.ts – keep it current). */
 const SHORTCUTS: [RegExp, BlockType, Partial<Block>?][] = [
   [/^# /, 'h1'],
   [/^## /, 'h2'],

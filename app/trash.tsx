@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useTable } from 'tinybase/ui-react';
 import {
@@ -31,6 +31,13 @@ export default function TrashScreen() {
   const pages = useTable('pages');
   const spaces = useTable('spaces');
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  // After "Delete forever" the button is gone: focus the item now in its place (else the last one, else the heading).
+  const focusIndex = useRef(0);
+  const headingRef = useRef<any>(null);
+  const focusAfterDelete = () => {
+    const restores = document.querySelectorAll('[id^="trash-restore-"]');
+    return restores[Math.min(focusIndex.current, restores.length - 1)] ?? headingRef.current;
+  };
 
   const title = (pageId: string) => String(pages[pageId]?.title || 'Untitled');
   const entries: Entry[] = [];
@@ -67,25 +74,28 @@ export default function TrashScreen() {
           entries.length > 0 ? (
             <Button
               label="Empty trash"
-              onPress={() =>
+              onPress={() => {
+                focusIndex.current = 0;
                 setConfirm({
                   title: 'Empty the Trash?',
                   message: `${describeAll(entries)} will be deleted forever${entries.some((e) => e.kind === 'space' || e.isPage) ? ', with everything inside' : ''}. This can’t be undone.`,
                   confirmLabel: 'Delete all forever',
                   onConfirm: emptyTrash,
-                })
-              }
+                });
+              }}
             />
           ) : null
         }
       />
       <ScrollView contentContainerStyle={{ padding: 20, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
-        <Text style={{ color: t.text, fontSize: 30, fontWeight: '700' }}>Trash</Text>
+        <View ref={headingRef} tabIndex={-1} style={{ outlineStyle: 'none' } as any}>
+          <Text role="heading" aria-level={1} style={{ color: t.text, fontSize: 30, fontWeight: '700' }}>Trash</Text>
+        </View>
         <Text style={{ color: t.muted, fontSize: 14, marginTop: 4, marginBottom: 16 }}>
           Deleted pages, blocks and spaces. Restoring puts them back where they were, with everything inside.
         </Text>
         {entries.length === 0 && <Text style={{ color: t.muted, fontSize: 15, marginTop: 24 }}>Trash is empty.</Text>}
-        {entries.map((e) => (
+        {entries.map((e, i) => (
           <View
             key={e.kind + e.id}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.border, flexWrap: 'wrap' }}
@@ -99,7 +109,10 @@ export default function TrashScreen() {
             </View>
             <Button
               label="Restore"
+              a11yLabel={`Restore ${e.label}`}
+              nativeID={`trash-restore-${e.kind}-${e.id}`}
               onPress={() => {
+                focusIndex.current = i;
                 if (e.kind === 'space') restoreSpace(e.id);
                 else {
                   restoreBlock(e.id);
@@ -109,20 +122,22 @@ export default function TrashScreen() {
             />
             <Button
               label="Delete forever"
+              a11yLabel={`Delete ${e.label} forever`}
               kind="danger"
-              onPress={() =>
+              onPress={() => {
+                focusIndex.current = i;
                 setConfirm({
                   title: 'Delete forever?',
                   message: `${describeOne(e)} will be deleted forever${e.kind === 'space' || e.isPage ? ', with everything inside' : ''}. This can’t be undone.`,
                   confirmLabel: 'Delete forever',
                   onConfirm: () => (e.kind === 'space' ? deleteSpaceForever(e.id) : deleteBlockForever(e.id)),
-                })
-              }
+                });
+              }}
             />
           </View>
         ))}
       </ScrollView>
-      <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
+      <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} fallbackFocus={focusAfterDelete} />
     </View>
   );
 }

@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, TextInput, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { usePathname } from 'expo-router';
 import { attachment, pageIdOf } from '@/lib/appInfo';
 import { ISSUE_KINDS, IssueKind, issueUrl, OPEN_ISSUES_URL } from '@/lib/issues';
 import { openUrl } from '@/lib/openUrl';
 import { CheckBox } from './CheckBox';
-import { Button } from './primitives';
+import { Button, radioKeys, spaceKey } from './primitives';
 import { mono, useTheme } from './theme';
 
 /**
@@ -28,6 +28,11 @@ export function FeedbackForm({ autoFocus, onOpened, onCancel }: { autoFocus?: bo
   useColorScheme();
   const [hint, setHint] = useState('');
   const descRef = useRef<any>(null);
+
+  const pick = (k: IssueKind) => {
+    setKind(k);
+    setWithInfo(k === 'bug');
+  };
 
   const attached = attachment(path, { info: withInfo, pageContent: onPage && withPage });
   const draft = { kind, title, description, appInfo: attached || undefined };
@@ -60,16 +65,17 @@ export function FeedbackForm({ autoFocus, onOpened, onCancel }: { autoFocus?: bo
 
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel="Type">
-        {ISSUE_KINDS.map((k) => (
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }} role="radiogroup" accessibilityLabel="Type">
+        {ISSUE_KINDS.map((k, i) => (
           <Pressable
             key={k.kind}
-            accessibilityRole="radio"
+            role="radio"
+            aria-checked={kind === k.kind}
             accessibilityState={{ checked: kind === k.kind }}
-            onPress={() => {
-              setKind(k.kind);
-              setWithInfo(k.kind === 'bug');
-            }}
+            // One tab stop for the group; arrows move and select (roving focus).
+            tabIndex={kind === k.kind ? 0 : -1}
+            {...spaceKey(() => pick(k.kind), radioKeys(i, ISSUE_KINDS.length, (n) => pick(ISSUE_KINDS[n].kind)))}
+            onPress={() => pick(k.kind)}
             style={{
               paddingHorizontal: 12,
               paddingVertical: 6,
@@ -142,8 +148,13 @@ export function FeedbackForm({ autoFocus, onOpened, onCancel }: { autoFocus?: bo
         <Button label="Open on GitHub…" kind="primary" onPress={open} />
         {onCancel && <Button label="Cancel" onPress={onCancel} />}
         <Text
-          accessibilityRole="link"
-          onPress={() => openUrl(OPEN_ISSUES_URL)}
+          role="link"
+          // A real link: focusable, Enter opens it (openUrl, so the desktop app uses the system browser).
+          {...(Platform.OS === 'web' ? ({ href: OPEN_ISSUES_URL, hrefAttrs: { target: '_blank', rel: 'noopener' } } as any) : null)}
+          onPress={(e: any) => {
+            e?.preventDefault?.();
+            openUrl(OPEN_ISSUES_URL);
+          }}
           style={{ color: t.accent, fontSize: 14, marginLeft: 'auto', paddingVertical: 6 }}
         >
           View open issues…
@@ -158,8 +169,10 @@ function Toggle({ label, checked, onPress }: { label: string; checked: boolean; 
   const t = useTheme();
   return (
     <Pressable
-      accessibilityRole="checkbox"
+      role="checkbox"
+      aria-checked={checked}
       accessibilityState={{ checked }}
+      {...spaceKey(onPress)}
       onPress={onPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 2 }}
     >

@@ -11,6 +11,8 @@ import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
 import { getSyncConfig, startSync } from '@/data/sync';
 import * as backup from '@/data/backup';
 import { installDesktopFeel, onMenuAction } from '@/lib/desktop';
+import { isDesktopApp } from '@/lib/openUrl';
+import { toggleShortcuts } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
 const { runDailyBackup } = backup;
 
@@ -98,30 +100,40 @@ function Shell() {
   const [currentSpaceId, setCurrentSpaceId] = useState(() => liveSpaceIds()[0] ?? '');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const insets = useSafeAreaInsets();
+  const drawerRef = useRef<any>(null);
+  const drawerOpen = !isWide && sidebarOpen;
+  useDrawerFocus(drawerOpen, drawerRef, () => setSidebarOpen(false));
+  const menuTarget = useRef({ path, currentSpaceId });
+  useEffect(() => {
+    menuTarget.current = { path, currentSpaceId };
+  });
 
-  // Desktop shortcut: Cmd/Ctrl+Shift+I opens Send feedback from anywhere.
+  // Global keys (listed in src/lib/shortcuts.ts – keep that list current):
+  // Cmd/Ctrl+Shift+I opens Send feedback, Cmd/Ctrl+/ toggles the shortcuts list (in the desktop app the
+  // Help menu's accelerator does that, so it isn't handled twice). Capture phase: RN Web's TextInput stops
+  // key events from bubbling, so this also works while typing in a block or field.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'i') {
         e.preventDefault();
         setFeedbackOpen(true);
+      } else if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === '/' && !isDesktopApp) {
+        e.preventDefault();
+        toggleShortcuts(menuTarget.current.path);
       }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  // Desktop app menu: New page, Send feedback, Settings.
-  const menuTarget = useRef({ path, currentSpaceId });
-  useEffect(() => {
-    menuTarget.current = { path, currentSpaceId };
-  });
+  // Desktop app menu: New page, Send feedback, Settings, Keyboard Shortcuts.
   useEffect(
     () =>
       onMenuAction((action) => {
         if (action === 'feedback') setFeedbackOpen(true);
         else if (action === 'settings') router.push('/settings' as any);
+        else if (action === 'shortcuts') toggleShortcuts(menuTarget.current.path);
         else if (action === 'new-page') {
           // A sub-page at the end of the open page, else of the current space's root page.
           const { path, currentSpaceId } = menuTarget.current;
@@ -163,6 +175,10 @@ function Shell() {
         {!isWide && sidebarOpen && (
           <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' }}>
             <View
+              ref={drawerRef}
+              role="dialog"
+              aria-modal
+              aria-label="Sidebar"
               style={{
                 width: Math.min(300, width * 0.82) + insets.left,
                 paddingTop: insets.top,
@@ -176,11 +192,75 @@ function Shell() {
             >
               <Sidebar />
             </View>
-            <Pressable style={{ flex: 1, backgroundColor: t.overlay }} onPress={() => setSidebarOpen(false)} />
+            {/* Tap to close; no tab stop (Esc closes from the keyboard). */}
+            <Pressable
+              style={{ flex: 1, backgroundColor: t.overlay }}
+              tabIndex={-1}
+              aria-label="Close sidebar"
+              onPress={() => setSidebarOpen(false)}
+            />
           </View>
         )}
-        <FeedbackModal visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+        <FeedbackModal visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} fallbackFocus={menuButton} />
       </SafeAreaView>
     </ShellContext.Provider>
   );
+}
+
+/** The phone header's ☰ button (web), where focus goes back when the drawer closes. */
+function menuButton(): any {
+  return typeof document === 'undefined' ? null : document.querySelector('[aria-label="Open sidebar"]');
+}
+
+const FOCUSABLE = 'a[href], button, input, textarea, select, [tabindex]';
+
+/**
+ * Web, phone drawer: focus moves into the drawer on open (the current page's row, else the first
+ * control), Tab / Shift+Tab stay inside, Esc closes; on close focus returns to the opener (☰).
+ */
+function useDrawerFocus(open: boolean, ref: React.RefObject<any>, close: () => void) {
+  const closeRef = useRef(close);
+  useEffect(() => {
+    closeRef.current = close;
+  });
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const drawer = ref.current as HTMLElement | null;
+    const tabbables = () =>
+      drawer
+        ? ([...drawer.querySelectorAll(FOCUSABLE)] as HTMLElement[]).filter(
+            (el) => el.tabIndex >= 0 && !(el as any).disabled && el.getClientRects().length > 0,
+          )
+        : [];
+    const initial = (drawer?.querySelector('[role="treeitem"][aria-selected="true"]') as HTMLElement | null) ?? tabbables()[0];
+    initial?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        // Leave Esc to a dialog on top (e.g. Send feedback) and to menus inside the drawer.
+        if (e.defaultPrevented || !drawer?.contains(document.activeElement)) return;
+        e.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const list = tabbables();
+      if (!list.length) return;
+      const i = list.indexOf(document.activeElement as HTMLElement);
+      if (i === -1 || (e.shiftKey && i === 0) || (!e.shiftKey && i === list.length - 1)) {
+        e.preventDefault();
+        list[e.shiftKey ? list.length - 1 : 0].focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      // Back to ☰ – unless focus already went somewhere useful (a dialog, the page that opened).
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (active && active !== document.body && active.isConnected) return;
+        (opener?.isConnected ? opener : menuButton())?.focus();
+      }, 0);
+    };
+  }, [open, ref]);
 }

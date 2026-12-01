@@ -93,7 +93,7 @@ function platformLine(): string {
 /** Route → screen type. Never ids or titles. */
 export function screenType(path: string): string {
   if (path.startsWith('/page/')) return 'page editor';
-  const known: Record<string, string> = { '/': 'start', '/todos': 'To-dos', '/trash': 'Trash', '/settings': 'Settings', '/feedback': 'Feedback' };
+  const known: Record<string, string> = { '/': 'start', '/todos': 'To-dos', '/trash': 'Trash', '/settings': 'Settings', '/feedback': 'Feedback', '/shortcuts': 'Shortcuts' };
   return known[path.split('?')[0]] ?? 'other';
 }
 

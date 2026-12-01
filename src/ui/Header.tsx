@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { Link } from 'expo-router';
 import React, { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { useCell } from 'tinybase/ui-react';
@@ -10,14 +10,19 @@ import { useTheme } from './theme';
 function Crumb({ pageId, last }: { pageId: string; last: boolean }) {
   const t = useTheme();
   const title = (useCell('pages', pageId, 'title') as string | undefined) || 'Untitled';
+  const style = { color: last ? t.text : t.muted, fontSize: 14, flexShrink: 1, maxWidth: 180 };
+  // The open page is plain text; its ancestors are real links (focusable, Enter opens them).
+  if (last) {
+    return (
+      <Text numberOfLines={1} aria-current="page" style={style}>
+        {title}
+      </Text>
+    );
+  }
   return (
-    <Text
-      numberOfLines={1}
-      onPress={last ? undefined : () => router.push(`/page/${pageId}` as any)}
-      style={{ color: last ? t.text : t.muted, fontSize: 14, flexShrink: 1, maxWidth: 180 }}
-    >
+    <Link push href={`/page/${pageId}` as any} numberOfLines={1} style={style}>
       {title}
-    </Text>
+    </Link>
   );
 }
 
@@ -41,11 +46,16 @@ export function Header({ path, title, right }: { path?: string[]; title?: string
       {...webData(chrome && { ...chrome, ...dragRegion })}
     >
       {!isWide && <IconButton label="☰" size={20} title="Open sidebar" onPress={() => setSidebarOpen(true)} />}
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' }} {...webData(dragRegion)}>
+      <View
+        role={path ? 'navigation' : undefined}
+        aria-label={path ? 'Breadcrumb' : undefined}
+        style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' }}
+        {...webData(dragRegion)}
+      >
         {path
           ? path.map((id, i) => (
               <React.Fragment key={id}>
-                {i > 0 && <Text style={{ color: t.faint }}>/</Text>}
+                {i > 0 && <Text aria-hidden style={{ color: t.faint }}>/</Text>}
                 <Crumb pageId={id} last={i === path.length - 1} />
               </React.Fragment>
             ))
