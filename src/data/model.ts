@@ -710,6 +710,53 @@ const RECOVERED_PAGE = 'recoveredBlocksPage';
 const RECOVERED_BLOCK = 'recoveredBlocksOwner';
 
 /**
+ * Read-only check: would repairTree() change anything? One pass over the rows, no writes – cheap enough to
+ * run after every burst of remote changes during a live sync session (src/data/sync.ts).
+ */
+export function treeNeedsRepair(): boolean {
+  const str = (t: string, id: string, c: string) => String(store.getCell(t, id, c) ?? '');
+  const spaceOf = new Map<string, string>(); // page → its space (roots first, then memoised along the walks)
+  for (const s of store.getRowIds('spaces')) {
+    const root = str('spaces', s, 'rootPageId');
+    if (!root || !store.hasRow('pages', root) || str('pages', root, 'parentBlockId')) return true;
+    spaceOf.set(root, s);
+  }
+  const orders = new Map<string, Set<number>>();
+  for (const b of store.getRowIds('blocks')) {
+    const page = str('blocks', b, 'pageId');
+    if (!store.hasRow('pages', page)) return true;
+    const child = str('blocks', b, 'childPageId');
+    const type = str('blocks', b, 'type');
+    if ((type === 'page') !== !!child) return true;
+    if (child && (!store.hasRow('pages', child) || str('pages', child, 'parentBlockId') !== b)) return true;
+    if (type === 'table' && (!tableAxis(b, 'tableRows').length || !tableAxis(b, 'tableCols').length)) return true;
+    if (store.getCell('blocks', b, 'trashedAt')) continue;
+    const set = orders.get(page) ?? orders.set(page, new Set()).get(page)!;
+    if (set.has(orderOf(b))) return true;
+    set.add(orderOf(b));
+  }
+  // Every page: an owner block that points back, all the way up to a root (no cycle), and its space's id.
+  for (const p of store.getRowIds('pages')) {
+    const walk: string[] = [];
+    let cur = p;
+    while (!spaceOf.has(cur)) {
+      if (walk.includes(cur)) return true; // cycle
+      walk.push(cur);
+      const parent = str('pages', cur, 'parentBlockId');
+      if (!parent || str('blocks', parent, 'childPageId') !== cur) return true; // loose or orphaned
+      cur = str('blocks', parent, 'pageId');
+    }
+    const space = spaceOf.get(cur)!;
+    for (const w of walk) spaceOf.set(w, space);
+    if (str('pages', p, 'spaceId') !== spaceOf.get(p)) return true;
+  }
+  for (const t of ['tableRows', 'tableCols', 'tableCells']) {
+    for (const r of store.getRowIds(t)) if (!store.hasRow('blocks', str(t, r, 'blockId'))) return true;
+  }
+  return false;
+}
+
+/**
  * Restores the tree invariants a merge of two devices' changes can break, without losing content:
  * - a sub-page whose owner block no longer points back (both devices turned the same block into a page) or
  *   is gone gets a new `page` block – right after the old owner, else at the end of its space's root page;
@@ -752,7 +799,9 @@ export function repairTree(): number {
     };
     /** A new owner block for `pageId` in `inPage`, after `afterId` (undefined = end). */
     const adopt = (pageId: string, inPage: string, afterId?: string) => {
-      const id = store.hasRow('blocks', `${pageId}-owner`) ? newId() : `${pageId}-owner`;
+      // Derived id (not random): devices repairing the same merge at once write the same row.
+      let id = `${pageId}-owner`;
+      for (let i = 2; store.hasRow('blocks', id); i++) id = `${pageId}-owner-${i}`;
       store.setRow('blocks', id, {
         pageId: inPage, type: 'page', text: '', checked: false, indent: 0, childPageId: pageId, image: '',
         imageWidth: 1, imageAspect: 1.5, trashedAt: 0, createdAt: now(), updatedAt: now(),

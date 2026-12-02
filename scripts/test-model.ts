@@ -12,6 +12,7 @@ import { createMergeableStore } from 'tinybase';
 import { createBackup, importBackup, parseBackup } from '@/data/backup';
 import * as M from '@/data/model';
 import { store } from '@/data/store';
+import { liveRepair } from '@/data/sync';
 import { blocksToMarkdown, readBlocks } from '@/editor/clipboard';
 import * as E from '@/editor/editor';
 import * as D from '@/lib/dueDate';
@@ -293,6 +294,68 @@ async function assertions() {
     ok('sync: blocks of a vanished page are recovered', M.isPageAlive(M.getBlock(orphan)!.pageId), M.getBlock(orphan));
     eq('sync: invariants after recovery', invariants(), []);
   }
+  // Live sync: a remote merge orphans a sub-page mid-session → the debounced check repairs it; two devices
+  // repairing the same merge at once converge (same rows), so nothing is left to fix after they sync.
+  {
+    const { rootPageId: R } = M.createSpace('live');
+    const blk = M.addBlock(R, undefined, { text: 'x' });
+    eq('live: intact tree needs no repair', M.treeNeedsRepair(), false);
+    const c1 = 'C1live000000000000';
+    store.setRow('pages', c1, { spaceId: M.spaceOf(R)!, parentBlockId: blk, title: 'one', createdAt: 1, updatedAt: 1 });
+    M.addBlock(c1, undefined, { text: 'kept' });
+    otherDevice((other) => {
+      other.setRow('pages', 'C2live000000000000', { spaceId: M.spaceOf(R)!, parentBlockId: blk, title: 'two', createdAt: 1, updatedAt: 1 });
+      other.setPartialRow('blocks', blk, { type: 'page', childPageId: 'C2live000000000000' });
+    });
+    ok('live: orphan detected', M.treeNeedsRepair() && !M.isPageAlive(c1));
+
+    const broken = store.getMergeableContent();
+    M.repairTree();
+    const deviceA = store.getMergeableContent();
+    store.setMergeableContent(broken);
+    ok('live: second device starts from the same broken state', M.treeNeedsRepair());
+    M.repairTree();
+    const deviceB = store.getMergeableContent();
+    const merged = (first: typeof broken, second: typeof broken) => {
+      const s = createMergeableStore();
+      s.setMergeableContent(first);
+      s.applyMergeableChanges(second);
+      return s;
+    };
+    const ab = merged(deviceA, deviceB);
+    const ba = merged(deviceB, deviceA);
+    eq('live: concurrent repairs merge to the same tables', JSON.stringify(ab.getTables()) === JSON.stringify(ba.getTables()), true);
+    store.setMergeableContent(ab.getMergeableContent());
+    const owners = store.getRowIds('blocks').filter((b) => cell('blocks', b, 'childPageId') === c1);
+    eq('live: one owner block after both repairs', owners.length, 1);
+    eq('live: nothing left to repair after merging both repairs', [M.treeNeedsRepair(), M.repairTree()], [false, 0]);
+    eq('live: invariants after concurrent repairs', invariants(), []);
+
+    // The scheduler: debounced, only writes when something is broken.
+    const blk2 = M.addBlock(R, undefined, { text: 'y' });
+    const c3 = 'C3live000000000000';
+    store.setRow('pages', c3, { spaceId: M.spaceOf(R)!, parentBlockId: blk2, title: 'three', createdAt: 1, updatedAt: 1 });
+    otherDevice((other) => other.setPartialRow('blocks', blk2, { type: 'page', childPageId: 'C4live000000000000' }));
+    otherDevice((other) => other.setRow('pages', 'C4live000000000000', { spaceId: M.spaceOf(R)!, parentBlockId: blk2, title: 'four', createdAt: 1, updatedAt: 1 }));
+    let writes = 0;
+    const listener = store.addDidFinishTransactionListener(() => {
+      if (Object.keys(store.getTransactionChanges()[0]).length) writes++;
+    });
+    const live = liveRepair(30);
+    live.schedule();
+    await new Promise((r) => setTimeout(r, 10));
+    live.schedule(); // another change arrived: the check moves on
+    await new Promise((r) => setTimeout(r, 20));
+    ok('live: not repaired while changes keep arriving', !M.isPageAlive(c3) && writes === 0);
+    await new Promise((r) => setTimeout(r, 40));
+    ok('live: repaired once changes settled', M.isPageAlive(c3) && writes === 1 && !M.treeNeedsRepair(), { writes });
+    live.schedule();
+    await new Promise((r) => setTimeout(r, 60));
+    eq('live: intact tree → no write', writes, 1);
+    live.stop();
+    store.delListener(listener);
+    eq('live: invariants', invariants(), []);
+  }
   // #8 copied tables pasted as Markdown
   {
     const md = blocksToMarkdown([
@@ -476,7 +539,9 @@ async function fuzz(steps: number, seedArg: number): Promise<string[]> {
         if (kind === 0 && b) M.convertToSubpage(b, 'here'); // …and here too (before the merge lands)
         if (kind === 3 && p) { const after = pick(M.liveBlockIds(p)); if (after) store.setCell('blocks', M.addBlock(p, after, { text: 'here' }), 'order', cell('blocks', after, 'order') + 0.5); }
       });
-      M.repairTree();
+      const needs = M.treeNeedsRepair();
+      const fixes = M.repairTree();
+      if (needs !== fixes > 0) throw new Error(`treeNeedsRepair() ${needs} but repairTree() fixed ${fixes}`);
     }],
   ];
   const total = OPS.reduce((n, o) => n + o[1], 0);
@@ -497,6 +562,7 @@ async function fuzz(steps: number, seedArg: number): Promise<string[]> {
       const k = p.split(' ')[0];
       if (!problems.has(k)) problems.set(k, `step ${step}: ${p} after ${history.slice(-4).join(', ')}`);
     }
+    if (M.treeNeedsRepair() && !problems.has('needs-repair')) problems.set('needs-repair', `step ${step}: intact tree flagged after ${history.slice(-4).join(', ')}`);
     if (step % 500 === 499) {
       const before = JSON.stringify(store.getTables());
       const parsed = parseBackup(JSON.stringify(await createBackup()));
