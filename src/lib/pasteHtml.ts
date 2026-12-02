@@ -3,7 +3,7 @@
  * The converter only needs a tiny DOM subset (see DomNode), so it runs on a DOMParser document
  * in the browser and on a minimal parsed tree in the node check script. No app imports.
  */
-import { safeHref } from './links.ts';
+import { pageHref, pageIdFromUrl, safeHref } from './links.ts';
 import { looksLikeMarkdown, parseMarkdown, type PastedBlock, tableToBlocks } from './pasteMarkdown.ts';
 
 export type DomNode = {
@@ -64,9 +64,12 @@ const hrefForMarkdown = (href: string) => {
   const h = href.replace(/ /g, '%20');
   return (h.match(/\(/g)?.length ?? 0) === (h.match(/\)/g)?.length ?? 0) ? h : h.replace(/\(/g, '%28').replace(/\)/g, '%29');
 };
-/** A link target worth keeping: http(s), mailto, tel (protocol-relative → https). Never javascript:/data:/… */
+/** A link target worth keeping: http(s), mailto, tel (protocol-relative → https), this app's pages. Never javascript:/data:/… */
 const linkHref = (n: DomNode) => {
   const raw = (attr(n, 'href') ?? '').trim();
+  // A page link copied from this app (deep link, or this web app's URL) becomes a page link again.
+  const page = pageIdFromUrl(raw, (globalThis as { location?: { origin?: string } }).location?.origin);
+  if (page) return pageHref(page);
   const href = safeHref(/^\/\/[^/]/.test(raw) ? 'https:' + raw : raw);
   return href && /^(https?:|mailto:|tel:)/i.test(href) ? href : null;
 };

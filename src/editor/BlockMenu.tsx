@@ -145,7 +145,7 @@ export function BlockMenu({
                   </Text>
                 </Pressable>
               )}
-              {onLink && isTextType(type) && type !== 'code' && <Item label="🔗  Link…" restore={false} onPress={() => onLink(blockId)} />}
+              {onLink && ((isTextType(type) && type !== 'code') || type === 'table') && <Item label="🔗  Link…" restore={false} onPress={() => onLink(blockId)} />}
               {onSelect && <Item label="☑︎  Select" restore={false} onPress={() => onSelect(blockId)} />}
               {onMoveTo && <Item label="↗  Move to…" restore={false} onPress={onMoveTo} />}
               {onReorder && <Item label="⇅  Drag to reorder" onPress={onReorder} />}

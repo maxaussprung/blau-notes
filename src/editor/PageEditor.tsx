@@ -16,7 +16,7 @@ import { BlockMenu } from './BlockMenu';
 import { BlockRow } from './BlockRow';
 import { FocusRequest, focusReq, indent, lastSelection, moveBlocksBy } from './editor';
 import { afterModalsClose, tabbables, tabFrom } from './focus';
-import { tableCell } from './TableBlock';
+import { tableCell, tableLinkTarget } from './TableBlock';
 import { EditorApi, EditorContext } from './EditorContext';
 import { LinkDialog, LinkTarget } from './LinkPicker';
 import { redo, setUndoFocusSource, startUndo, undo } from './undo';
@@ -830,6 +830,12 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   /** "Link…" for a text block: its last selection (or the end of the text). */
   const openBlockLink = (blockId: string) => {
     const b = getBlock(blockId);
+    if (b?.type === 'table') {
+      // A table: the last active cell's selection (like ⌘/Ctrl+K in the cell).
+      const target = tableLinkTarget(blockId, setFocus);
+      if (target) setLinkTarget(target);
+      return;
+    }
     if (!b || !isTextType(b.type) || b.type === 'code') return;
     const s = lastSelection[blockId] ?? { start: b.text.length, end: b.text.length };
     setLinkTarget({
@@ -1021,7 +1027,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
               const b = getBlock(focus!.id)!;
               setFocus(focusReq(addBlock(pageId, focus!.id, { indent: b.indent }), 0));
             }}
-            onLink={isTextType(focusedBlock.type) && focusedBlock.type !== 'code' ? () => openBlockLink(focus!.id) : undefined}
+            onLink={(isTextType(focusedBlock.type) && focusedBlock.type !== 'code') || focusedBlock.type === 'table' ? () => openBlockLink(focus!.id) : undefined}
             onMenu={() => setMenuFor(focus!.id)}
             onUndo={() => runHistory('undo')}
             onRedo={() => runHistory('redo')}

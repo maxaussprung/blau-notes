@@ -18,6 +18,61 @@ export function pageIdOf(href: string): string | undefined {
   return href.startsWith(PAGE_SCHEME) && href.length > PAGE_SCHEME.length ? href.slice(PAGE_SCHEME.length) : undefined;
 }
 
+/** The app's deep-link scheme (app.json `expo.scheme`; kept from the old name on purpose). */
+export const APP_SCHEME = 'notesapp';
+
+/** An http(s) origin other apps can reach (not the desktop app's own webview origin), else null. */
+function webOrigin(origin?: string | null): string | null {
+  if (!origin || !/^https?:\/\/[^/]+$/i.test(origin.replace(/\/+$/, ''))) return null;
+  return /^https?:\/\/tauri\.localhost/i.test(origin) ? null : origin.replace(/\/+$/, '');
+}
+
+/**
+ * A URL other apps can open for a page (copy as HTML): on the web, the web app's own address
+ * (`https://notes.example/page/<id>` – opens the page wherever that web app is served); elsewhere
+ * (desktop app, native) the deep link `notesapp://page/<id>` (Expo Router maps it to /page/<id>).
+ */
+export function pageShareUrl(pageId: string, origin?: string | null): string {
+  const o = webOrigin(origin);
+  const id = encodeURIComponent(pageId);
+  return o ? `${o}/page/${id}` : `${APP_SCHEME}://page/${id}`;
+}
+
+/** The page id of a URL made by pageShareUrl (deep link, or a web URL on `origin`), else undefined. */
+export function pageIdFromUrl(href: string, origin?: string | null): string | undefined {
+  const v = href.trim();
+  const deep = v.match(new RegExp(`^${APP_SCHEME}://page/([^/?#\\s]+)/?$`, 'i'));
+  const o = webOrigin(origin);
+  const web = o && v.toLowerCase().startsWith(o.toLowerCase() + '/page/') ? v.slice(o.length).match(/^\/page\/([^/?#\s]+)\/?$/) : null;
+  const raw = (deep ?? web)?.[1];
+  if (!raw) return undefined;
+  try {
+    const id = decodeURIComponent(raw);
+    return /^[\w-]+$/.test(id) ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/**
+ * Inline Markdown (as stored in blocks and cells) → HTML for other apps. Page links become anchors
+ * to `pageUrl(id)` (see pageShareUrl) with the page title as tooltip; pasting them back into the
+ * app maps those URLs to `page:` links again (pasteHtml).
+ */
+export function inlineHtml(md: string, pageUrl: (pageId: string) => string): string {
+  return escHtml(md)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/~~([^~]+)~~/g, '<s>$1</s>')
+    .replace(/(^|[^*\w])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/\[([^\]]+)\]\(page:([^)\s]+)\)/g, (_, title: string, id: string) =>
+      `<a href="${escHtml(pageUrl(id.replace(/&amp;/g, '&')))}" title="${title} (Blau Notes page)">${title}</a>`)
+    .replace(/\n/g, '<br>');
+}
+
 const PAGE_LINK_RE = /\[[^\]\n]+\]\(page:([^)\s]+)\)/g;
 
 /** Ids of the pages a text links to (in order, without duplicates). */

@@ -6,7 +6,9 @@
  * Pasting reads the JSON first, so blocks come back exactly, in any page.
  */
 import { BlockType, ClipBlock } from '@/data/model';
+import { isDesktopApp } from '@/lib/openUrl';
 import { isDateKey } from '@/lib/dueDate';
+import { inlineHtml, pageShareUrl } from '@/lib/links';
 import { tableToMarkdown } from '@/lib/markdownTable';
 import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 import { codeFence } from '@/lib/pasteMarkdown';
@@ -20,17 +22,13 @@ const MAX_TABLE_CELLS = 10000;
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const httpImage = (src?: string) => !!src && /^https?:\/\//i.test(src);
 
-/** Inline Markdown (as stored in blocks) → HTML. */
-function inlineHtml(md: string): string {
-  return esc(md)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/~~([^~]+)~~/g, '<s>$1</s>')
-    .replace(/(^|[^*\w])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>')
-    .replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, '<a href="$2">$1</a>')
-    .replace(/\[([^\]]+)\]\(page:[^)\s]+\)/g, '$1') // page link: its title (the href only means something here)
-    .replace(/\n/g, '<br>');
-}
+/**
+ * Page links in copied HTML: the web app's URL for the page when running in a browser, else the
+ * `notesapp://page/<id>` deep link (desktop app, native) – see pageShareUrl.
+ */
+const pageUrl = (id: string) =>
+  pageShareUrl(id, !isDesktopApp && typeof location !== 'undefined' ? location.origin : null);
+const inline = (md: string) => inlineHtml(md, pageUrl);
 
 const subpageTitle = (b: ClipBlock) => `📄 ${b.subpage?.title || 'Untitled'}`;
 
@@ -66,7 +64,7 @@ export function blocksToMarkdown(blocks: ClipBlock[]): string {
 
 function tableHtml(b: ClipBlock): string {
   const rows = b.rows ?? [];
-  const cell = (tag: 'th' | 'td', c: string) => `<${tag}>${inlineHtml(c)}</${tag}>`;
+  const cell = (tag: 'th' | 'td', c: string) => `<${tag}>${inline(c)}</${tag}>`;
   const tr = (r: string[], tag: 'th' | 'td') => `<tr>${r.map((c) => cell(tag, c)).join('')}</tr>`;
   const head = b.header && rows.length ? `<thead>${tr(rows[0], 'th')}</thead>` : '';
   const body = (b.header ? rows.slice(1) : rows).map((r) => tr(r, 'td')).join('');
@@ -77,7 +75,7 @@ export function blocksToHtml(blocks: ClipBlock[]): string {
   return blocks
     .map((b) => {
       const style = b.indent ? ` style="margin-left:${b.indent * 24}px"` : '';
-      const t = inlineHtml(b.text);
+      const t = inline(b.text);
       switch (b.type) {
         case 'h1':
         case 'h2':
@@ -91,7 +89,9 @@ export function blocksToHtml(blocks: ClipBlock[]): string {
         case 'divider': return '<hr>';
         case 'table': return tableHtml(b);
         case 'image': return httpImage(b.image) ? `<p${style}><img src="${esc(b.image!)}" alt="${esc(b.text)}"></p>` : '';
-        case 'page': return `<p${style}>${esc(subpageTitle(b))}</p>`;
+        case 'page': return b.subpage?.pageId
+          ? `<p${style}><a href="${esc(pageUrl(b.subpage.pageId))}">${esc(subpageTitle(b))}</a></p>`
+          : `<p${style}>${esc(subpageTitle(b))}</p>`;
         default: return `<p${style}>${t}</p>`;
       }
     })

@@ -140,8 +140,19 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: [k('Esc')], does: 'Stop editing and select the table' },
       { keys: [k('Mod', 'Alt', '↑'), k('Mod', 'Alt', '↓')], does: 'Add a row above / below' },
       { keys: [k('Mod', 'Alt', '←'), k('Mod', 'Alt', '→')], does: 'Add a column to the left / right' },
-      { keys: [k('Mod', '.')], does: 'Table menu: add / delete row or column, header row' },
-      { keys: [k('Mod', 'K')], does: 'Link the selected text in a cell' },
+      {
+        keys: [k('Mod', 'Shift', 'Enter'), k('Mod', 'Enter')],
+        does: 'Add a row above / below',
+        note: 'Windows / Linux: use these when Ctrl+Alt+arrows is taken by the system (AltGr layouts, screen rotation). Works on every platform.',
+      },
+      {
+        keys: [k('Alt', 'Shift', 'Enter'), k('Alt', 'Enter')],
+        does: 'Add a column to the left / right',
+        note: 'The alternative to Ctrl+Alt+← / → on Windows / Linux. Works on every platform.',
+      },
+      { keys: [k('Mod', '.')], does: 'Table menu: add / delete row or column, header row, link' },
+      { keys: [k('Mod', 'K')], does: 'Link the selected text in a cell', note: 'Also table menu → Link… (phone: 🔗 in the toolbar).' },
+      { type: ['[[', '@'], does: 'In a cell: link to a page', note: 'Same picker as in blocks: ↑ ↓, Enter or Tab, Esc; “New page …” creates a sub-page here.' },
     ],
   },
   {
@@ -153,7 +164,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { action: 'Paste a URL over selected text', does: 'Turns the text into a link' },
       { type: ['https://…', 'www.…'], does: 'Shown as a link, text unchanged' },
       { keys: [k('Enter'), k('Space')], does: 'Open the focused link' },
-      { keys: [k('Mod', 'Enter')], does: 'While editing: open the link the caret is in' },
+      { keys: [k('Mod', 'Enter')], does: 'While editing: open the link the caret is in', note: 'In a table cell it adds a row below.' },
     ],
   },
   {

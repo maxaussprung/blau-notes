@@ -1,4 +1,4 @@
-import { asLooseUrl, asUrl, linkMarkdown, linksToPage, matchScore, pageIdOf, pageLinkIds, pageTrigger, tokenize, wrapLink } from '../src/lib/links.ts';
+import { asLooseUrl, asUrl, inlineHtml, linkMarkdown, pageIdFromUrl, pageShareUrl, linksToPage, matchScore, pageIdOf, pageLinkIds, pageTrigger, tokenize, wrapLink } from '../src/lib/links.ts';
 import { parseMarkdownTable, tableToMarkdown } from '../src/lib/markdownTable.ts';
 import { parseMarkdown } from '../src/lib/pasteMarkdown.ts';
 let fails = 0;
@@ -49,6 +49,23 @@ eq('matchScore order', [matchScore('Projects', 'proj'), matchScore('My projects'
 const cells = [['Link'], ['[Home](page:p1) | [W](https://w.org)']];
 eq('table Markdown round trip keeps page: hrefs', parseMarkdownTable(tableToMarkdown(cells, true)), { rows: cells, header: true });
 eq('pasted Markdown keeps page: links inline', parseMarkdown('- go to [Home](page:p1)').map((b) => b.text), ['go to [Home](page:p1)']);
+
+// page links in copied HTML (other apps) and back
+eq('share url: web origin', pageShareUrl('p1', 'https://notes.example.org'), 'https://notes.example.org/page/p1');
+eq('share url: no / desktop origin → deep link', [pageShareUrl('p1'), pageShareUrl('p1', 'tauri://localhost'), pageShareUrl('p1', 'http://tauri.localhost')], [
+  'notesapp://page/p1', 'notesapp://page/p1', 'notesapp://page/p1',
+]);
+eq('page id from deep link', pageIdFromUrl('notesapp://page/aB3'), 'aB3');
+eq('page id from this web app only', [pageIdFromUrl('https://n.org/page/x1', 'https://n.org'), pageIdFromUrl('https://evil.org/page/x1', 'https://n.org'), pageIdFromUrl('https://n.org/page/x1')], ['x1', undefined, undefined]);
+eq('page id: junk rejected', [pageIdFromUrl('notesapp://page/a/b'), pageIdFromUrl('notesapp://page/%3Cx%3E'), pageIdFromUrl('notesapp://other/a')], [undefined, undefined, undefined]);
+const url = (id: string) => pageShareUrl(id, 'https://n.org');
+eq('inline html: page link is an anchor', inlineHtml('see [Home](page:p1)!', url), 'see <a href="https://n.org/page/p1" title="Home (Blau Notes page)">Home</a>!');
+eq('inline html: title escaped', inlineHtml('[a "b" <c>](page:p1)', () => 'notesapp://page/p1'), '<a href="notesapp://page/p1" title="a &quot;b&quot; &lt;c&gt; (Blau Notes page)">a &quot;b&quot; &lt;c&gt;</a>');
+eq('inline html: web links, formatting', inlineHtml('**b** [w](https://w.org)\nx', url), '<strong>b</strong> <a href="https://w.org">w</a><br>x');
+for (const o of [undefined, 'https://n.org']) {
+  const href = pageShareUrl('p9', o);
+  eq(`round trip ${href}`, pageIdFromUrl(href, o), 'p9');
+}
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

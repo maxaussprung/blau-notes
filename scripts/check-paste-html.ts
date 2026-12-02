@@ -146,6 +146,8 @@ eq('grid: multi-line text stays in the cell', grid('line one\nline two'), null);
 eq('grid: single value', grid('42'), null);
 eq('grid: single tsv cell', grid('42\n'), null);
 eq('grid: html with more than a table → not a grid', grid('t\nA', '<p>t</p><table><tr><td>A</td><td>B</td></tr></table>'), null);
+eq('copied page link (deep link) pastes back as page: link', domToBlocks(parse('<p>see <a href="notesapp://page/p1" title="Home">Home</a></p>')).map((b) => b.text), ['see [Home](page:p1)']);
+eq('grid: copied table keeps page links', grid('Home', '<table><tr><td><a href="notesapp://page/p1">Home</a></td><td>B</td></tr></table>'), [['[Home](page:p1)', 'B']]);
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

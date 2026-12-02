@@ -8,11 +8,15 @@
  *  ←/→ at text edge  previous / next cell;  ↑/↓ on the first / last line: cell above / below
  *  Esc               stop editing and select the table block
  *  ⌘/Ctrl+Alt+↑/↓    add a row above / below;  ⌘/Ctrl+Alt+←/→ add a column left / right
+ *  ⌘/Ctrl+(Shift+)Enter  add a row below (above);  Alt+(Shift+)Enter  add a column right (left) –
+ *                    the same without Ctrl+Alt, which Windows / Linux may take (AltGr, screen rotation)
+ *  `[[` / `@`        page picker (as in blocks): ↑/↓, Enter / Tab, Esc; ⌘/Ctrl+K link dialog
  *  ⌘/Ctrl+.          table menu (add / delete row or column, header row) – also the ContextMenu key
  * Paste: a spreadsheet range (TSV), a Markdown/HTML table or a table block fills cells from the
  * current one (adding rows/columns as needed); other text pastes into the cell.
  * Desktop: hover shows ＋ bars (add row / column) and a small toolbar (header row, delete row /
- * column for the active cell). Phone: long-press a cell or the toolbar's ⋯ → block menu items.
+ * column for the active cell) next to the add-row bar, inside the table's own space – it never
+ * covers the block above. Phone: long-press a cell or the toolbar's ⋯ → block menu items.
  */
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
@@ -23,22 +27,55 @@ import {
 import { indexes, store, TABLE_COLS, TABLE_ROWS } from '@/data/store';
 import { pastedGrid } from '@/lib/cellPaste';
 import { selectableText, webData } from '@/lib/desktop';
-import { asUrl, wrapLink } from '@/lib/links';
+import { asUrl, linkMarkdown, pageTrigger, wrapLink } from '@/lib/links';
 import { InlineMarkdown } from '@/lib/markdown';
 import { htmlToBlocks } from '@/lib/pasteHtml';
 import { readBlocks } from './clipboard';
 import { Theme, useTheme } from '@/ui/theme';
-import { focusReq, nextTextBlock, prevTextBlock } from './editor';
+import { FocusRequest, focusReq, nextTextBlock, prevTextBlock } from './editor';
 import { useEditor } from './EditorContext';
+import { LinkOption, linkOptions, LinkTarget, optionHref, PagePicker } from './LinkPicker';
+import { WebPortal } from './WebPortal';
 
 type CellPos = { r: string; c: string };
 type Caret = number | 'end';
+/** An open `[[query` / `@query` before the caret in a cell (see pageTrigger). */
+type Trigger = { start: number; query: string; kind: '[[' | '@' };
 
 const HAIR = StyleSheet.hairlineWidth;
 const BAR = 18; // hover ＋ bars (desktop)
+const TOOLS = 26; // strip under the grid: ＋ row bar and toolbar (desktop)
 
 /** Last active (or hovered) cell of each table: the block menu's row/column actions apply to it. */
 const lastCell: Record<string, CellPos> = {};
+
+/** Last text selection in each table (its cell): "Link…" in the block menu / phone toolbar uses it. */
+const lastSel: Record<string, CellPos & { start: number; end: number }> = {};
+
+const cellValue = (r: string, c: string) => (store.getCell('tableCells', cellKey(r, c), 'text') as string | undefined) ?? '';
+
+/**
+ * "Link…" (block menu, ⌘/Ctrl+. in a cell, phone toolbar 🔗) for a table: links the selection of the
+ * last active cell (or inserts a link at its end), like ⌘/Ctrl+K in the cell.
+ */
+export function tableLinkTarget(blockId: string, setFocus: (f: FocusRequest) => void): LinkTarget | null {
+  const at = targetCell(blockId, tableAxisIds(blockId, 'tableRows'), tableAxisIds(blockId, 'tableCols'));
+  if (!at) return null;
+  const text = cellValue(at.r, at.c);
+  const s = lastSel[blockId];
+  const same = s && s.r === at.r && s.c === at.c;
+  return {
+    text,
+    start: same ? Math.min(s.start, text.length) : text.length,
+    end: same ? Math.min(s.end, text.length) : text.length,
+    afterBlockId: blockId,
+    apply: (value, caret) => {
+      setCellText(blockId, at.r, at.c, value);
+      lastCell[blockId] = at;
+      setFocus(focusReq(blockId, caret, at));
+    },
+  };
+}
 
 /** The cell to go back to after the table menu (the last active one, or the cell an action added). */
 export const tableCell = (blockId: string): CellPos | undefined => lastCell[blockId];
@@ -98,7 +135,7 @@ const cellText = (header: boolean, t: Theme): TextStyle => ({
 type KeyInfo = { key: string; shift: boolean; mod: boolean; alt?: boolean; start: number; end: number; text: string };
 
 const Cell = memo(function Cell({
-  blockId, r, c, width, header, active, caret, n, onKey, onSubmit, onPress, onLongPress, onFocusChange, onHover, onPasteGrid,
+  blockId, r, c, width, header, active, caret, n, onKey, onSubmit, onPress, onLongPress, onFocusChange, onHover, onPasteGrid, onTrigger,
 }: {
   blockId: string;
   r: string;
@@ -117,6 +154,8 @@ const Cell = memo(function Cell({
   onHover: (pos: CellPos) => void;
   /** Fill cells from this one with a pasted grid. */
   onPasteGrid: (pos: CellPos, grid: string[][]) => void;
+  /** The page-link trigger before the caret changed (only reported on change: no re-render per key). */
+  onTrigger: (pos: CellPos, trigger: Trigger | null) => void;
 }) {
   const t = useTheme();
   const stored = (useCell('tableCells', cellKey(r, c), 'text') as string | undefined) ?? '';
@@ -129,21 +168,39 @@ const Cell = memo(function Cell({
     setDraft(stored);
   }
   const text = active ? draft : stored;
+  const inputRef = useRef<any>(null);
+  const sel = useRef({ start: 0, end: 0 });
+  const textRef = useRef(text);
+  const gridRef = useRef(onPasteGrid);
+  const triggerRef = useRef(onTrigger);
+  const trigKey = useRef('');
+  /** Report the `[[` / `@` trigger before `caret` in `v` when it changed. */
+  const track = (v: string, caret: number) => {
+    const tr = v.includes('[[') || v.includes('@') ? pageTrigger(v, Math.min(caret, v.length)) : null;
+    const key = tr ? `${tr.start}:${tr.query}` : '';
+    if (key === trigKey.current) return;
+    trigKey.current = key;
+    triggerRef.current({ r, c }, tr);
+  };
   const write = (v: string) => {
     setDraft(v);
     setSeen(v);
     setCellText(blockId, r, c, v);
+    // Web: the caret after this change; native: onSelectionChange follows and corrects it.
+    const el = inputRef.current;
+    track(v, typeof el?.selectionStart === 'number' ? el.selectionStart : v.length);
   };
-  const inputRef = useRef<any>(null);
-  const sel = useRef({ start: 0, end: 0 });
-  const textRef = useRef(text);
   const writeRef = useRef(write);
-  const gridRef = useRef(onPasteGrid);
   useEffect(() => {
     textRef.current = text;
     writeRef.current = write;
     gridRef.current = onPasteGrid;
+    triggerRef.current = onTrigger;
   });
+  // A picked link (or any outside change) replaces the text: forget the old trigger.
+  useEffect(() => {
+    if (!active) trigKey.current = '';
+  }, [active]);
 
   // Web: a URL pasted over selected text links that text; a table / spreadsheet range fills cells.
   useEffect(() => {
@@ -204,6 +261,7 @@ const Cell = memo(function Cell({
     <Pressable
       // Pointer events, not onHoverIn: a hovered Pressable ends its parents' hover (RNW "contain").
       {...({ onPointerEnter: () => onHover(pos) } as any)}
+      {...webData({ tablecell: '' })}
       style={{
         width,
         borderRightWidth: HAIR,
@@ -232,7 +290,13 @@ const Cell = memo(function Cell({
               autoFocus
               value={text}
               onChangeText={write}
-              onSelectionChange={(e) => (sel.current = e.nativeEvent.selection)}
+              onSelectionChange={(e) => {
+                const s = e.nativeEvent.selection;
+                sel.current = s;
+                lastSel[blockId] = { r, c, start: s.start, end: s.end };
+                const el = inputRef.current;
+                track(typeof el?.value === 'string' ? el.value : textRef.current, s.end);
+              }}
               onKeyPress={(e: any) => {
                 const ne = e.nativeEvent;
                 const el = inputRef.current;
@@ -249,7 +313,12 @@ const Cell = memo(function Cell({
                 if (handled) e.preventDefault?.();
               }}
               onFocus={() => onFocusChange(pos, true)}
-              onBlur={() => onFocusChange(pos, false)}
+              onBlur={() => {
+                // Remember the selection for "Link…" in the block menu (the web field keeps it).
+                const el = inputRef.current;
+                if (typeof el?.selectionStart === 'number') lastSel[blockId] = { r, c, start: el.selectionStart, end: el.selectionEnd };
+                onFocusChange(pos, false);
+              }}
               multiline
               scrollEnabled={false}
               submitBehavior={Platform.OS !== 'web' ? 'submit' : 'newline'}
@@ -303,6 +372,13 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
   const [hover, setHover] = useState(false);
   const inputFocused = useRef(false);
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Page picker: the trigger in the active cell, the highlighted option, a dismissed (Esc) trigger. */
+  const [trig, setTrig] = useState<(CellPos & Trigger) | null>(null);
+  const [pickIndex, setPickIndex] = useState(0);
+  const [dismissed, setDismissed] = useState('');
+  /** Where the picker goes: the table (web: measured) and the horizontal scroll (native). */
+  const rootRef = useRef<any>(null);
+  const scrollX = useRef(0);
 
   // The active cell: the one picked in the table, else (focus came from a neighbour block via ↑/↓)
   // the first cell or, coming from below, the last row's first cell. If its row/column was removed
@@ -325,6 +401,48 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
   useEffect(() => () => {
     if (blurTimer.current) clearTimeout(blurTimer.current);
   }, []);
+
+  const trigOn = trig && active && trig.r === active.r && trig.c === active.c ? trig : null;
+  const trigId = trigOn ? `${trigOn.r}:${trigOn.c}:${trigOn.start}` : '';
+  const pickOptions: LinkOption[] = trigOn && trigId !== dismissed ? linkOptions(trigOn.query, { create: true }) : [];
+  // As in blocks: `@` closes when nothing matches and a space was typed (just an "@" in a sentence).
+  const pickerOpen =
+    !!trigOn && trigId !== dismissed &&
+    (trigOn.kind === '[[' || pickOptions.some((o) => o.kind === 'page') || !trigOn.query.includes(' '));
+
+  // Web: the fixed picker follows the cell when the page scrolls or the window resizes.
+  const [, reposition] = useState(0);
+  useEffect(() => {
+    if (!pickerOpen || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const on = () => reposition((n) => n + 1);
+    window.addEventListener('scroll', on, true);
+    window.addEventListener('resize', on);
+    return () => {
+      window.removeEventListener('scroll', on, true);
+      window.removeEventListener('resize', on);
+    };
+  }, [pickerOpen]);
+
+  const onTrigger = (pos: CellPos, tr: Trigger | null) => {
+    setTrig(tr ? { ...pos, ...tr } : null);
+    setPickIndex(0);
+  };
+
+  /** Replace the trigger text in the cell with a link to the chosen page ("New page": a sub-page here). */
+  function pickPage(o: LinkOption | undefined) {
+    if (!trigOn || !o) return;
+    const { r, c, start } = trigOn;
+    const cur = cellValue(r, c);
+    const end = Math.min(start + trigOn.kind.length + trigOn.query.length, cur.length);
+    const link = optionHref(o, id);
+    if (!link) return;
+    const md = linkMarkdown(link.label, link.href);
+    const tail = cur.slice(end);
+    const sep = tail.startsWith(' ') ? '' : ' ';
+    setCellText(id, r, c, cur.slice(0, start) + md + sep + tail);
+    setTrig(null);
+    go(r, c, start + md.length + sep.length);
+  }
 
   function go(r: string, c: string, caret: Caret) {
     lastCell[id] = { r, c };
@@ -355,6 +473,21 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
     const lastR = rs.length - 1;
     const lastC = cs.length - 1;
     const collapsed = k.start === k.end;
+    if (pickerOpen && trigOn && trigOn.r === r && trigOn.c === c && !k.mod && !k.alt) {
+      const n = Math.max(1, pickOptions.length);
+      if (k.key === 'ArrowDown' || k.key === 'ArrowUp') {
+        setPickIndex((i) => (i + (k.key === 'ArrowDown' ? 1 : n - 1)) % n);
+        return true;
+      }
+      if (k.key === 'Escape') {
+        setDismissed(trigId);
+        return true;
+      }
+      if ((k.key === 'Enter' || k.key === 'Tab') && !k.shift) {
+        pickPage(pickOptions[pickIndex]);
+        return true;
+      }
+    }
     if ((k.key === 'k' || k.key === 'K') && k.mod) {
       editor.openLink({
         text: k.text,
@@ -372,6 +505,13 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
     if (k.mod && k.alt && !k.shift && k.key.startsWith('Arrow')) {
       const axis: Axis = k.key === 'ArrowUp' || k.key === 'ArrowDown' ? 'tableRows' : 'tableCols';
       const cell = addTableAxis(id, axis, { r, c }, k.key === 'ArrowUp' || k.key === 'ArrowLeft');
+      go(cell.r, cell.c, 0);
+      return true;
+    }
+    // Without Ctrl+Alt (AltGr / screen rotation on Windows and Linux): ⌘/Ctrl+Enter adds a row below,
+    // ⌘/Ctrl+Shift+Enter above; Alt+Enter a column to the right, Alt+Shift+Enter to the left.
+    if (k.key === 'Enter' && k.mod !== !!k.alt) {
+      const cell = addTableAxis(id, k.mod ? 'tableRows' : 'tableCols', { r, c }, k.shift);
       go(cell.r, cell.c, 0);
       return true;
     }
@@ -505,88 +645,115 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
     );
   }
 
+  // The picker opens under the active cell (clamped to the table's width; the grid may be scrolled).
+  // Web: fixed over the page in a portal – inside the block it would sit under the blocks below.
+  let picker: React.ReactNode = null;
+  if (pickerOpen && trigOn) {
+    const pickW = Math.min(360, width);
+    const list = <PagePicker options={pickOptions} active={pickIndex} onPick={pickPage} onHover={setPickIndex} />;
+    const root = rootRef.current as HTMLElement | null;
+    const cellEl = Platform.OS === 'web' && typeof document !== 'undefined'
+      ? (document.activeElement as HTMLElement | null)?.closest?.('[data-tablecell]')
+      : null;
+    if (Platform.OS === 'web') {
+      if (root?.getBoundingClientRect && cellEl && root.contains(cellEl)) {
+        const a = root.getBoundingClientRect();
+        const b = cellEl.getBoundingClientRect();
+        const left = Math.max(a.left, Math.min(b.left, a.left + width - pickW));
+        // Not enough room below and more above: open upwards.
+        const up = window.innerHeight - b.bottom < 240 && b.top > window.innerHeight - b.bottom;
+        picker = (
+          <WebPortal>
+            <View
+              // A click in the list must not blur the cell (that would end editing before the pick).
+              {...({ onMouseDown: (e: any) => e.preventDefault() } as any)}
+              style={{
+                position: 'fixed',
+                left,
+                width: pickW,
+                zIndex: 1000,
+                ...(up ? { bottom: window.innerHeight - b.top + 4 } : { top: b.bottom }),
+              } as any}
+            >
+              {list}
+            </View>
+          </WebPortal>
+        );
+      }
+    } else {
+      const left = Math.max(0, Math.min(cols.indexOf(trigOn.c) * colW - scrollX.current, width - pickW));
+      picker = <View style={{ marginLeft: left, width: pickW }}>{list}</View>;
+    }
+  }
+
+  const toolbar = showControls && (
+    <View
+      style={{
+        flexDirection: 'row',
+        gap: 2,
+        padding: 1,
+        marginLeft: 6,
+        backgroundColor: t.card,
+        borderWidth: HAIR,
+        borderColor: t.border,
+        borderRadius: 6,
+      }}
+    >
+      <ToolButton t={t} label="Header row" a11y="Toggle header row" on={header} onPress={() => setTableHeader(id, !header)} />
+      <ToolButton t={t} label="Delete row" a11y="Delete row" onPress={() => delAxis('tableRows')} />
+      <ToolButton t={t} label="Delete column" a11y="Delete column" onPress={() => delAxis('tableCols')} />
+    </View>
+  );
+
   return (
     <View
+      ref={rootRef}
       // Plain pointer events: they keep firing while the pointer is over the cells (see Cell).
       {...({ onPointerEnter: () => setHover(true), onPointerLeave: () => setHover(false) } as any)}
       style={{ marginVertical: 4 }}
     >
-      {showControls && (
-        <View
-          style={{
-            position: 'absolute',
-            top: -30,
-            right: 0,
-            zIndex: 2,
-            flexDirection: 'row',
-            gap: 2,
-            padding: 2,
-            backgroundColor: t.card,
-            borderWidth: HAIR,
-            borderColor: t.border,
-            borderRadius: 6,
-          }}
-        >
-          <ToolButton t={t} label="Header row" a11y="Toggle header row" on={header} onPress={() => setTableHeader(id, !header)} />
-          <ToolButton t={t} label="Delete row" a11y="Delete row" onPress={() => delAxis('tableRows')} />
-          <ToolButton t={t} label="Delete column" a11y="Delete column" onPress={() => delAxis('tableCols')} />
-        </View>
-      )}
-      <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={gridW + BAR > width}>
-        <View>
-          <View style={{ flexDirection: 'row' }}>
-            <View style={{ borderTopWidth: HAIR, borderLeftWidth: HAIR, borderColor: t.border }}>
-              {rows.map((r, ri) => (
-                <View key={r} style={{ flexDirection: 'row' }}>
-                  {cols.map((c) => (
-                    <Cell
-                      key={c}
-                      blockId={id}
-                      r={r}
-                      c={c}
-                      width={colW}
-                      header={header && ri === 0}
-                      active={active?.r === r && active?.c === c}
-                      caret={active?.caret ?? 0}
-                      n={active?.r === r && active?.c === c ? active.n : 0}
-                      onKey={onKey}
-                      onSubmit={onSubmit}
-                      onPress={(p) => go(p.r, p.c, 'end')}
-                      onLongPress={() => editor.openMenu(id)}
-                      onFocusChange={onFocusChange}
-                      onHover={onHover}
-                      onPasteGrid={pasteGrid}
-                    />
-                  ))}
-                </View>
-              ))}
-            </View>
-            {wide && (
-              <Pressable
-                accessibilityLabel="Add column"
-                onPress={() => addAxis('tableCols')}
-                style={({ hovered }: any) => ({
-                  width: BAR,
-                  marginLeft: 2,
-                  borderRadius: 4,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: showControls ? 1 : 0,
-                  backgroundColor: hovered ? t.hover : 'transparent',
-                })}
-              >
-                <Text style={{ color: t.faint, fontSize: 14 }}>＋</Text>
-              </Pressable>
-            )}
+      <ScrollView
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={gridW + BAR > width}
+        onScroll={(e) => (scrollX.current = e.nativeEvent.contentOffset.x)}
+        scrollEventThrottle={32}
+      >
+        <View style={{ flexDirection: 'row' }}>
+          <View style={{ borderTopWidth: HAIR, borderLeftWidth: HAIR, borderColor: t.border }}>
+            {rows.map((r, ri) => (
+              <View key={r} style={{ flexDirection: 'row' }}>
+                {cols.map((c) => (
+                  <Cell
+                    key={c}
+                    blockId={id}
+                    r={r}
+                    c={c}
+                    width={colW}
+                    header={header && ri === 0}
+                    active={active?.r === r && active?.c === c}
+                    caret={active?.caret ?? 0}
+                    n={active?.r === r && active?.c === c ? active.n : 0}
+                    onKey={onKey}
+                    onSubmit={onSubmit}
+                    onPress={(p) => go(p.r, p.c, 'end')}
+                    onLongPress={() => editor.openMenu(id)}
+                    onFocusChange={onFocusChange}
+                    onHover={onHover}
+                    onPasteGrid={pasteGrid}
+                    onTrigger={onTrigger}
+                  />
+                ))}
+              </View>
+            ))}
           </View>
           {wide && (
             <Pressable
-              accessibilityLabel="Add row"
-              onPress={() => addAxis('tableRows')}
+              accessibilityLabel="Add column"
+              onPress={() => addAxis('tableCols')}
               style={({ hovered }: any) => ({
-                width: gridW,
-                height: BAR,
-                marginTop: 2,
+                width: BAR,
+                marginLeft: 2,
                 borderRadius: 4,
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -599,6 +766,29 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
           )}
         </View>
       </ScrollView>
+      {wide && (
+        // Desktop: the ＋ row bar and the toolbar share one strip under the grid (always reserved, so
+        // hovering doesn't shift the page, and nothing overlaps the blocks around the table).
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2, height: TOOLS, width: Math.min(width, gridW + BAR + 2) }}>
+          <Pressable
+            accessibilityLabel="Add row"
+            onPress={() => addAxis('tableRows')}
+            style={({ hovered }: any) => ({
+              flex: 1,
+              alignSelf: 'stretch',
+              borderRadius: 4,
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: showControls ? 1 : 0,
+              backgroundColor: hovered ? t.hover : 'transparent',
+            })}
+          >
+            <Text style={{ color: t.faint, fontSize: 14 }}>＋</Text>
+          </Pressable>
+          {toolbar}
+        </View>
+      )}
+      {picker}
     </View>
   );
 }
