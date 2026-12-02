@@ -134,6 +134,23 @@ async function main() {
   undo();
   eq('"---" second undo removes it', block(d), { type: 'text', text: '' });
 
+  // Tree repair (after sync/import) is housekeeping, never an undo step.
+  await pause();
+  const e = M.addBlock(P, null, { text: 'kept' });
+  await tick();
+  const f = M.addBlock(P, e, { text: 'twin' });
+  await tick();
+  await pause();
+  store.setCell('blocks', f, 'order', store.getCell('blocks', e, 'order')!); // broken, as a merge could leave it
+  await tick();
+  await pause();
+  M.updateBlock(e, { text: 'kept2' });
+  await tick();
+  eq('repair fixed something', M.repairTree() > 0, true);
+  await tick();
+  undo();
+  eq('undo after a repair undoes the last edit, not the repair', store.getCell('blocks', e, 'text'), 'kept');
+
   console.log(fails ? `\n${fails} failed` : '\nall passed');
   process.exit(fails ? 1 : 0);
 }

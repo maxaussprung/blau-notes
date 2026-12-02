@@ -33,6 +33,20 @@ export const STORE_UNIQUE_ID = getUniqueId();
 export const store = createMergeableStore(STORE_UNIQUE_ID);
 export const indexes = createIndexes(store);
 
+/**
+ * Housekeeping writes (tree repair after sync/import) aren't the person's edits, so undo must skip them.
+ * Marks the transaction that is running – or the next one to finish – as not undoable; undo.ts clears it.
+ */
+export const undoSkip = { next: false };
+export function withoutUndo<T>(fn: () => T): T {
+  undoSkip.next = true;
+  let out!: T;
+  store.transaction(() => {
+    out = fn();
+  });
+  return out;
+}
+
 /** Live (non-trashed) blocks of each page, ordered. */
 export const LIVE_BLOCKS = 'liveBlocksByPage';
 /** Live sub-page blocks of each page, ordered – drives the sidebar tree. */

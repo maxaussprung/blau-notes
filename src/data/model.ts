@@ -3,7 +3,7 @@ import { newId } from '@/lib/id';
 import { linkMarkdown, linksToPage, matchScore, pageHref, pageLinkIds } from '@/lib/links';
 import { SPACE_COLOR_IDS, SpaceColor } from '@/ui/spaceColors';
 import { compareOrder, MIN_GAP, orderBetween as between, toOrder } from './order';
-import { LIVE_BLOCKS, indexes, store } from './store';
+import { LIVE_BLOCKS, indexes, store, withoutUndo } from './store';
 import { deleteTableData, fillTable, insertTableAxis, tableAxis, tableText } from './tables';
 
 export * from './tables';
@@ -769,7 +769,8 @@ export function treeNeedsRepair(): boolean {
 export function repairTree(): number {
   let fixes = 0;
   const str = (t: string, id: string, c: string) => String(store.getCell(t, id, c) ?? '');
-  store.transaction(() => {
+  // Not an edit of the person's: never an undo step.
+  withoutUndo(() => {
     // Spaces and their root pages.
     for (const s of store.getRowIds('spaces')) {
       const root = str('spaces', s, 'rootPageId');

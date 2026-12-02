@@ -11,7 +11,7 @@
  * the same tick (e.g. an update followed by an insert) form one step.
  */
 import { getHlcFunctions, type CellOrUndefined as Cell } from 'tinybase';
-import { store, STORE_UNIQUE_ID } from '@/data/store';
+import { store, STORE_UNIQUE_ID, undoSkip } from '@/data/store';
 
 type Change = { t: string; r: string; c: string; old: Cell; new: Cell };
 type Typing = { key: string; mode: 'ins' | 'del'; space: boolean };
@@ -131,6 +131,10 @@ export function startUndo() {
   if (started) return;
   started = true;
   store.addDidFinishTransactionListener(() => {
+    if (undoSkip.next) {
+      undoSkip.next = false;
+      return;
+    }
     if (applying) return;
     const log = store.getTransactionLog();
     if (!log[0]) return;
