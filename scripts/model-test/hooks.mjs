@@ -7,7 +7,7 @@ const ts = createRequire(ROOT + 'package.json')('typescript');
 
 const stub = (src) => 'data:text/javascript,' + encodeURIComponent(src);
 const STUBS = {
-  'react-native': stub(`export const Platform = { OS: 'web' }; export const useColorScheme = () => 'light';`),
+  'react-native': stub(`export const Platform = { OS: 'web' }; export const useColorScheme = () => 'light'; export const Linking = { openURL: async () => {} };`),
   'tinybase/ui-react': stub(`export const useCell = () => undefined;`),
   '@/lib/backupIO': stub(`
     export async function collectImages() { return {}; }
