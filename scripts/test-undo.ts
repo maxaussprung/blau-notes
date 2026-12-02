@@ -1,0 +1,141 @@
+/**
+ * Undo/redo checks (src/editor/undo.ts): only this device's edits are undoable – not the startup load, not
+ * another tab's or device's changes merged in (same public calls the persister and synchronizer use) – and an
+ * undo never overwrites a cell that changed remotely since. Plus the Markdown-shortcut steps.
+ *
+ *   npm run test:undo
+ */
+import { createMergeableStore } from 'tinybase';
+import * as M from '@/data/model';
+import { store } from '@/data/store';
+import { applyShortcut } from '@/editor/editor';
+import { redo, startUndo, undo } from '@/editor/undo';
+
+let fails = 0;
+const eq = (name: string, got: unknown, want: unknown) => {
+  const g = JSON.stringify(got);
+  const w = JSON.stringify(want);
+  if (g !== w) {
+    fails++;
+    console.log(`✗ ${name}\n  got  ${g}\n  want ${w}`);
+  } else console.log(`✓ ${name}`);
+};
+/** Next event: separate edits are separate steps (one tick's transactions form one step). */
+const tick = () => new Promise((r) => setTimeout(r, 0));
+/** Longer than the typing pause, so typing starts a new step. */
+const pause = () => new Promise((r) => setTimeout(r, 1100));
+const block = (id: string) => ({ type: store.getCell('blocks', id, 'type'), text: store.getCell('blocks', id, 'text') });
+
+/** A copy of the store edited elsewhere, merged back like sync (or the persister for another tab) does. */
+function otherDevice(edit: (other: ReturnType<typeof createMergeableStore>) => void) {
+  const other = createMergeableStore();
+  other.setMergeableContent(store.getMergeableContent());
+  edit(other);
+  store.applyMergeableChanges(other.getMergeableContent());
+}
+
+async function main() {
+  // ---------- startup load ----------
+  // Data saved by an earlier session, loaded like the persister does, then recording starts.
+  const earlier = createMergeableStore();
+  earlier.setRow('spaces', 's0', { rootPageId: 'p0', order: 1, createdAt: 1 });
+  earlier.setRow('pages', 'p0', { spaceId: 's0', parentBlockId: '', title: 'Loaded', createdAt: 1, updatedAt: 1 });
+  earlier.setRow('blocks', 'b0', { pageId: 'p0', type: 'text', text: 'loaded', indent: 0, order: 'a', createdAt: 1, updatedAt: 1 });
+  store.setMergeableContent(earlier.getMergeableContent());
+  startUndo();
+  eq('startup load: nothing to undo', undo(), false);
+  // The persister reloading (another tab saved) after recording started.
+  earlier.setCell('blocks', 'b0', 'text', 'from another tab');
+  store.setMergeableContent(earlier.getMergeableContent());
+  eq('reload from storage applied', block('b0').text, 'from another tab');
+  eq('reload from storage: nothing to undo', undo(), false);
+  await tick();
+
+  // ---------- local edits ----------
+  const { rootPageId: P } = M.createSpace('Undo');
+  await tick();
+  const a = M.addBlock(P, null, { text: '' });
+  await tick();
+  M.updateBlock(a, { text: 'hello' });
+  await tick();
+  M.updateBlock(a, { text: 'hello world' });
+  await tick();
+  const r1 = undo();
+  eq('undo: last edit', block(a).text, 'hello');
+  eq('undo: caret at the change', r1, { kind: 'block', id: a, caret: 5 });
+  undo();
+  eq('undo again', block(a).text, '');
+  eq('redo', (redo(), block(a).text), 'hello');
+  eq('redo again', (redo(), block(a).text), 'hello world');
+  eq('nothing more to redo', redo(), false);
+  await tick();
+
+  // ---------- remote changes are never undone ----------
+  const b = M.addBlock(P, a, { text: 'mine' });
+  await tick();
+  otherDevice((o) => o.setCell('blocks', a, 'text', 'theirs'));
+  otherDevice((o) => o.setRow('blocks', 'remote', { pageId: P, type: 'text', text: 'remote block', indent: 0, order: 'zz', createdAt: 2, updatedAt: 2 }));
+  await tick();
+  undo(); // the local insert of b, not the remote edits
+  eq('remote: undo takes back the local insert', store.hasRow('blocks', b), false);
+  eq('remote: their text stays', block(a).text, 'theirs');
+  eq('remote: their block stays', block('remote').text, 'remote block');
+  redo();
+  eq('remote: redo brings the local insert back', block(b).text, 'mine');
+  await tick();
+
+  // ---------- a cell changed remotely since is skipped ----------
+  M.updateBlock(b, { text: 'mine, edited' });
+  await tick();
+  otherDevice((o) => o.setCell('blocks', b, 'text', 'edited remotely'));
+  await tick();
+  undo();
+  eq('skip: undo leaves the remotely changed cell alone', block(b).text, 'edited remotely');
+  await tick();
+
+  // ---------- Markdown shortcuts ----------
+  const cases: [string, string][] = [
+    ['# ', 'h1'], ['## ', 'h2'], ['- ', 'bullet'], ['1. ', 'numbered'], ['[] ', 'todo'], ['() ', 'task'], ['> ', 'quote'], ['```', 'code'],
+  ];
+  for (const [prefix, type] of cases) {
+    await pause();
+    const id = M.addBlock(P, null, { text: '' });
+    await tick();
+    // Type the prefix one key at a time, like BlockRow: all but the last key are plain writes.
+    for (let i = 1; i < prefix.length; i++) {
+      M.updateBlock(id, { text: prefix.slice(0, i) });
+      await tick();
+    }
+    applyShortcut(id, prefix.slice(0, -1), prefix, prefix.length);
+    eq(`"${prefix}" converts`, block(id), { type, text: '' });
+    await tick();
+    const t = undo();
+    eq(`"${prefix}" undo: typed text back in a paragraph`, block(id), { type: 'text', text: prefix });
+    eq(`"${prefix}" undo: caret after it`, t, { kind: 'block', id, caret: prefix.length });
+    undo();
+    eq(`"${prefix}" second undo removes it`, block(id), { type: 'text', text: '' });
+    redo();
+    redo();
+    eq(`"${prefix}" redo converts again`, block(id), { type, text: '' });
+    await tick();
+  }
+  await pause();
+  const d = M.addBlock(P, null, { text: '' });
+  await tick();
+  M.updateBlock(d, { text: '-' });
+  await tick();
+  M.updateBlock(d, { text: '--' });
+  await tick();
+  applyShortcut(d, '--', '---', 3);
+  eq('"---" becomes a divider', block(d).type, 'divider');
+  await tick();
+  undo();
+  eq('"---" undo: text "---" back', block(d), { type: 'text', text: '---' });
+  undo();
+  eq('"---" second undo removes it', block(d), { type: 'text', text: '' });
+
+  console.log(fails ? `\n${fails} failed` : '\nall passed');
+  process.exit(fails ? 1 : 0);
+}
+
+main();

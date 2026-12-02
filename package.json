@@ -23,7 +23,7 @@
     "react-native-screens": "~4.30.1",
     "react-native-web": "^0.21.4",
     "reconnecting-websocket": "^4.4.0",
-    "tinybase": "10.1.0"
+    "tinybase": "^10.1.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.6",
@@ -45,7 +45,8 @@
     "test:links": "node --experimental-strip-types --no-warnings scripts/check-links.ts",
     "test:markdown": "node --experimental-strip-types --no-warnings scripts/check-markdown.ts",
     "test:model": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-model.ts",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:undo": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-undo.ts"
   },
   "private": true,
   "license": "AGPL-3.0-or-later"

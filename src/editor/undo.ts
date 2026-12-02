@@ -1,15 +1,17 @@
 /**
  * Undo / redo of LOCAL edits (one stack for the whole app, shared by every text field).
  *
- * Every store transaction made on this device is recorded as the old/new value of each changed
- * cell. Changes merged in from elsewhere (sync, another tab via the persister) are not recorded,
- * and undo never overwrites them: a cell that changed since the step was recorded is skipped.
+ * Every cell this device writes is recorded as its old/new value. What a transaction wrote locally is
+ * told apart by the cell's HLC stamp (public MergeableStore API): local writes carry this session's
+ * client id (src/data/store.ts), while changes merged in from elsewhere – the startup load, another tab
+ * via the persister, sync – keep the stamp of whoever wrote them. Those are never recorded, and undo
+ * never overwrites them: a cell that changed since the step was recorded is skipped.
  *
  * Steps: typing in one field coalesces per word (and breaks after a short pause); transactions in
  * the same tick (e.g. an update followed by an insert) form one step.
  */
-import type { CellOrUndefined as Cell } from 'tinybase';
-import { store } from '@/data/store';
+import { getHlcFunctions, type CellOrUndefined as Cell } from 'tinybase';
+import { store, STORE_UNIQUE_ID } from '@/data/store';
 
 type Change = { t: string; r: string; c: string; old: Cell; new: Cell };
 type Typing = { key: string; mode: 'ins' | 'del'; space: boolean };
@@ -24,7 +26,6 @@ const MAX_STEPS = 300;
 const PAUSE_MS = 1000;
 const undoStack: Entry[] = [];
 const redoStack: Entry[] = [];
-let remote = 0;
 let applying = false;
 let started = false;
 let sameTick = false;
@@ -102,38 +103,47 @@ function record(changes: Map<string, Change>) {
   if (undoStack.length > MAX_STEPS) undoStack.shift();
 }
 
+const [, , , decodeHlc, , , getClientId] = getHlcFunctions(STORE_UNIQUE_ID);
+const OWN_CLIENT = getClientId();
+
+/** Table/row/cell ids whose stamp in this transaction was made here (not merged in). */
+function localCells(): Set<string> {
+  const out = new Set<string>();
+  const [[tables]] = store.getTransactionMergeableChanges();
+  for (const [t, [rows]] of Object.entries(tables ?? {})) {
+    for (const [r, [cells]] of Object.entries(rows ?? {})) {
+      for (const [c, [, hlc]] of Object.entries(cells ?? {})) {
+        if (hlc && decodeHlc(hlc)[2] === OWN_CLIENT) out.add(`${t}\u0000${r}\u0000${c}`);
+      }
+    }
+  }
+  return out;
+}
+
+/** Start a new step with the next change (e.g. after keeping the text typed before a Markdown shortcut). */
+export function breakUndoStep() {
+  barrier = true;
+  sameTick = false;
+}
+
 /** Start recording (idempotent). Call once the app's data is loaded, so loading/seeding isn't undoable. */
 export function startUndo() {
   if (started) return;
   started = true;
-  const s = store as any;
-  // Persisters and synchronizers apply incoming data through these (internal) entry points; the
-  // store object itself is frozen, its internal array isn't.
-  const wrap = (obj: any, key: string | number) => {
-    const f = obj?.[key];
-    if (typeof f !== 'function') return;
-    obj[key] = (...args: unknown[]) => {
-      remote++;
-      try {
-        return f.apply(obj, args);
-      } finally {
-        remote--;
-      }
-    };
-  };
-  if (Array.isArray(s.__)) {
-    wrap(s.__, 3); // setEncodedMergeableContent
-    wrap(s.__, 4); // applyEncodedMergeableChanges
-  }
-
   store.addDidFinishTransactionListener(() => {
-    if (remote || applying) return;
+    if (applying) return;
     const log = store.getTransactionLog();
     if (!log[0]) return;
+    let local: Set<string> | null = null;
     const changes = new Map<string, Change>();
     for (const [t, rows] of Object.entries(log[2])) {
       for (const [r, cells] of Object.entries(rows)) {
-        for (const [c, [o, n]] of Object.entries(cells)) changes.set(`${t}\u0000${r}\u0000${c}`, { t, r, c, old: o, new: n });
+        for (const [c, [o, n]] of Object.entries(cells)) {
+          if (o === n) continue;
+          const key = `${t}\u0000${r}\u0000${c}`;
+          local ??= localCells();
+          if (local.has(key)) changes.set(key, { t, r, c, old: o, new: n });
+        }
       }
     }
     if (changes.size) record(changes);

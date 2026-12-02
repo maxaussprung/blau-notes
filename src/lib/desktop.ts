@@ -51,9 +51,25 @@ export function installDesktopFeel() {
     if (target?.closest?.(TEXT_TARGET) || !window.getSelection()?.isCollapsed) return;
     e.preventDefault();
   });
+  // Edit → Undo / Redo: the open editor's history, else the focused field's own undo.
+  onMenuAction((action) => {
+    if (action !== 'undo' && action !== 'redo') return;
+    if (historyMenuHandler) historyMenuHandler(action);
+    else document.execCommand(action);
+  });
 }
 
-export type MenuAction = 'new-page' | 'feedback' | 'settings' | 'shortcuts';
+let historyMenuHandler: ((dir: 'undo' | 'redo') => void) | null = null;
+
+/** The editor takes over Edit → Undo / Redo while it's open; returns the release. */
+export function setHistoryMenuHandler(handler: (dir: 'undo' | 'redo') => void): () => void {
+  historyMenuHandler = handler;
+  return () => {
+    if (historyMenuHandler === handler) historyMenuHandler = null;
+  };
+}
+
+export type MenuAction = 'new-page' | 'feedback' | 'settings' | 'shortcuts' | 'undo' | 'redo';
 
 /** Calls `handler` for the app items of the native menu (built in src-tauri/src/lib.rs). */
 export function onMenuAction(handler: (action: MenuAction) => void): () => void {

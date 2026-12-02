@@ -3,7 +3,9 @@ use tauri::{AppHandle, Emitter, Runtime};
 
 /// Ids of the app's own menu items; the webview gets them as the "menu" event (src/lib/desktop.ts).
 /// Accelerators are listed for users in src/lib/shortcuts.ts – keep that list current.
-const APP_ACTIONS: [&str; 4] = ["new-page", "feedback", "settings", "shortcuts"];
+/// Undo/Redo are app items too (not the predefined ones, which only reach a focused text field):
+/// the app keeps one history for all fields and hands other inputs their native undo.
+const APP_ACTIONS: [&str; 6] = ["new-page", "feedback", "settings", "shortcuts", "undo", "redo"];
 
 /// Standard App/File/Edit/View/Window menus (like Tauri's default) plus the app's own items.
 fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
@@ -18,6 +20,8 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
   let feedback = MenuItem::with_id(app, "feedback", "Send Feedback…", true, Some("CmdOrCtrl+Shift+I"))?;
   let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
   let shortcuts = MenuItem::with_id(app, "shortcuts", "Keyboard Shortcuts", true, Some("CmdOrCtrl+/"))?;
+  let undo = MenuItem::with_id(app, "undo", "Undo", true, Some("CmdOrCtrl+Z"))?;
+  let redo = MenuItem::with_id(app, "redo", "Redo", true, Some("CmdOrCtrl+Shift+Z"))?;
   let sep = || PredefinedMenuItem::separator(app);
 
   #[cfg(target_os = "macos")]
@@ -62,8 +66,8 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     "Edit",
     true,
     &[
-      &PredefinedMenuItem::undo(app, None)?,
-      &PredefinedMenuItem::redo(app, None)?,
+      &undo,
+      &redo,
       &sep()?,
       &PredefinedMenuItem::cut(app, None)?,
       &PredefinedMenuItem::copy(app, None)?,
