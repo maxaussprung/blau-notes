@@ -10,6 +10,7 @@ import {
 import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
 import { SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
+import { setHistoryMenuHandler } from '@/lib/desktop';
 import { useShell } from '@/ui/shell';
 import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
@@ -180,14 +181,27 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     };
     // ⌘/Ctrl+Z undo, Shift+⌘/Ctrl+Z or Ctrl+Y redo – one history for all blocks and fields
     // (capture phase: before the field's own undo, and before handlers that stop the event).
+    // The desktop menu's accelerator and the key can both arrive for one press: act on the first only.
+    let keyAt = 0;
+    let menuAt = 0;
     const onHistoryKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (!(e.metaKey || e.ctrlKey) || e.altKey || !(k === 'z' || (k === 'y' && e.ctrlKey && !e.metaKey))) return;
       if (e.defaultPrevented || modalOpen() || !ownsHistory()) return;
       e.preventDefault();
       e.stopPropagation();
+      if (Date.now() - menuAt < 250) return;
+      keyAt = Date.now();
       live.current.history(k === 'y' || e.shiftKey ? 'redo' : 'undo');
     };
+    // Desktop Edit → Undo / Redo (also its ⌘Z when the page didn't take the key): our history, or
+    // the native undo of a field outside the editor (dialogs, search).
+    const releaseMenu = setHistoryMenuHandler((dir) => {
+      if (Date.now() - keyAt < 250) return;
+      menuAt = Date.now();
+      if (modalOpen() || !ownsHistory()) document.execCommand(dir);
+      else live.current.history(dir);
+    });
     const inEditor = () => {
       const a = document.activeElement as HTMLElement | null;
       return !!a && (a === catcher.current || !!scrollNode()?.contains(a));
@@ -490,6 +504,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     window.addEventListener('mousedown', onDown, true);
     for (const t of ['pointerup', 'mouseup', 'click'] as const) window.addEventListener(t, onUp, true);
     return () => {
+      releaseMenu();
       window.removeEventListener('keydown', onHistoryKey, true);
       window.removeEventListener('keydown', onShortcutKey, true);
       window.removeEventListener('keydown', onKey);

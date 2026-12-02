@@ -6,6 +6,7 @@ import {
   addBlock, Block, BlockType, blockGroup, expandSelection, getBlock, isTextType, liveBlockIds, MAX_INDENT, moveGroup, removeBlock, updateBlock,
 } from '@/data/model';
 import { store } from '@/data/store';
+import { breakUndoStep } from './undo';
 
 /** `cell`: for a table block, the cell to edit (row / column ids). */
 export type FocusRequest = { id: string; caret: number | 'end'; n: number; cell?: { r: string; c: string } };
@@ -164,7 +165,13 @@ const SHORTCUTS: [RegExp, BlockType, Partial<Block>?][] = [
 export function applyShortcut(id: string, oldText: string, text: string, caret?: number): FocusRequest | null {
   const b = getBlock(id);
   if (!b || b.type !== 'text') return null;
+  /** Keep the typed prefix as its own undo step: ⌘Z gives back "# " as text, a second one removes it. */
+  const keepTyped = () => {
+    if (b.text !== text) updateBlock(id, { text });
+    breakUndoStep();
+  };
   if (text === '---' && oldText !== '---') {
+    keepTyped();
     let next = '';
     store.transaction(() => {
       updateBlock(id, { type: 'divider', text: '' });
@@ -176,6 +183,7 @@ export function applyShortcut(id: string, oldText: string, text: string, caret?:
     const m = text.match(re);
     if (m && !re.test(oldText)) {
       const rest = text.slice(m[0].length);
+      keepTyped();
       updateBlock(id, { type, text: rest, ...(extra ?? {}) });
       return focusReq(id, caret === undefined ? 0 : Math.max(0, Math.min(rest.length, caret - m[0].length)));
     }

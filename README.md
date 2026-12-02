@@ -124,6 +124,8 @@ it whenever a key handler or Markdown shortcut changes. Highlights:
 - `src/data/order.ts` – fractional `order`s (midpoint inserts, renumbered when the gap runs out, ties by id).
 - `npm run test:model` – data-model assertions + seeded fuzz run (`scripts/test-model.ts`).
 - `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.
+  `undo.ts` keeps one undo history of this device's edits (told apart by their HLC stamps; synced and loaded
+  changes are never undone) – `npm run test:undo`.
 
 - `server/` – self-hosted sync server (Node, TinyBase WsServer + SQLite). One isolated store per
   user, access keys, serves the web build. Deploy with Docker + Caddy: see **DEPLOY.md**.

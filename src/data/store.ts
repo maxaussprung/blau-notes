@@ -22,10 +22,15 @@
  *             feedback in the app. No longer written; leftovers are listed on the Feedback screen
  *             (src/data/legacyFeedback.ts) until sent to GitHub or removed.
  */
-import { createIndexes, createMergeableStore } from 'tinybase';
+import { createIndexes, createMergeableStore, getUniqueId } from 'tinybase';
 import { compareOrderKeys, orderKey } from './order';
 
-export const store = createMergeableStore();
+/**
+ * This session's id in the store's clocks (new every launch, as before). Every cell written here is stamped with it;
+ * cells merged in from storage or sync keep the stamp of the session that wrote them (undo relies on that).
+ */
+export const STORE_UNIQUE_ID = getUniqueId();
+export const store = createMergeableStore(STORE_UNIQUE_ID);
 export const indexes = createIndexes(store);
 
 /** Live (non-trashed) blocks of each page, ordered. */
