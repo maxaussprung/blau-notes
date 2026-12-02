@@ -12,7 +12,7 @@ import { getSyncConfig, startSync } from '@/data/sync';
 import * as backup from '@/data/backup';
 import { installDesktopFeel, onMenuAction } from '@/lib/desktop';
 import { isDesktopApp } from '@/lib/openUrl';
-import { toggleShortcuts } from '@/lib/shortcuts';
+import { isApple, toggleShortcuts } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
 const { runDailyBackup } = backup;
 
@@ -109,18 +109,38 @@ function Shell() {
   });
 
   // Global keys (listed in src/lib/shortcuts.ts – keep that list current):
-  // Cmd/Ctrl+Shift+I opens Send feedback, Cmd/Ctrl+/ toggles the shortcuts list (in the desktop app the
-  // Help menu's accelerator does that, so it isn't handled twice). Capture phase: RN Web's TextInput stops
-  // key events from bubbling, so this also works while typing in a block or field.
+  // Cmd/Ctrl+Shift+I opens Send feedback. Browser only (the desktop app's menu accelerators do these, so they
+  // aren't handled twice): Cmd/Ctrl+/ toggles the shortcuts list, Cmd/Ctrl+, opens Settings, and New page is
+  // ⌘⌥N (Apple) / Alt+N (others) because browsers keep ⌘N / Ctrl+N for a new window (NEW_PAGE_KEYS).
+  // Capture phase: RN Web's TextInput stops key events from bubbling, so this also works while typing in a
+  // block or field. Never while an IME is composing (the keys belong to the composition then).
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'i') {
+      if (e.isComposing || e.keyCode === 229) return;
+      const mod = e.metaKey || e.ctrlKey;
+      // Letter by its meaning (Dvorak, AZERTY), else by position: with ⌥ a Mac reports "˜" or "Dead" for N.
+      const letter = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : '';
+      if (mod && e.shiftKey && letter === 'i') {
         e.preventDefault();
         setFeedbackOpen(true);
-      } else if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === '/' && !isDesktopApp) {
+      } else if (isDesktopApp || e.shiftKey) {
+        return;
+      } else if (mod && !e.altKey && e.key === '/') {
         e.preventDefault();
         toggleShortcuts(menuTarget.current.path);
+      } else if (mod && !e.altKey && e.key === ',') {
+        e.preventDefault();
+        router.push('/settings' as any);
+      } else if (
+        letter === 'n' &&
+        e.altKey &&
+        !e.ctrlKey &&
+        // ⌘⌥N on Apple; Alt+N elsewhere (Ctrl+Alt is AltGr there, which types letters like ń).
+        (isApple ? e.metaKey : !e.metaKey)
+      ) {
+        e.preventDefault();
+        newPage(menuTarget.current);
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -134,15 +154,7 @@ function Shell() {
         if (action === 'feedback') setFeedbackOpen(true);
         else if (action === 'settings') router.push('/settings' as any);
         else if (action === 'shortcuts') toggleShortcuts(menuTarget.current.path);
-        else if (action === 'new-page') {
-          // A sub-page at the end of the open page, else of the current space's root page.
-          const { path, currentSpaceId } = menuTarget.current;
-          const open = path.startsWith('/page/') ? path.slice('/page/'.length) : '';
-          const parent = open && isPageAlive(open) ? open : String(store.getCell('spaces', currentSpaceId, 'rootPageId') ?? '');
-          if (!parent) return;
-          const { childPageId } = addSubpage(parent, undefined);
-          router.push(`/page/${childPageId}?focusTitle=1` as any);
-        }
+        else if (action === 'new-page') newPage(menuTarget.current);
       }),
     [],
   );
@@ -205,6 +217,18 @@ function Shell() {
       </SafeAreaView>
     </ShellContext.Provider>
   );
+}
+
+/**
+ * New page (desktop menu / ⌘N, browser ⌘⌥N / Alt+N): a sub-page at the end of the open page, else of the
+ * current space's root page; opens it with the title focused.
+ */
+function newPage({ path, currentSpaceId }: { path: string; currentSpaceId: string }) {
+  const open = path.startsWith('/page/') ? path.slice('/page/'.length) : '';
+  const parent = open && isPageAlive(open) ? open : String(store.getCell('spaces', currentSpaceId, 'rootPageId') ?? '');
+  if (!parent) return;
+  const { childPageId } = addSubpage(parent, undefined);
+  router.push(`/page/${childPageId}?focusTitle=1` as any);
 }
 
 /** The phone header's ☰ button (web), where focus goes back when the drawer closes. */

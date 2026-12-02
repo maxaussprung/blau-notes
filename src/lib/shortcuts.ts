@@ -9,14 +9,18 @@
  */
 import { router } from 'expo-router';
 import { Platform } from 'react-native';
+import { isDesktopApp } from './openUrl';
 
 /**
  * A key name. `Mod` is ⌘ on Apple platforms and Ctrl elsewhere; `Shift`/`Alt` are drawn as ⇧/⌥ there.
  * Anything else is shown as written (`Enter`, `Tab`, `Esc`, `↑`, `K`, …).
  */
 export type Key = string;
-/** Keys pressed together, optionally only on Apple (`apple`) or other (`other`) platforms. */
-export type Combo = { keys: Key[]; only?: 'apple' | 'other' };
+/**
+ * Keys pressed together, optionally only on Apple (`apple`) or other (`other`) platforms, and only in the
+ * desktop app (`desktop`) or everywhere else (`web`: browsers, where e.g. ⌘N / Ctrl+N belong to the browser).
+ */
+export type Combo = { keys: Key[]; only?: 'apple' | 'other'; app?: 'desktop' | 'web' };
 
 export type Shortcut = {
   /** Alternative key combos ("or"). */
@@ -35,6 +39,17 @@ export type ShortcutGroup = { id: string; title: string; intro?: string; items: 
 
 const k = (...keys: Key[]): Combo => ({ keys });
 
+/**
+ * New page: ⌘N / Ctrl+N in the desktop app (menu accelerator). Browsers reserve those (new window), so the web
+ * app uses ⌘⌥N on Apple (plain ⌥N types a dead-key ˜ there) and Alt+N elsewhere (Ctrl+Alt would be AltGr).
+ * Handled in app/_layout.tsx (web) and src-tauri/src/lib.rs (desktop app).
+ */
+export const NEW_PAGE_KEYS: Combo[] = [
+  { keys: ['Mod', 'N'], app: 'desktop' },
+  { keys: ['Mod', 'Alt', 'N'], only: 'apple', app: 'web' },
+  { keys: ['Alt', 'N'], only: 'other', app: 'web' },
+];
+
 export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     id: 'general',
@@ -44,8 +59,14 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: [k('Mod', 'Z')], does: 'Undo', note: 'One history for all blocks, tables and the page title.' },
       { keys: [k('Mod', 'Shift', 'Z'), { keys: ['Ctrl', 'Y'], only: 'other' }], does: 'Redo' },
       { keys: [k('Mod', 'Shift', 'I')], does: 'Send feedback' },
-      { keys: [k('Mod', 'N')], does: 'New page', note: 'Desktop app: a sub-page of the open page (or of the space).' },
-      { keys: [k('Mod', ',')], does: 'Open Settings', note: 'Desktop app.' },
+      {
+        keys: NEW_PAGE_KEYS,
+        does: 'New page',
+        note: isDesktopApp
+          ? 'A sub-page of the open page (or of the space).'
+          : 'A sub-page of the open page (or of the space). The browser keeps ⌘N / Ctrl+N for a new window; the desktop app uses them.',
+      },
+      { keys: [k('Mod', ',')], does: 'Open Settings' },
       { keys: [k('Esc')], does: 'Close a menu, picker or dialog' },
     ],
   },
@@ -227,9 +248,11 @@ export function keyLabel(key: Key, apple = isApple): string {
   return (apple ? APPLE : OTHER)[key] ?? key;
 }
 
-/** Combos that apply on this platform. */
-export function combosFor(s: Shortcut, apple = isApple): Combo[] {
-  return (s.keys ?? []).filter((c) => !c.only || c.only === (apple ? 'apple' : 'other'));
+/** Combos that apply on this platform (and in the desktop app or not). */
+export function combosFor(s: Shortcut, apple = isApple, desktop = isDesktopApp): Combo[] {
+  return (s.keys ?? []).filter(
+    (c) => (!c.only || c.only === (apple ? 'apple' : 'other')) && (!c.app || c.app === (desktop ? 'desktop' : 'web')),
+  );
 }
 
 /** e.g. "⌘⇧I" on Apple, "Ctrl+Shift+I" elsewhere – for inline hints and tooltips. */

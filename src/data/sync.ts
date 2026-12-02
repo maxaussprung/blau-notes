@@ -4,7 +4,7 @@
  */
 import ReconnectingWebSocket from 'reconnecting-websocket';
 import { createWsSynchronizer } from 'tinybase/synchronizers/synchronizer-ws-client';
-import { deleteSpaceForever, liveSpaceIds, repairTree } from './model';
+import { deleteSpaceForever, liveSpaceIds, repairTree, treeNeedsRepair } from './model';
 import { localStore, setSyncStatus } from './local';
 import { store } from './store';
 
@@ -82,6 +82,37 @@ function dropPristineSeed(wasPristine: boolean) {
 /** How long a connection attempt may take before the status says the server can't be reached. */
 const CONNECT_TIMEOUT_MS = 8000;
 
+/** Quiet time after the last message from the server before the tree is checked (see liveRepair). */
+export const LIVE_REPAIR_DELAY_MS = 1500;
+
+/**
+ * During a live session other devices' changes keep arriving. A merge can break the tree (e.g. a sub-page left
+ * without owner block, hidden until the next repair), so check it once the changes have settled and repair only
+ * when something is actually broken. repairTree() derives the ids of rows it creates from what it fixes, so two
+ * devices repairing the same merge at once write the same rows and converge.
+ *
+ * The repair is a plain store transaction, not a local edit: it must stay outside the editor's undo history
+ * (src/editor/undo.ts records local edits only).
+ */
+export function liveRepair(delayMs = LIVE_REPAIR_DELAY_MS) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const run = () => {
+    timer = undefined;
+    if (treeNeedsRepair()) repairTree();
+  };
+  return {
+    /** Call for every incoming change; the check runs `delayMs` after the last one. */
+    schedule() {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(run, delayMs);
+    },
+    stop() {
+      if (timer) clearTimeout(timer);
+      timer = undefined;
+    },
+  };
+}
+
 /**
  * Starts syncing and returns the stop function right away (safe to call while still connecting).
  * The status follows the real socket: connecting → syncing → synced; offline when the server
@@ -107,6 +138,7 @@ export function startSync(c: SyncConfig): () => void {
   let refused = false;
   let first = true;
   let stopped = false;
+  const repair = liveRepair();
 
   const unreachable = () => {
     if (stopped || refused) return;
@@ -142,7 +174,8 @@ export function startSync(c: SyncConfig): () => void {
   const ensureSynchronizer = () => {
     if (synchronizer || creating || stopped || ws.readyState !== 1) return;
     creating = true;
-    createWsSynchronizer(store, ws as unknown as WebSocket, 5)
+    // Every message from the server may carry other devices' changes: check the tree once they settle.
+    createWsSynchronizer(store, ws as unknown as WebSocket, 5, undefined, () => !stopped && repair.schedule())
       .then(async (s) => {
         if (stopped) return s.destroy();
         synchronizer = s;
@@ -175,6 +208,7 @@ export function startSync(c: SyncConfig): () => void {
   return () => {
     stopped = true;
     clearTimeout(timer);
+    repair.stop();
     synchronizer?.destroy();
     ws.close();
     setSyncStatus('off');
