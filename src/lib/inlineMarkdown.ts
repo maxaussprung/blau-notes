@@ -2,19 +2,26 @@
  * Inline Markdown parser (pure, no app imports; tested by scripts/check-markdown.ts).
  *
  * CommonMark-ish: backslash escapes, code spans, nested emphasis (`*`/`_`, intraword `_` is not
- * emphasis), strong, GFM strike (`~~`), links with balanced brackets in the text and balanced
- * parentheses in the destination, `<https://…>` autolinks and bare `https://…` / `www.…` URLs.
- * Links never contain links. The renderer (markdown.tsx) decides which hrefs may be opened.
+ * emphasis), strong, GFM strike (`~~`), highlight (`==`, the common extension; same rules as `~~`),
+ * links with balanced brackets in the text and balanced parentheses in the destination, `<https://…>`
+ * autolinks and bare `https://…` / `www.…` URLs. Links never contain links. The renderer (markdown.tsx)
+ * decides which hrefs may be opened. `parseInline(src, spans)` also reports where each formatted run's
+ * markers sit in the source (the format toolbar / shortcuts use that – src/lib/inlineFormat.ts).
  */
 
 export type Inline =
   | { t: 'text'; v: string }
   | { t: 'code'; v: string }
-  | { t: 'bold' | 'italic' | 'strike'; c: Inline[] }
+  | { t: 'bold' | 'italic' | 'strike' | 'highlight'; c: Inline[] }
   | { t: 'link'; href: string; c: Inline[]; auto?: boolean };
 
-type Delim = { t: 'delim'; ch: '*' | '_' | '~'; n: number; orig: number; open: boolean; close: boolean };
-type Bracket = { t: 'bracket'; active: boolean };
+export type FormatKind = 'bold' | 'italic' | 'strike' | 'highlight' | 'code';
+/** A formatted run in the source: its opening and closing markers, each `[from, to)` (empty for bare URLs). */
+export type Span = { kind: FormatKind | 'link'; open: [number, number]; close: [number, number] };
+
+/** `pos`: source index of the run's first remaining character (openers lose characters at the end, closers at the start). */
+type Delim = { t: 'delim'; ch: '*' | '_' | '~' | '='; n: number; orig: number; open: boolean; close: boolean; pos: number };
+type Bracket = { t: 'bracket'; active: boolean; pos: number };
 type Piece = Inline | Delim | Bracket;
 
 const PUNCT = /[!-/:-@[-`{-~\p{P}\p{S}]/u;
@@ -106,7 +113,7 @@ function tidy(nodes: Inline[]): Inline[] {
 }
 
 /** CommonMark's "process emphasis" over a piece list (in place) → inline nodes. */
-function emphasis(arr: Piece[]): Inline[] {
+function emphasis(arr: Piece[], spans?: Span[]): Inline[] {
   for (let ci = 0; ci < arr.length; ci++) {
     const c = arr[ci];
     if (c.t !== 'delim' || !c.close || c.n === 0) continue;
@@ -114,7 +121,7 @@ function emphasis(arr: Piece[]): Inline[] {
     for (let j = ci - 1; j >= 0; j--) {
       const o = arr[j];
       if (o.t !== 'delim' || o.ch !== c.ch || !o.open || o.n === 0) continue;
-      if (c.ch === '~') {
+      if (c.ch === '~' || c.ch === '=') {
         if (o.n !== c.n) continue;
       } else if ((o.close || c.open) && (o.orig + c.orig) % 3 === 0 && !(o.orig % 3 === 0 && c.orig % 3 === 0)) continue;
       oi = j;
@@ -122,11 +129,13 @@ function emphasis(arr: Piece[]): Inline[] {
     }
     if (oi < 0) continue;
     const o = arr[oi] as Delim;
-    const use = c.ch === '~' ? c.n : o.n >= 2 && c.n >= 2 ? 2 : 1;
-    const kind = c.ch === '~' ? 'strike' : use === 2 ? 'bold' : 'italic';
+    const use = c.ch === '~' || c.ch === '=' ? c.n : o.n >= 2 && c.n >= 2 ? 2 : 1;
+    const kind = c.ch === '~' ? 'strike' : c.ch === '=' ? 'highlight' : use === 2 ? 'bold' : 'italic';
     const node: Inline = { t: kind, c: tidy(arr.slice(oi + 1, ci).map(plain)) };
+    spans?.push({ kind, open: [o.pos + o.n - use, o.pos + o.n], close: [c.pos, c.pos + use] });
     o.n -= use;
     c.n -= use;
+    c.pos += use;
     arr.splice(oi + 1, ci - oi - 1, node);
     let cIdx = oi + 2;
     if (o.n === 0) {
@@ -143,12 +152,13 @@ function emphasis(arr: Piece[]): Inline[] {
 function unlink(nodes: Inline[]): Inline[] {
   return tidy(
     nodes.flatMap((n): Inline[] =>
-      n.t === 'link' ? unlink(n.c) : n.t === 'bold' || n.t === 'italic' || n.t === 'strike' ? [{ ...n, c: unlink(n.c) }] : [n],
+      n.t === 'link' ? unlink(n.c) : n.t === 'bold' || n.t === 'italic' || n.t === 'strike' || n.t === 'highlight' ? [{ ...n, c: unlink(n.c) }] : [n],
     ),
   );
 }
 
-export function parseInline(src: string): Inline[] {
+/** `spans`: filled with where each formatted run and link sits in `src` (see Span). */
+export function parseInline(src: string, spans?: Span[]): Inline[] {
   const s = src;
   const arr: Piece[] = [];
   const brackets: Bracket[] = [];
@@ -195,13 +205,14 @@ export function parseInline(src: string): Inline[] {
       if (code.length > 2 && code.startsWith(' ') && code.endsWith(' ') && code.trim()) code = code.slice(1, -1);
       flush();
       arr.push({ t: 'code', v: code });
+      spans?.push({ kind: 'code', open: [i, i + n], close: [end, end + n] });
       i = end + n;
       continue;
     }
-    if (ch === '*' || ch === '_' || ch === '~') {
+    if (ch === '*' || ch === '_' || ch === '~' || ch === '=') {
       let n = 1;
       while (s[i + n] === ch) n++;
-      if (ch === '~' && n !== 2) {
+      if ((ch === '~' || ch === '=') && n !== 2) {
         buf += s.slice(i, i + n);
         i += n;
         continue;
@@ -217,14 +228,14 @@ export function parseInline(src: string): Inline[] {
         close = right && (!left || isPunct(after));
       }
       flush();
-      if (open || close) arr.push({ t: 'delim', ch, n, orig: n, open, close });
+      if (open || close) arr.push({ t: 'delim', ch, n, orig: n, open, close, pos: i });
       else arr.push({ t: 'text', v: s.slice(i, i + n) });
       i += n;
       continue;
     }
     if (ch === '[') {
       flush();
-      const b: Bracket = { t: 'bracket', active: true };
+      const b: Bracket = { t: 'bracket', active: true, pos: i };
       arr.push(b);
       brackets.push(b);
       i++;
@@ -242,7 +253,8 @@ export function parseInline(src: string): Inline[] {
       const at = arr.indexOf(b);
       const inner = arr.splice(at);
       inner.shift();
-      arr.push({ t: 'link', href: dest.href.trim(), c: unlink(emphasis(inner)) });
+      arr.push({ t: 'link', href: dest.href.trim(), c: unlink(emphasis(inner, spans)) });
+      spans?.push({ kind: 'link', open: [b.pos, b.pos + 1], close: [i, dest.end] });
       for (const ob of brackets) ob.active = false; // no links inside links
       i = dest.end;
       continue;
@@ -253,6 +265,7 @@ export function parseInline(src: string): Inline[] {
       if (m) {
         flush();
         arr.push({ t: 'link', href: m[1], c: [{ t: 'text', v: m[1] }], auto: true });
+        spans?.push({ kind: 'link', open: [i, i + 1], close: [i + m[0].length - 1, i + m[0].length] });
         i += m[0].length;
         continue;
       }
@@ -266,6 +279,7 @@ export function parseInline(src: string): Inline[] {
         if (url.length >= (www ? 5 : 9)) {
           flush();
           arr.push({ t: 'link', href: www ? 'https://' + url : url, c: [{ t: 'text', v: url }], auto: true });
+          spans?.push({ kind: 'link', open: [i, i], close: [i + url.length, i + url.length] });
           i += url.length;
           continue;
         }
@@ -275,7 +289,14 @@ export function parseInline(src: string): Inline[] {
     i++;
   }
   flush();
-  return emphasis(arr);
+  return emphasis(arr, spans);
+}
+
+/** Where the formatted runs and links of `src` sit (see Span). */
+export function formatSpans(src: string): Span[] {
+  const spans: Span[] = [];
+  parseInline(src, spans);
+  return spans;
 }
 
 /** Visible text of inline nodes. */

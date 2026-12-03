@@ -65,7 +65,7 @@ function PageLink({ pageId, theme }: { pageId: string; theme: Theme }) {
   );
 }
 
-/** Renders inline markdown (nested bold, italic, code, strike, links, page links, bare URLs) as nested <Text>. */
+/** Renders inline markdown (nested bold, italic, code, strike, highlight, links, page links, bare URLs) as nested <Text>. */
 export function InlineMarkdown({ text, theme, style }: { text: string; theme: Theme; style?: TextStyle }) {
   const fontSize = style?.fontSize ?? 16;
   const render = (nodes: Inline[]): React.ReactNode[] =>
@@ -79,6 +79,8 @@ export function InlineMarkdown({ text, theme, style }: { text: string; theme: Th
           return <Text key={i} style={{ fontStyle: 'italic' }}>{render(n.c)}</Text>;
         case 'strike':
           return <Text key={i} style={{ textDecorationLine: 'line-through' }}>{render(n.c)}</Text>;
+        case 'highlight':
+          return <Text key={i} style={{ backgroundColor: theme.highlight }}>{render(n.c)}</Text>;
         case 'code':
           return (
             <Text key={i} style={{ fontFamily: mono, backgroundColor: theme.codeBg, color: theme.danger, fontSize: fontSize * 0.88 }}>

@@ -15,6 +15,8 @@ import { pickImage } from '@/lib/images';
 import { asUrl, inlineText, linkMarkdown, pageIdOf, pageTrigger, parseInline, safeHref, wrapLink } from '@/lib/links';
 import { openUrl } from '@/lib/openUrl';
 import { InlineMarkdown } from '@/lib/markdown';
+import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
+import { isApple } from '@/lib/shortcuts';
 import { DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
 import { mono, Theme, useTheme } from '@/ui/theme';
@@ -25,6 +27,8 @@ import { spaceKey } from '@/ui/primitives';
 import { tabbables } from './focus';
 import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
 import { useEditor } from './EditorContext';
+import { clearFormatTarget, type FormatAction, formatSelectionChanged, type FormatTarget, setFormatTarget } from './formatting';
+import { breakUndoStep } from './undo';
 import { DragHandle } from './DragHandle';
 import { ImageBlock } from './ImageBlock';
 import { TableBlock } from './TableBlock';
@@ -190,6 +194,7 @@ export const BlockRow = memo(function BlockRow({
     draftRef.current = value;
     rerender((n) => n + 1);
     updateBlock(id, { text: value });
+    formatSelectionChanged();
   };
   const inputRef = useRef<any>(null);
   const sel = useRef({ start: 0, end: 0 });
@@ -486,6 +491,47 @@ export const BlockRow = memo(function BlockRow({
     sel.current = p;
   });
 
+  /** Text and selection of the field (web: live – onSelectionChange can lag behind). */
+  function liveSelection() {
+    const el = inputRef.current;
+    const live = Platform.OS === 'web' && typeof el?.selectionStart === 'number';
+    return { text: draftRef.current, start: live ? (el.selectionStart as number) : sel.current.start, end: live ? (el.selectionEnd as number) : sel.current.end };
+  }
+
+  /** Bold / italic / … on the selection (one undo step), or Link…; the selection stays on the same words. */
+  function runFormat(action: FormatAction) {
+    if (type === 'code') return;
+    if (action === 'link') return openLinkDialog();
+    const { text: cur, start, end } = liveSelection();
+    const r = toggleFormat(cur, start, end, action);
+    if (r.text !== cur) {
+      breakUndoStep();
+      writeText(r.text);
+    }
+    pendingSel.current = { start: r.start, end: r.end };
+    lastSelection[id] = pendingSel.current;
+    rerender((n) => n + 1);
+  }
+  const runFormatRef = useRef(runFormat);
+  const liveSelectionRef = useRef(liveSelection);
+  useLayoutEffect(() => {
+    runFormatRef.current = runFormat;
+    liveSelectionRef.current = liveSelection;
+  });
+
+  // While editing, this field is what the format toolbars act on (not code: Markdown is literal there).
+  const formatsOn = focused && isTextType(type) && type !== 'code';
+  useEffect(() => {
+    if (!formatsOn) return;
+    const target: FormatTarget = {
+      element: () => (Platform.OS === 'web' ? inputRef.current : null),
+      selection: () => liveSelectionRef.current(),
+      run: (a) => runFormatRef.current(a),
+    };
+    setFormatTarget(target);
+    return () => clearFormatTarget(target);
+  }, [formatsOn]);
+
   function indentCode(outdent: boolean) {
     const el = inputRef.current;
     const live = typeof el?.selectionStart === 'number';
@@ -502,6 +548,12 @@ export const BlockRow = memo(function BlockRow({
     const key: string = e.nativeEvent.key;
     const ne = e.nativeEvent;
     const { start, end } = sel.current;
+    // ⌘/Ctrl+B · I · E · Shift+X · Shift+H: bold, italic, code, strikethrough, highlight.
+    const fmt = type !== 'code' ? formatForKey(ne, isApple) : null;
+    if (fmt) {
+      e.preventDefault?.();
+      return runFormat(fmt);
+    }
     if ((key === 'k' || key === 'K') && (ne.metaKey || ne.ctrlKey) && !ne.altKey && type !== 'code') {
       e.preventDefault?.();
       return openLinkDialog();
@@ -642,6 +694,7 @@ export const BlockRow = memo(function BlockRow({
                 const s = e.nativeEvent.selection;
                 sel.current = s;
                 lastSelection[id] = s;
+                formatSelectionChanged();
                 if (s.end !== caretPos && (draftRef.current.includes('[[') || draftRef.current.includes('@'))) setCaretPos(s.end);
               }}
               onBlur={() => {

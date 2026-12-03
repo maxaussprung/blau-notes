@@ -3,7 +3,8 @@
  * (Settings → Keyboard shortcuts & Markdown, ⌘/Ctrl+/, Help → Keyboard Shortcuts in the desktop app).
  *
  * When you add or change a key handler or a Markdown shortcut, update this list too. The handlers live in
- * src/editor/{BlockRow,PageEditor,TableBlock,LinkPicker}.tsx, src/editor/editor.ts (SHORTCUTS, BLOCK_OPTIONS),
+ * src/editor/{BlockRow,PageEditor,TableBlock,LinkPicker,SelectionToolbar.web}.tsx, src/lib/inlineFormat.ts (formatForKey),
+ * src/editor/editor.ts (SHORTCUTS, BLOCK_OPTIONS),
  * app/_layout.tsx (global keys, phone drawer), src/ui/{Sidebar,DueDate,primitives}.tsx (page tree, space menu,
  * calendar, radio groups, Space on custom controls) and src-tauri/src/lib.rs (menu accelerators).
  */
@@ -172,6 +173,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         note: 'The alternative to Ctrl+Alt+← / → on Windows / Linux. Works on every platform.',
       },
       { keys: [k('Mod', '.')], does: 'Table menu: add / delete row or column, header row, link' },
+      {
+        keys: [k('Mod', 'B'), k('Mod', 'I'), k('Mod', 'Shift', 'X'), k('Mod', 'E'), k('Mod', 'Shift', 'H')],
+        does: 'Bold, italic, strikethrough, code, highlight the selected text in a cell',
+        note: 'Also the toolbar over selected text, as in blocks.',
+      },
       { keys: [k('Mod', 'K')], does: 'Link the selected text in a cell', note: 'Also table menu → Link… (phone: 🔗 in the toolbar).' },
       { type: ['[[', '@'], does: 'In a cell: link to a page', note: 'Same picker as in blocks: ↑ ↓, Enter or Tab, Esc; “New page …” creates a sub-page here.' },
     ],
@@ -209,12 +215,21 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     id: 'inline',
     title: 'Inline formatting',
-    intro: 'Shown formatted when you leave the block; the Markdown stays editable.',
+    intro:
+      'Shown formatted when you leave the block; the Markdown stays editable. Select text for a toolbar with these formats ' +
+      '(phone: the buttons above the keyboard). The keys and buttons turn a format on, or off when the selection already has it.',
     items: [
+      { keys: [k('Mod', 'B')], does: 'Bold the selected text' },
+      { keys: [k('Mod', 'I')], does: 'Italic' },
+      { keys: [k('Mod', 'Shift', 'X')], does: 'Strikethrough' },
+      { keys: [k('Mod', 'E')], does: 'Inline code' },
+      { keys: [k('Mod', 'Shift', 'H')], does: 'Highlight' },
+      { keys: [k('Esc')], does: 'Close the format toolbar', note: 'Press again to stop editing.' },
       { type: ['**bold**', '__bold__'], does: 'Bold' },
       { type: ['*italic*', '_italic_'], does: 'Italic' },
       { type: ['~~strike~~'], does: 'Strikethrough' },
       { type: ['`code`'], does: 'Inline code' },
+      { type: ['==highlight=='], does: 'Highlight (yellow background)' },
       { type: ['[text](https://…)'], does: 'Link with your own text' },
       { type: ['<https://…>'], does: 'Link showing the address' },
       { type: ['\\*'], does: 'A literal * (backslash escapes any Markdown character)' },

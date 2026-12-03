@@ -7,7 +7,7 @@
  *   owns a page). The title in the text is a fallback; the app shows the target's current title.
  */
 
-import { inlineText, parseInline } from './inlineMarkdown.ts';
+import { type Inline, inlineText, parseInline } from './inlineMarkdown.ts';
 
 export const PAGE_SCHEME = 'page:';
 
@@ -57,20 +57,36 @@ export function pageIdFromUrl(href: string, origin?: string | null): string | un
 const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /**
- * Inline Markdown (as stored in blocks and cells) → HTML for other apps. Page links become anchors
+ * Inline Markdown (as stored in blocks and cells) → HTML for other apps (via parseInline, so nesting,
+ * escapes and `==highlight==` → `<mark>` match what the app shows; links only with safe hrefs). Page links become anchors
  * to `pageUrl(id)` (see pageShareUrl) with the page title as tooltip; pasting them back into the
  * app maps those URLs to `page:` links again (pasteHtml).
  */
 export function inlineHtml(md: string, pageUrl: (pageId: string) => string): string {
-  return escHtml(md)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/~~([^~]+)~~/g, '<s>$1</s>')
-    .replace(/(^|[^*\w])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>')
-    .replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, '<a href="$2">$1</a>')
-    .replace(/\[([^\]]+)\]\(page:([^)\s]+)\)/g, (_, title: string, id: string) =>
-      `<a href="${escHtml(pageUrl(id.replace(/&amp;/g, '&')))}" title="${title} (Blau Notes page)">${title}</a>`)
-    .replace(/\n/g, '<br>');
+  const TAG = { bold: 'strong', italic: 'em', strike: 's', highlight: 'mark' } as const;
+  const html = (nodes: Inline[]): string =>
+    nodes
+      .map((n) => {
+        switch (n.t) {
+          case 'text':
+            return escHtml(n.v).replace(/\n/g, '<br>');
+          case 'code':
+            return `<code>${escHtml(n.v)}</code>`;
+          case 'link': {
+            const id = pageIdOf(n.href);
+            if (id) {
+              const title = escHtml(inlineText(n.c));
+              return `<a href="${escHtml(pageUrl(id))}" title="${title} (Blau Notes page)">${title}</a>`;
+            }
+            const href = safeHref(n.href);
+            return href ? `<a href="${escHtml(href)}">${html(n.c)}</a>` : html(n.c);
+          }
+          default:
+            return `<${TAG[n.t]}>${html(n.c)}</${TAG[n.t]}>`;
+        }
+      })
+      .join('');
+  return html(parseInline(md));
 }
 
 const PAGE_LINK_RE = /\[[^\]\n]+\]\(page:([^)\s]+)\)/g;
@@ -184,7 +200,7 @@ export { parseInline, inlineText, type Inline } from './inlineMarkdown.ts';
 /** Flat tokens (formatting reduced to its text) – a simple view of parseInline for checks. */
 export type Token =
   | { t: 'text'; v: string }
-  | { t: 'bold' | 'italic' | 'code' | 'strike'; v: string }
+  | { t: 'bold' | 'italic' | 'code' | 'strike' | 'highlight'; v: string }
   | { t: 'link'; v: string; href: string; auto?: boolean };
 
 export function tokenize(src: string): Token[] {

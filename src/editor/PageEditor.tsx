@@ -20,6 +20,8 @@ import { afterModalsClose, tabbables, tabFrom } from './focus';
 import { tableCell, tableLinkTarget } from './TableBlock';
 import { EditorApi, EditorContext } from './EditorContext';
 import { LinkDialog, LinkTarget } from './LinkPicker';
+import { FORMAT_BUTTONS, type FormatAction, formatTarget, useFormatSelection } from './formatting';
+import { SelectionToolbar } from './SelectionToolbar';
 import { redo, setUndoFocusSource, startUndo, undo } from './undo';
 
 const MAX_WIDTH = 720;
@@ -1069,6 +1071,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         }}
       />
       <LinkDialog target={linkTarget} onClose={() => setLinkTarget(null)} />
+      {Platform.OS === 'web' && isWide && <SelectionToolbar />}
     </EditorContext.Provider>
   );
 }
@@ -1086,14 +1089,42 @@ function EditToolbar(p: {
   onDone: () => void;
 }) {
   const t = useTheme();
+  // With text selected in the field: format buttons first (the OS selection menu has none).
+  const formats = useFormatSelection();
   const B = ({ label, onPress, a11y }: { label: string; onPress: () => void; a11y: string }) => (
     <Pressable accessibilityLabel={a11y} onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 10 }}>
       <Text style={{ color: t.text, fontSize: 17 }}>{label}</Text>
     </Pressable>
   );
+  const run = (a: FormatAction) => formatTarget()?.run(a);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border, backgroundColor: t.sidebar }}>
       <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={{ alignItems: 'center' }}>
+        {formats && (
+          // Web: a press must not move focus out of the field (the selection would go with it).
+          <View
+            role="toolbar"
+            aria-label="Format text"
+            style={{ flexDirection: 'row', alignItems: 'center', borderRightWidth: 1, borderRightColor: t.border, marginRight: 4 }}
+            {...({ onMouseDown: (e: any) => e.preventDefault() } as object)}
+          >
+            {FORMAT_BUTTONS.filter((b) => b.action !== 'link').map((b) => {
+              const on = (formats.active as string[]).includes(b.action);
+              return (
+                <Pressable
+                  key={b.action}
+                  accessibilityLabel={b.name}
+                  accessibilityState={{ selected: on }}
+                  aria-pressed={on}
+                  onPress={() => run(b.action)}
+                  style={{ paddingHorizontal: 11, paddingVertical: 6, marginVertical: 4, borderRadius: 6, backgroundColor: on ? t.accentSoft : 'transparent' }}
+                >
+                  <FormatGlyph action={b.action} on={on} />
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         <B label="⇤" a11y="Outdent" onPress={p.onOutdent} />
         <B label="⇥" a11y="Indent" onPress={p.onIndent} />
         <B label="☐" a11y="Toggle checkbox" onPress={p.onToggleCheckbox} />
@@ -1109,6 +1140,26 @@ function EditToolbar(p: {
       </Pressable>
     </View>
   );
+}
+
+/** Phone toolbar face of a format button. */
+function FormatGlyph({ action, on }: { action: FormatAction; on: boolean }) {
+  const t = useTheme();
+  const color = on ? t.accent : t.text;
+  switch (action) {
+    case 'bold':
+      return <Text style={{ color, fontSize: 17, fontWeight: '700' }}>B</Text>;
+    case 'italic':
+      return <Text style={{ color, fontSize: 18, fontStyle: 'italic', fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, serif' }) }}>I</Text>;
+    case 'strike':
+      return <Text style={{ color, fontSize: 17, textDecorationLine: 'line-through' }}>S</Text>;
+    case 'code':
+      return <Text style={{ color, fontSize: 13, fontFamily: mono }}>{'</>'}</Text>;
+    default:
+      return (
+        <Text style={{ color: t.text, fontSize: 16, backgroundColor: t.highlight, borderRadius: 3, paddingHorizontal: 4, overflow: 'hidden' }}>A</Text>
+      );
+  }
 }
 
 /** Floating preview of the dragged block that follows the pointer. */

@@ -114,6 +114,9 @@ const one = (h: string) => simple(domToBlocks(parse(h)));
 eq('generic hidden things dropped', one('<p>a<span aria-hidden="true">x</span><span style="visibility:hidden">y</span><span class="sr-only">z</span>b</p><nav><a href="https://x.org">Home</a></nav><div role="navigation">Menu</div>'), [['text', 'ab', 0]]);
 eq('unsafe and relative hrefs dropped, protocol-relative + tel kept', one('<p><a href="JavaScript:x">a</a> <a href="/wiki/Foo">b</a> <a href="//x.org/p">c</a> <a href="tel:+491">d</a> <a href="vbscript:x">e</a></p>'), [['text', 'a b [c](https://x.org/p) [d](tel:+491) e', 0]]);
 eq('one-row table of lists is layout', one('<table><tr><td><ul><li>a</li><li>b</li></ul></td><td><p>c</p></td></tr></table>'), [['bullet', 'a', 0], ['bullet', 'b', 0], ['text', 'c', 0]]);
+eq('<mark> → ==highlight== (nesting, no double marks)', one('<p>a <mark>hi <b>there</b></mark> <mark><mark>x</mark></mark> <b><mark>y</mark></b></p>'), [['text', 'a ==hi **there**== ==x== **==y==**', 0]]);
+eq('google docs highlight spans → ==…==', one('<b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr"><span style="background-color:transparent;">plain </span><span style="background-color:#ffff00;">yellow</span><span style="background-color:transparent;"> and </span><span style="background-color: rgb(183, 225, 205);">green</span></p></b>'), [['text', 'plain ==yellow== and ==green==', 0]]);
+eq('backgrounds that are not highlights stay plain', one('<p><span style="background-color:#ffffff">w</span> <span style="background-color:#f4f4f2">g</span> <span style="background:#1e1e1e">d</span> <span style="background-color:rgba(255,255,0,0)">t</span> <span style="background-color: yellow">y</span></p>'), [['text', 'w g d t ==y==', 0]]);
 // ---- choosing between text/plain and text/html ----
 const kind = (plain: string, h: string | null, atStart = true) => {
   const c = choosePaste(plain, h === null ? null : domToBlocks(parse(h)), atStart);
@@ -125,7 +128,8 @@ eq('plain markdown only', kind('# T\n- a', null), 'blocks:markdown');
 eq('one plain word', kind('hello', null), 'native');
 eq('one word from a page (html, no formatting)', kind('hello', '<span style="color:red">hello</span>'), 'native');
 eq('bold link from a page → inline markdown', kind('see docs', '<a href="https://x.y">see <b>docs</b></a>'), 'inline:[see **docs**](https://x.y)');
-eq('heading mid-sentence → inline', kind('Title', '<h2>Title</h2>', false), 'native');
+eq('highlighted word from a page → inline markdown', kind('a hi b', '<p>a <mark>hi</mark> b</p>', false), 'inline:a ==hi== b');
+eq('heading mid-sentence → inline',kind('Title', '<h2>Title</h2>', false), 'native');
 eq('heading at start → block', kind('Title', '<h2>Title</h2>', true), 'blocks:html');
 eq('code editor html (lines as divs) → markdown lines', kind('a\nb', '<div><div><span>a</span></div><div><span>b</span></div></div>'), 'blocks:markdown');
 

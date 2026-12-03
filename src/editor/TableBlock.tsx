@@ -11,6 +11,7 @@
  *  ⌘/Ctrl+(Shift+)Enter  add a row below (above);  Alt+(Shift+)Enter  add a column right (left) –
  *                    the same without Ctrl+Alt, which Windows / Linux may take (AltGr, screen rotation)
  *  `[[` / `@`        page picker (as in blocks): ↑/↓, Enter / Tab, Esc; ⌘/Ctrl+K link dialog
+ *  ⌘/Ctrl+B · I · E · Shift+X · Shift+H  bold, italic, code, strikethrough, highlight (also the selection toolbar)
  *  ⌘/Ctrl+.          table menu (add / delete row or column, header row) – also the ContextMenu key
  * Paste: a spreadsheet range (TSV), a Markdown/HTML table or a table block fills cells from the
  * current one (adding rows/columns as needed); other text pastes into the cell.
@@ -18,7 +19,7 @@
  * column for the active cell) next to the add-row bar, inside the table's own space – it never
  * covers the block above. Phone: long-press a cell or the toolbar's ⋯ → block menu items.
  */
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
 import { useCell, useSliceRowIds } from 'tinybase/ui-react';
 import {
@@ -29,11 +30,15 @@ import { pastedGrid } from '@/lib/cellPaste';
 import { selectableText, webData } from '@/lib/desktop';
 import { asUrl, linkMarkdown, pageTrigger, wrapLink } from '@/lib/links';
 import { InlineMarkdown } from '@/lib/markdown';
+import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
+import { isApple } from '@/lib/shortcuts';
 import { htmlToBlocks } from '@/lib/pasteHtml';
 import { readBlocks } from './clipboard';
 import { Theme, useTheme } from '@/ui/theme';
 import { FocusRequest, focusReq, nextTextBlock, prevTextBlock } from './editor';
 import { useEditor } from './EditorContext';
+import { clearFormatTarget, type FormatAction, formatSelectionChanged, type FormatTarget, setFormatTarget } from './formatting';
+import { breakUndoStep } from './undo';
 import { LinkOption, linkOptions, LinkTarget, optionHref, PagePicker } from './LinkPicker';
 import { WebPortal } from './WebPortal';
 
@@ -191,6 +196,60 @@ const Cell = memo(function Cell({
     track(v, typeof el?.selectionStart === 'number' ? el.selectionStart : v.length);
   };
   const writeRef = useRef(write);
+
+  /** Text and selection of the field (web: live). */
+  const liveSelection = () => {
+    const el = inputRef.current;
+    const web = Platform.OS === 'web' && typeof el?.selectionStart === 'number';
+    return {
+      text: web && typeof el.value === 'string' ? (el.value as string) : textRef.current,
+      start: web ? (el.selectionStart as number) : sel.current.start,
+      end: web ? (el.selectionEnd as number) : sel.current.end,
+    };
+  };
+  /** Selection to restore once the field shows the formatted text. */
+  const pendingSel = useRef<{ start: number; end: number } | null>(null);
+  useLayoutEffect(() => {
+    const p = pendingSel.current;
+    const el = inputRef.current;
+    if (!p || !el) return;
+    pendingSel.current = null;
+    if (typeof el.setSelectionRange === 'function') el.setSelectionRange(p.start, p.end);
+    else el.setSelection?.(p.start, p.end);
+    sel.current = p;
+    lastSel[blockId] = { r, c, ...p };
+  });
+  /** Bold / italic / … on the selection (one undo step); Link… is ⌘/Ctrl+K's dialog. */
+  const runFormat = (action: FormatAction) => {
+    const s = liveSelection();
+    if (action === 'link') {
+      onKey({ r, c }, { key: 'k', shift: false, mod: true, alt: false, start: s.start, end: s.end, text: s.text });
+      return;
+    }
+    const res = toggleFormat(s.text, s.start, s.end, action);
+    if (res.text === s.text) return; // only spaces selected
+    pendingSel.current = { start: res.start, end: res.end };
+    breakUndoStep();
+    write(res.text);
+    formatSelectionChanged();
+  };
+  const runFormatRef = useRef(runFormat);
+  const liveSelectionRef = useRef(liveSelection);
+  useLayoutEffect(() => {
+    runFormatRef.current = runFormat;
+    liveSelectionRef.current = liveSelection;
+  });
+  useEffect(() => {
+    if (!active) return;
+    const target: FormatTarget = {
+      element: () => (Platform.OS === 'web' ? inputRef.current : null),
+      selection: () => liveSelectionRef.current(),
+      run: (a) => runFormatRef.current(a),
+    };
+    setFormatTarget(target);
+    return () => clearFormatTarget(target);
+  }, [active]);
+
   useEffect(() => {
     textRef.current = text;
     writeRef.current = write;
@@ -294,6 +353,7 @@ const Cell = memo(function Cell({
                 const s = e.nativeEvent.selection;
                 sel.current = s;
                 lastSel[blockId] = { r, c, start: s.start, end: s.end };
+                formatSelectionChanged();
                 const el = inputRef.current;
                 track(typeof el?.value === 'string' ? el.value : textRef.current, s.end);
               }}
@@ -301,6 +361,11 @@ const Cell = memo(function Cell({
                 const ne = e.nativeEvent;
                 const el = inputRef.current;
                 const live = typeof el?.selectionStart === 'number' ? { start: el.selectionStart, end: el.selectionEnd } : sel.current;
+                const fmt = formatForKey(ne, isApple);
+                if (fmt) {
+                  e.preventDefault?.();
+                  return runFormat(fmt);
+                }
                 const handled = onKey(pos, {
                   key: ne.key,
                   shift: !!ne.shiftKey,
