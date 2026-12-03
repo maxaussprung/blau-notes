@@ -228,21 +228,21 @@ export function codeIndent(text: string, start: number, end: number, outdent: bo
   return { text: text.slice(0, lineStart) + lines.join('\n') + text.slice(stop), start: newStart, end: newEnd };
 }
 
-export const BLOCK_OPTIONS: { type: BlockType; label: string; hint: string; icon: string; keywords: string }[] = [
-  { type: 'text', label: 'Text', hint: 'Plain text', icon: 'Aa', keywords: 'text paragraph' },
-  { type: 'h1', label: 'Heading 1', hint: '# ', icon: 'H1', keywords: 'heading title h1' },
-  { type: 'h2', label: 'Heading 2', hint: '## ', icon: 'H2', keywords: 'heading h2' },
-  { type: 'h3', label: 'Heading 3', hint: '### ', icon: 'H3', keywords: 'heading h3' },
-  { type: 'page', label: 'Page', hint: 'Sub-page inside this page', icon: '📄', keywords: 'page subpage' },
-  { type: 'task', label: 'To-do', hint: 'Shows in To-dos, can have a due date · () ', icon: '◎', keywords: 'to-do todo task space due date global' },
-  { type: 'todo', label: 'Checkbox', hint: 'Stays on this page · [] ', icon: '☐', keywords: 'checkbox check list' },
-  { type: 'bullet', label: 'Bulleted list', hint: '- ', icon: '•', keywords: 'bullet list unordered' },
-  { type: 'numbered', label: 'Numbered list', hint: '1. ', icon: '1.', keywords: 'numbered list ordered' },
-  { type: 'quote', label: 'Quote', hint: '> ', icon: '❝', keywords: 'quote' },
-  { type: 'code', label: 'Code', hint: '```', icon: '</>', keywords: 'code snippet' },
-  { type: 'image', label: 'Image', hint: 'Upload an image', icon: '🖼', keywords: 'image picture photo' },
-  { type: 'table', label: 'Table', hint: 'Rows and columns', icon: '▦', keywords: 'table grid rows columns' },
-  { type: 'divider', label: 'Divider', hint: '---', icon: '—', keywords: 'divider line separator hr' },
+export const BLOCK_OPTIONS: { type: BlockType; label: string; hint: string; keywords: string }[] = [
+  { type: 'text', label: 'Text', hint: 'Plain text', keywords: 'text paragraph' },
+  { type: 'h1', label: 'Heading 1', hint: '# ', keywords: 'heading title h1' },
+  { type: 'h2', label: 'Heading 2', hint: '## ', keywords: 'heading h2' },
+  { type: 'h3', label: 'Heading 3', hint: '### ', keywords: 'heading h3' },
+  { type: 'page', label: 'Page', hint: 'Sub-page inside this page', keywords: 'page subpage' },
+  { type: 'task', label: 'To-do', hint: 'Shows in To-dos, can have a due date · () ', keywords: 'to-do todo task space due date global' },
+  { type: 'todo', label: 'Checkbox', hint: 'Stays on this page · [] ', keywords: 'checkbox check list' },
+  { type: 'bullet', label: 'Bulleted list', hint: '- ', keywords: 'bullet list unordered' },
+  { type: 'numbered', label: 'Numbered list', hint: '1. ', keywords: 'numbered list ordered' },
+  { type: 'quote', label: 'Quote', hint: '> ', keywords: 'quote' },
+  { type: 'code', label: 'Code', hint: '```', keywords: 'code snippet' },
+  { type: 'image', label: 'Image', hint: 'Upload an image', keywords: 'image picture photo' },
+  { type: 'table', label: 'Table', hint: 'Rows and columns', keywords: 'table grid rows columns' },
+  { type: 'divider', label: 'Divider', hint: '---', keywords: 'divider line separator hr' },
 ];
 
 export function filterOptions(query: string) {

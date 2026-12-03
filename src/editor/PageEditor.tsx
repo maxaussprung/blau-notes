@@ -11,6 +11,7 @@ import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
 import { MovePrompt, SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { setHistoryMenuHandler, webData } from '@/lib/desktop';
+import { CheckboxIcon, CodeIcon, IndentIcon, ItalicIcon, LinkIcon, MoreIcon, OutdentIcon, RedoIcon, ReturnIcon, TaskIcon, UndoIcon } from '@/ui/icons';
 import { useShell } from '@/ui/shell';
 import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
@@ -1204,12 +1205,19 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   );
 }
 
-/** A button of the phone edit toolbar. */
-function B({ label, onPress, a11y }: { label: string; onPress: () => void; a11y: string }) {
+/** Touch target of a toolbar button (pt). */
+const TOOL = 44;
+
+/** A button of the phone edit toolbar: a drawn icon, centred in a 44 pt touch target. */
+function B({ icon: Icon, onPress, a11y }: { icon: (p: { size?: number; color: string }) => React.ReactElement; onPress: () => void; a11y: string }) {
   const t = useTheme();
   return (
-    <Pressable accessibilityLabel={a11y} onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 10 }}>
-      <Text style={{ color: t.text, fontSize: 17 }}>{label}</Text>
+    <Pressable
+      accessibilityLabel={a11y}
+      onPress={onPress}
+      style={({ pressed }) => ({ width: TOOL, height: TOOL, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.45 : 1 })}
+    >
+      <Icon size={20} color={t.text} />
     </Pressable>
   );
 }
@@ -1232,13 +1240,13 @@ function EditToolbar(p: {
   const run = (a: FormatAction) => formatTarget()?.run(a);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border, backgroundColor: t.sidebar }}>
-      <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={{ alignItems: 'center' }}>
+      <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 2 }}>
         {formats && (
           // Web: a press must not move focus out of the field (the selection would go with it).
           <View
             role="toolbar"
             aria-label="Format text"
-            style={{ flexDirection: 'row', alignItems: 'center', borderRightWidth: 1, borderRightColor: t.border, marginRight: 4 }}
+            style={{ flexDirection: 'row', alignItems: 'center', borderRightWidth: 1, borderRightColor: t.border, paddingRight: 2, marginRight: 2 }}
             {...({ onMouseDown: (e: any) => e.preventDefault() } as object)}
           >
             {FORMAT_BUTTONS.filter((b) => b.action !== 'link').map((b) => {
@@ -1250,47 +1258,56 @@ function EditToolbar(p: {
                   accessibilityState={{ selected: on }}
                   aria-pressed={on}
                   onPress={() => run(b.action)}
-                  style={{ paddingHorizontal: 11, paddingVertical: 6, marginVertical: 4, borderRadius: 6, backgroundColor: on ? t.accentSoft : 'transparent' }}
+                  style={{ width: TOOL, height: TOOL, alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <FormatGlyph action={b.action} on={on} />
+                  {/* The "on" tint is a smaller chip inside the full touch target. */}
+                  <View style={{ width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? t.accentSoft : 'transparent' }}>
+                    <FormatGlyph action={b.action} on={on} />
+                  </View>
                 </Pressable>
               );
             })}
           </View>
         )}
-        <B label="⇤" a11y="Outdent" onPress={p.onOutdent} />
-        <B label="⇥" a11y="Indent" onPress={p.onIndent} />
-        <B label="☐" a11y="Toggle checkbox" onPress={p.onToggleCheckbox} />
-        <B label="◎" a11y="Toggle to-do" onPress={p.onToggleTask} />
-        <B label="↵" a11y="New block below" onPress={p.onNewBelow} />
-        {p.onLink && <B label="🔗" a11y="Link" onPress={p.onLink} />}
-        <B label="⋯" a11y="Block menu" onPress={p.onMenu} />
-        <B label="↶" a11y="Undo" onPress={p.onUndo} />
-        <B label="↷" a11y="Redo" onPress={p.onRedo} />
+        <B icon={OutdentIcon} a11y="Outdent" onPress={p.onOutdent} />
+        <B icon={IndentIcon} a11y="Indent" onPress={p.onIndent} />
+        <B icon={CheckboxIcon} a11y="Toggle checkbox" onPress={p.onToggleCheckbox} />
+        <B icon={TaskIcon} a11y="Toggle to-do" onPress={p.onToggleTask} />
+        <B icon={ReturnIcon} a11y="New block below" onPress={p.onNewBelow} />
+        {p.onLink && <B icon={LinkIcon} a11y="Link" onPress={p.onLink} />}
+        <B icon={MoreIcon} a11y="Block menu" onPress={p.onMenu} />
+        <B icon={UndoIcon} a11y="Undo" onPress={p.onUndo} />
+        <B icon={RedoIcon} a11y="Redo" onPress={p.onRedo} />
       </ScrollView>
-      <Pressable onPress={p.onDone} style={{ paddingHorizontal: 14, paddingVertical: 10 }}>
+      <Pressable onPress={p.onDone} style={{ height: TOOL, justifyContent: 'center', paddingHorizontal: 14 }}>
         <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>
       </Pressable>
     </View>
   );
 }
 
-/** Phone toolbar face of a format button. */
+/**
+ * Phone toolbar face of a format button. B and S stay letters (that is what these buttons look like
+ * everywhere), set on one 22 pt line so they share a centre with the drawn icons.
+ */
 function FormatGlyph({ action, on }: { action: FormatAction; on: boolean }) {
   const t = useTheme();
   const color = on ? t.accent : t.text;
+  const letter = { color, fontSize: 18, lineHeight: 22, textAlign: 'center' as const };
   switch (action) {
     case 'bold':
-      return <Text style={{ color, fontSize: 17, fontWeight: '700' }}>B</Text>;
+      return <Text style={[letter, { fontWeight: '700' }]}>B</Text>;
     case 'italic':
-      return <Text style={{ color, fontSize: 18, fontStyle: 'italic', fontFamily: Platform.select({ ios: 'Georgia', android: 'serif', default: 'Georgia, serif' }) }}>I</Text>;
+      return <ItalicIcon size={20} color={color} />;
     case 'strike':
-      return <Text style={{ color, fontSize: 17, textDecorationLine: 'line-through' }}>S</Text>;
+      return <Text style={[letter, { fontWeight: '500', textDecorationLine: 'line-through' }]}>S</Text>;
     case 'code':
-      return <Text style={{ color, fontSize: 13, fontFamily: mono }}>{'</>'}</Text>;
+      return <CodeIcon size={20} color={color} />;
     default:
       return (
-        <Text style={{ color: t.text, fontSize: 16, backgroundColor: t.highlight, borderRadius: 3, paddingHorizontal: 4, overflow: 'hidden' }}>A</Text>
+        <View style={{ width: 24, height: 24, borderRadius: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: t.highlight }}>
+          <Text style={[letter, { color: t.text, fontSize: 16 }]}>A</Text>
+        </View>
       );
   }
 }

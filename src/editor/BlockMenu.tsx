@@ -6,17 +6,34 @@ import { BlockType, getBlock, isTextType, moveBlock, trashBlock, trashBlocks, up
 import { formatDue, isDateKey } from '@/lib/dueDate';
 import { DuePicker, setDue } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
+import { ArrowIcon, BlockTypeIcon, CalendarIcon, CheckIcon, IndentIcon, LinkIcon, OutdentIcon, PageIcon, ReorderIcon, TrashIcon } from '@/ui/icons';
 import { useTheme } from '@/ui/theme';
 import { BLOCK_OPTIONS, indent, moveBlocksBy } from './editor';
 import { useMenuKeys } from './focus';
 import { spaceKey } from '@/ui/primitives';
 import { TableMenuItems } from './TableBlock';
 
-type ItemProps = { label: string; onPress: () => void; danger?: boolean; restore?: boolean };
+type IconOf = (p: { size?: number; color: string }) => React.ReactElement;
+type ItemProps = { label: string; icon?: IconOf; onPress: () => void; danger?: boolean; restore?: boolean };
+
+/** Size of the icon in front of a menu row. */
+const ICON = 18;
+/** Width of the icon column (the widest face is the letters "H1"), so the labels line up. */
+const ICON_COLUMN = 22;
+const Up: IconOf = (p) => <ArrowIcon dir="up" {...p} />;
+const Down: IconOf = (p) => <ArrowIcon dir="down" {...p} />;
+const MoveTo: IconOf = (p) => <ArrowIcon dir="up-right" {...p} />;
+const typeIcon = (type: BlockType): IconOf => function TypeIcon(p) {
+  return <BlockTypeIcon type={type} {...p} />;
+};
+const TYPE_ICONS = Object.fromEntries(BLOCK_OPTIONS.map((o) => [o.type, typeIcon(o.type)])) as Record<BlockType, IconOf>;
 
 const CloseContext = createContext<(restore?: boolean) => void>(() => {});
 
 const itemStyle = (t: ReturnType<typeof useTheme>) => ({ pressed, focused }: any) => ({
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 12,
   paddingHorizontal: 14,
   paddingVertical: 10,
   backgroundColor: pressed || focused ? t.hover : 'transparent',
@@ -24,7 +41,7 @@ const itemStyle = (t: ReturnType<typeof useTheme>) => ({ pressed, focused }: any
 });
 
 /** A menu row: runs its action, then closes the menu (restoring focus unless `restore` is false). */
-function Item({ label, onPress, danger, restore = true }: ItemProps) {
+function Item({ label, icon: Icon, onPress, danger, restore = true }: ItemProps) {
   const t = useTheme();
   const onClose = useContext(CloseContext);
   const run = () => {
@@ -33,7 +50,12 @@ function Item({ label, onPress, danger, restore = true }: ItemProps) {
   };
   return (
     <Pressable accessibilityRole="menuitem" onPress={run} {...spaceKey(run)} style={itemStyle(t) as any}>
-      <Text style={{ color: danger ? t.danger : t.text, fontSize: 15 }}>{label}</Text>
+      {Icon && (
+        <View style={{ width: ICON_COLUMN, alignItems: 'center' }}>
+          <Icon size={ICON} color={danger ? t.danger : t.muted} />
+        </View>
+      )}
+      <Text style={{ color: danger ? t.danger : t.text, fontSize: 15, flexShrink: 1 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -103,21 +125,21 @@ export function BlockMenu({
           {many && (
             <ScrollView>
               <Label>{`${blockIds!.length} blocks`}</Label>
-              <Item label="↑  Move up" onPress={() => moveBlocksBy(blockIds!, -1)} />
-              <Item label="↓  Move down" onPress={() => moveBlocksBy(blockIds!, 1)} />
-              <Item label="⇥  Indent" onPress={() => blockIds!.forEach((id) => indent(id, 1))} />
-              <Item label="⇤  Outdent" onPress={() => blockIds!.forEach((id) => indent(id, -1))} />
-              {onMoveTo && <Item label="↗  Move to…" restore={false} onPress={onMoveTo} />}
+              <Item icon={Up} label="Move up" onPress={() => moveBlocksBy(blockIds!, -1)} />
+              <Item icon={Down} label="Move down" onPress={() => moveBlocksBy(blockIds!, 1)} />
+              <Item icon={IndentIcon} label="Indent" onPress={() => blockIds!.forEach((id) => indent(id, 1))} />
+              <Item icon={OutdentIcon} label="Outdent" onPress={() => blockIds!.forEach((id) => indent(id, -1))} />
+              {onMoveTo && <Item icon={MoveTo} label="Move to…" restore={false} onPress={onMoveTo} />}
               {textIds.length > 0 && (
                 <>
                   <Label>Turn into</Label>
                   {BLOCK_OPTIONS.filter((o) => isTextType(o.type)).map((o) => (
-                    <Item key={o.type} label={`${o.icon}   ${o.label}`} onPress={() => textIds.forEach((id) => updateBlock(id, { type: o.type }))} />
+                    <Item key={o.type} icon={TYPE_ICONS[o.type]} label={o.label} onPress={() => textIds.forEach((id) => updateBlock(id, { type: o.type }))} />
                   ))}
                 </>
               )}
               <View style={{ height: 1, backgroundColor: t.border, marginVertical: 4 }} />
-              <Item label="🗑  Delete (to Trash)" danger onPress={() => trashBlocks(blockIds!)} />
+              <Item icon={TrashIcon} label="Delete (to Trash)" danger onPress={() => trashBlocks(blockIds!)} />
             </ScrollView>
           )}
           {blockId && type && picking && (
@@ -132,7 +154,7 @@ export function BlockMenu({
           )}
           {blockId && type && !picking && (
             <ScrollView>
-              {type === 'page' && <Item label="📄  Open page" restore={false} onPress={() => router.push(`/page/${row.childPageId}` as any)} />}
+              {type === 'page' && <Item icon={PageIcon} label="Open page" restore={false} onPress={() => router.push(`/page/${row.childPageId}` as any)} />}
               {type === 'task' && (
                 <Pressable
                   accessibilityRole="menuitem"
@@ -140,19 +162,22 @@ export function BlockMenu({
                   {...spaceKey(() => setPickingFor(blockId))}
                   style={itemStyle(t) as any}
                 >
-                  <Text style={{ color: t.text, fontSize: 15 }}>
-                    {`📅  Due date…${isDateKey(due) ? `  (${formatDue(due)})` : ''}`}
+                  <View style={{ width: ICON_COLUMN, alignItems: 'center' }}>
+                    <CalendarIcon size={ICON} color={t.muted} />
+                  </View>
+                  <Text style={{ color: t.text, fontSize: 15, flexShrink: 1 }}>
+                    {`Due date…${isDateKey(due) ? `  (${formatDue(due)})` : ''}`}
                   </Text>
                 </Pressable>
               )}
-              {onLink && ((isTextType(type) && type !== 'code') || type === 'table') && <Item label="🔗  Link…" restore={false} onPress={() => onLink(blockId)} />}
-              {onSelect && <Item label="☑︎  Select" restore={false} onPress={() => onSelect(blockId)} />}
-              {onMoveTo && <Item label="↗  Move to…" restore={false} onPress={onMoveTo} />}
-              {onReorder && <Item label="⇅  Drag to reorder" restore={false} onPress={onReorder} />}
-              <Item label="↑  Move up" onPress={() => moveBlock(blockId, -1)} />
-              <Item label="↓  Move down" onPress={() => moveBlock(blockId, 1)} />
-              <Item label="⇥  Indent" onPress={() => indent(blockId, 1)} />
-              <Item label="⇤  Outdent" onPress={() => indent(blockId, -1)} />
+              {onLink && ((isTextType(type) && type !== 'code') || type === 'table') && <Item icon={LinkIcon} label="Link…" restore={false} onPress={() => onLink(blockId)} />}
+              {onSelect && <Item icon={CheckIcon} label="Select" restore={false} onPress={() => onSelect(blockId)} />}
+              {onMoveTo && <Item icon={MoveTo} label="Move to…" restore={false} onPress={onMoveTo} />}
+              {onReorder && <Item icon={ReorderIcon} label="Drag to reorder" restore={false} onPress={onReorder} />}
+              <Item icon={Up} label="Move up" onPress={() => moveBlock(blockId, -1)} />
+              <Item icon={Down} label="Move down" onPress={() => moveBlock(blockId, 1)} />
+              <Item icon={IndentIcon} label="Indent" onPress={() => indent(blockId, 1)} />
+              <Item icon={OutdentIcon} label="Outdent" onPress={() => indent(blockId, -1)} />
               {type === 'image' && (
                 <>
                   <Label>Image size</Label>
@@ -193,12 +218,12 @@ export function BlockMenu({
                 <>
                   <Label>Turn into</Label>
                   {BLOCK_OPTIONS.filter((o) => isTextType(o.type) && o.type !== type).map((o) => (
-                    <Item key={o.type} label={`${o.icon}   ${o.label}`} onPress={() => updateBlock(blockId, { type: o.type })} />
+                    <Item key={o.type} icon={TYPE_ICONS[o.type]} label={o.label} onPress={() => updateBlock(blockId, { type: o.type })} />
                   ))}
                 </>
               )}
               <View style={{ height: 1, backgroundColor: t.border, marginVertical: 4 }} />
-              <Item label={type === 'page' ? '🗑  Move page to Trash' : '🗑  Delete (to Trash)'} danger onPress={() => trashBlock(blockId)} />
+              <Item icon={TrashIcon} label={type === 'page' ? 'Move page to Trash' : 'Delete (to Trash)'} danger onPress={() => trashBlock(blockId)} />
             </ScrollView>
           )}
         </Pressable>

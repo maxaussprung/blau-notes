@@ -76,8 +76,8 @@ export function SelectionBar({
           <Text style={{ color: t.text, fontSize: 14, fontWeight: '600', marginRight: 4 }}>
             {count ? `${count} selected` : 'Tap blocks to select'}
           </Text>
-          {count > 0 && <Button label="↗ Move to…" onPress={onMoveTo} />}
-          {count > 0 && <Button label="🗑 Delete" kind="danger" onPress={() => { trashBlocks(selected); onDone(`Moved ${blocks(count)} to the Trash.`); }} />}
+          {count > 0 && <Button label="Move to…" onPress={onMoveTo} />}
+          {count > 0 && <Button label="Delete" kind="danger" onPress={() => { trashBlocks(selected); onDone(`Moved ${blocks(count)} to the Trash.`); }} />}
           <Button label={count ? 'Cancel' : 'Done'} onPress={() => onDone()} />
         </>
       ) : (

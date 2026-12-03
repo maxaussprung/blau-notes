@@ -3,6 +3,7 @@ import React, { ReactNode } from 'react';
 import { Keyboard, Platform, Text, View } from 'react-native';
 import { useCell } from 'tinybase/ui-react';
 import { chrome, dragRegion, isMacDesktopApp, TRAFFIC_LIGHTS_WIDTH, webData } from '@/lib/desktop';
+import { MenuIcon } from './icons';
 import { IconButton } from './primitives';
 import { useShell } from './shell';
 import { useTheme } from './theme';
@@ -47,8 +48,7 @@ export function Header({ path, title, right }: { path?: string[]; title?: string
     >
       {!isWide && (
         <IconButton
-          label="☰"
-          size={20}
+          icon={<MenuIcon size={20} color={t.muted} />}
           title="Open sidebar"
           onPress={() => {
             // Phone: the keyboard would cover the lower half of the drawer.

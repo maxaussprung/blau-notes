@@ -135,7 +135,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     id: 'links',
     title: 'Links',
     items: [
-      { keys: [k('Mod', 'K')], does: 'Link the selected text, or insert a link', note: 'Paste a URL or search pages. Not in code blocks. Phone: 🔗 in the toolbar.' },
+      { keys: [k('Mod', 'K')], does: 'Link the selected text, or insert a link', note: 'Paste a URL or search pages. Not in code blocks. Phone: the link button in the toolbar.' },
       { type: ['[[', '@'], does: 'Link to a page: pick with ↑ ↓ and Enter or Tab, Esc to dismiss', note: '“New page …”: with [[ creates a sub-page and links it; with @ just creates the page (alone on a line, this block becomes it).' },
       { action: 'Paste a URL over selected text', does: 'Turns the text into a link' },
       { type: ['https://…', 'www.…'], does: 'Shown as a link, text unchanged' },
@@ -203,7 +203,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     id: 'tables',
     title: 'Tables',
-    intro: 'Insert with /table. Desktop: hover for ＋ row / column; phone: long-press a cell or ⋯ in the toolbar.',
+    intro: 'Insert with /table. Desktop: hover for ＋ row / column; phone: long-press a cell or the three dots in the toolbar.',
     items: [
       { keys: [k('Tab'), k('Shift', 'Tab')], does: 'Next / previous cell', note: 'Tab in the last cell adds a row.' },
       { keys: [k('Enter')], does: 'Cell below', note: 'From the last row: the block below.' },
@@ -217,7 +217,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         does: 'Bold, italic, strikethrough, code, highlight the selected text in a cell',
         note: 'Also the toolbar over selected text, as in blocks.',
       },
-      { keys: [k('Mod', 'K')], does: 'Link the selected text in a cell', note: 'Also table menu → Link… (phone: 🔗 in the toolbar).' },
+      { keys: [k('Mod', 'K')], does: 'Link the selected text in a cell', note: 'Also table menu → Link… (phone: the link button in the toolbar).' },
       { type: ['[[', '@'], does: 'In a cell: link to a page', note: 'Same picker as in blocks: ↑ ↓, Enter or Tab, Esc. “New page …” creates a sub-page below the table – linked with [[, just the page with @.' },
       { keys: [k('Esc')], does: 'Stop editing and select the table' },
       {

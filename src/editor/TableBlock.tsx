@@ -34,6 +34,7 @@ import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
 import { isApple } from '@/lib/shortcuts';
 import { htmlToBlocks } from '@/lib/pasteHtml';
 import { readBlocks } from './clipboard';
+import { ArrowIcon, CloseIcon, HeaderRowIcon, PlusIcon } from '@/ui/icons';
 import { Theme, useTheme } from '@/ui/theme';
 import { FocusRequest, focusReq, nextTextBlock, prevTextBlock } from './editor';
 import { useEditor } from './EditorContext';
@@ -847,7 +848,7 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
                 backgroundColor: hovered ? t.hover : 'transparent',
               })}
             >
-              <Text style={{ color: t.faint, fontSize: 14 }}>＋</Text>
+              <PlusIcon size={12} color={t.faint} />
             </Pressable>
           )}
         </View>
@@ -869,7 +870,7 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
               backgroundColor: hovered ? t.hover : 'transparent',
             })}
           >
-            <Text style={{ color: t.faint, fontSize: 14 }}>＋</Text>
+            <PlusIcon size={12} color={t.faint} />
           </Pressable>
           {toolbar}
         </View>
@@ -879,6 +880,11 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
   );
 }
 
+const RowAbove = (p: { size?: number; color: string }) => <ArrowIcon dir="up" {...p} />;
+const RowBelow = (p: { size?: number; color: string }) => <ArrowIcon dir="down" {...p} />;
+const ColLeft = (p: { size?: number; color: string }) => <ArrowIcon dir="left" {...p} />;
+const ColRight = (p: { size?: number; color: string }) => <ArrowIcon dir="right" {...p} />;
+
 /** Block menu items for a table (the phone's way to add/remove rows and columns). */
 export function TableMenuItems({
   blockId,
@@ -886,7 +892,7 @@ export function TableMenuItems({
   Label,
 }: {
   blockId: string;
-  Item: (p: { label: string; onPress: () => void; danger?: boolean }) => React.ReactElement;
+  Item: (p: { label: string; icon?: (p: { size?: number; color: string }) => React.ReactElement; onPress: () => void; danger?: boolean }) => React.ReactElement;
   Label: (p: { children: string }) => React.ReactElement;
 }) {
   const rows = useSliceRowIds(TABLE_ROWS, blockId, indexes);
@@ -899,13 +905,13 @@ export function TableMenuItems({
   return (
     <>
       <Label>{`Table · row ${ri}, column ${ci}`}</Label>
-      <Item label="↑  Add row above" onPress={() => addTableAxis(blockId, 'tableRows', at, true)} />
-      <Item label="↓  Add row below" onPress={() => addTableAxis(blockId, 'tableRows', at, false)} />
-      <Item label="←  Add column to the left" onPress={() => addTableAxis(blockId, 'tableCols', at, true)} />
-      <Item label="→  Add column to the right" onPress={() => addTableAxis(blockId, 'tableCols', at, false)} />
-      <Item label={header ? '▤  Turn off header row' : '▤  Turn on header row'} onPress={() => setTableHeader(blockId, !header)} />
-      {rows.length > 1 && <Item label={`✕  Delete row ${ri}`} danger onPress={() => deleteTableAxisAt(blockId, 'tableRows', at)} />}
-      {cols.length > 1 && <Item label={`✕  Delete column ${ci}`} danger onPress={() => deleteTableAxisAt(blockId, 'tableCols', at)} />}
+      <Item icon={RowAbove} label="Add row above" onPress={() => addTableAxis(blockId, 'tableRows', at, true)} />
+      <Item icon={RowBelow} label="Add row below" onPress={() => addTableAxis(blockId, 'tableRows', at, false)} />
+      <Item icon={ColLeft} label="Add column to the left" onPress={() => addTableAxis(blockId, 'tableCols', at, true)} />
+      <Item icon={ColRight} label="Add column to the right" onPress={() => addTableAxis(blockId, 'tableCols', at, false)} />
+      <Item icon={HeaderRowIcon} label={header ? 'Turn off header row' : 'Turn on header row'} onPress={() => setTableHeader(blockId, !header)} />
+      {rows.length > 1 && <Item icon={CloseIcon} label={`Delete row ${ri}`} danger onPress={() => deleteTableAxisAt(blockId, 'tableRows', at)} />}
+      {cols.length > 1 && <Item icon={CloseIcon} label={`Delete column ${ci}`} danger onPress={() => deleteTableAxisAt(blockId, 'tableCols', at)} />}
     </>
   );
 }

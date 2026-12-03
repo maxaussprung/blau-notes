@@ -100,7 +100,7 @@ accept both names) and the blocks clipboard MIME type.
 - **Table** – `/table` inserts 3×3 with a header row. Cells hold inline Markdown (Shift+Enter for a line break).
   Tab / Shift+Tab move between cells (Tab in the last cell adds a row), Enter goes to the cell below (from the last
   row: to the block below), arrows at the text edge cross cells. Desktop: hover for ＋ row / column and a toolbar
-  (header row, delete row / column); phone: long-press a cell or ⋯ in the toolbar. Wide tables scroll sideways.
+  (header row, delete row / column); phone: long-press a cell or the three dots in the toolbar. Wide tables scroll sideways.
   Pasted Markdown / HTML tables (Jira, Confluence, Claude, Google Docs) become table blocks; copying a table block
   gives a Markdown table, an HTML table, and the exact cells for pasting back into the app.
 - **To-do** (round, in the space's colour) – unlike a plain **checkbox**, which stays on its page, a to-do also
@@ -117,7 +117,7 @@ accept both names) and the blocks clipboard MIME type.
   same buttons appear in the keyboard toolbar while text is selected. Keys: ⌘/Ctrl+B · I · E · Shift+X · Shift+H. A
   button or key turns the format off when the selection already has it (also for part of a formatted run, which is
   split); each change is one undo step. Pure logic in `src/lib/inlineFormat.ts` (`npm run test:markdown`).
-- **Links** – ⌘/Ctrl+K (phone: 🔗 in the toolbar, or block menu → Link…) links the selected text, or inserts a link:
+- **Links** – ⌘/Ctrl+K (phone: the link button in the toolbar, or block menu → Link…) links the selected text, or inserts a link:
   paste a URL or search pages in the dropdown under the block (the `[[` / `@` picker with a field on top; Esc puts
   the selection back). Pasting a URL over selected text links it; bare `https://…` / `www.…` addresses show
   as links without changing the text. **Page links** – type `[[` or `@` to pick any page in any space (arrows / Enter /
