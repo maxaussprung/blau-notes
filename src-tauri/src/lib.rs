@@ -1,6 +1,8 @@
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Runtime};
-use tauri_plugin_updater::UpdaterExt;
+use std::sync::Mutex;
+use tauri::State;
+use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// Ids of the app's own menu items; the webview gets them as the "menu" event (src/lib/desktop.ts).
 /// Accelerators are listed for users in src/lib/shortcuts.ts – keep that list current.
@@ -15,19 +17,24 @@ struct UpdateInfo {
   notes: Option<String>,
 }
 
+/// The update the last check found; installing uses exactly this one (the version the card shows).
+#[derive(Default)]
+struct PendingUpdate(Mutex<Option<Update>>);
+
 /// Asks the release feed (plugins.updater.endpoints in tauri.conf.json) for a newer version.
 #[tauri::command]
-async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+async fn check_update(app: AppHandle, pending: State<'_, PendingUpdate>) -> Result<Option<UpdateInfo>, String> {
   let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-  Ok(update.map(|u| UpdateInfo { version: u.version.clone(), notes: u.body.clone() }))
+  let info = update.as_ref().map(|u| UpdateInfo { version: u.version.clone(), notes: u.body.clone() });
+  *pending.0.lock().unwrap() = update;
+  Ok(info)
 }
 
-/// Downloads the newer version, checks its signature, installs it and restarts the app.
+/// Downloads the update found by the last check, verifies its signature, installs it and restarts.
 /// Progress goes to the webview as "update-progress" (0..1). The webview saves the notes first.
 #[tauri::command]
-async fn install_update(app: AppHandle) -> Result<(), String> {
-  let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-  let Some(update) = update else {
+async fn install_update(app: AppHandle, pending: State<'_, PendingUpdate>) -> Result<(), String> {
+  let Some(update) = pending.0.lock().unwrap().take() else {
     return Err("No update available.".into());
   };
   let mut received = 0usize;
@@ -162,6 +169,7 @@ pub fn run() {
     .plugin(tauri_plugin_fs::init())
     // Updates from GitHub Releases, signed with the key in TAURI_SIGNING_PRIVATE_KEY (see README).
     .plugin(tauri_plugin_updater::Builder::new().build())
+    .manage(PendingUpdate::default())
     .invoke_handler(tauri::generate_handler![check_update, install_update])
     .menu(app_menu)
     .on_menu_event(|app, event| {
