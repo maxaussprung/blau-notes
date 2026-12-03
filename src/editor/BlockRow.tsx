@@ -321,7 +321,12 @@ export const BlockRow = memo(function BlockRow({
     return () => clearTimeout(h);
   }, [focused, editor.focus?.n]);
 
-  useEffect(() => setSlashIndex(0), [slashQuery]);
+  // Another query: the first match is highlighted again.
+  const [slashFor, setSlashFor] = useState(slashQuery);
+  if (slashFor !== slashQuery) {
+    setSlashFor(slashQuery);
+    setSlashIndex(0);
+  }
 
   const focusMe = (caret: number | 'end' = 'end') => editor.setFocus(focusReq(id, caret));
 
