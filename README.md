@@ -40,10 +40,17 @@ mise run desktop:build  # release build → src-tauri/target/release/bundle/
 
 #### Releasing a version
 
-1. Raise `version` in `package.json` (the desktop app reads it from there) and in `app.json`; commit.
-2. `git tag v1.0.1 && git push origin v1.0.1` – GitHub Actions builds installers for macOS (universal),
-   Windows and Linux and attaches them to a **draft** release (free runners: the repo is public).
-3. Check the draft on GitHub and publish it.
+Releases happen by themselves: every night (03:00 UTC) GitHub Actions checks whether `main` has new
+commits since the last version tag. If not, nothing happens. If so, it tags the next patch version
+(`v0.1.3` → `v0.1.4`), builds installers for macOS (universal), Windows and Linux, signs them for the
+updater and publishes the release – at most one per day (free runners: the repo is public). The release
+stays a draft until all three builds succeed.
+
+- Bigger step: push a tag yourself, e.g. `git tag v0.2.0 && git push origin v0.2.0` – it's built and
+  published the same way, and the nightly versions continue from it (`v0.2.1`, …).
+- Right now: Actions → **Desktop release** → **Run workflow**.
+- The version comes from the tag; `package.json` / `app.json` are set from it during the build, so the
+  `version` in the repo is only the starting point.
 
 #### Updates
 
