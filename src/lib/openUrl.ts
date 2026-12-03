@@ -7,12 +7,22 @@ export const isDesktopApp = Platform.OS === 'web' && typeof window !== 'undefine
 /**
  * Opens a link in the system browser – also from the desktop app's webview. Only http(s), mailto
  * and tel are opened; anything else (javascript:, data:, vbscript:, file:…) is ignored.
+ *
+ * Desktop: the opener plugin only opens what its scope allows – `opener:allow-default-urls` in
+ * src-tauri/capabilities/default.json (the same four schemes); `allow-open-url` alone allows nothing.
  */
-export function openUrl(url: string) {
+export function openUrl(url: string): Promise<void> {
   const safe = safeHref(url);
   if (!safe) return Promise.resolve();
-  url = safe;
+  // A failed open is reported – console.error also lands in the feedback form's "recent errors" –
+  // without the address, which may be private.
+  const failed = (err: unknown) =>
+    console.error(`Could not open link: ${String((err as any)?.message ?? err).split(safe).join('<url>')}`);
   const tauri = isDesktopApp ? (window as any).__TAURI__ : undefined;
-  if (tauri?.opener?.openUrl) return tauri.opener.openUrl(url).catch(() => {});
-  return Linking.openURL(url).catch(() => {});
+  try {
+    return Promise.resolve(tauri?.opener?.openUrl ? tauri.opener.openUrl(safe) : Linking.openURL(safe)).catch(failed);
+  } catch (err) {
+    failed(err);
+    return Promise.resolve();
+  }
 }
