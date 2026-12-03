@@ -22,7 +22,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
 import { useCell, useSliceRowIds } from 'tinybase/ui-react';
 import {
-  addBlock, Axis, cellKey, deleteTableAxis, getBlock, insertTableAxis, setCellText, setTableHeader,
+  addBlock, addSubpage, Axis, cellKey, deleteTableAxis, getBlock, insertTableAxis, setCellText, setTableHeader,
 } from '@/data/model';
 import { indexes, store, TABLE_COLS, TABLE_ROWS } from '@/data/store';
 import { pastedGrid } from '@/lib/cellPaste';
@@ -434,6 +434,16 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
     const { r, c, start } = trigOn;
     const cur = cellValue(r, c);
     const end = Math.min(start + trigOn.kind.length + trigOn.query.length, cur.length);
+    if (trigOn.kind === '@' && o.kind === 'new') {
+      // As in blocks: `@Name` for a new page creates the page (below the table); the name stays as text.
+      const b = getBlock(id);
+      if (!b) return;
+      addSubpage(b.pageId, id, o.title);
+      setCellText(id, r, c, cur.slice(0, start) + o.title + cur.slice(end));
+      setTrig(null);
+      go(r, c, start + o.title.length);
+      return;
+    }
     const link = optionHref(o, id);
     if (!link) return;
     const md = linkMarkdown(link.label, link.href);

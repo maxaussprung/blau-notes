@@ -4,7 +4,7 @@ import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Platform, Pressable, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
 import {
-  addBlock, Block, BlockType, ClipBlock, convertToSubpage, convertToTable, getBlock, insertPasted, isTextType, pasteClipBlocks, PasteBlock, removeBlock,
+  addBlock, addSubpage, Block, BlockType, ClipBlock, convertToSubpage, convertToTable, getBlock, insertPasted, isTextType, pasteClipBlocks, PasteBlock, removeBlock,
   updateBlock,
 } from '@/data/model';
 import { readBlocks } from './clipboard';
@@ -238,11 +238,34 @@ export const BlockRow = memo(function BlockRow({
     setPickIndex(0);
   }
 
-  /** Replace the trigger text with a link to the chosen page (a new sub-page is created first). */
+  /**
+   * Replace the trigger text with a link to the chosen page. `@Name` for a page that doesn't exist yet
+   * creates the page itself instead (a sub-page block, no link): on a line of its own the block becomes
+   * that page; inside a sentence the name stays as plain text and the page goes right below.
+   * `[[Name` always links (a new page is created first, as its owner block).
+   */
   function pickPage(o: LinkOption | undefined) {
     if (!trigger || !o) return;
     const cur = draftRef.current;
     const end = Math.min(caretPos, cur.length);
+    if (trigger.kind === '@' && o.kind === 'new') {
+      const before = cur.slice(0, trigger.start);
+      const tail = cur.slice(end);
+      const b = getBlock(id);
+      if (!b) return;
+      if (!before.trim() && !tail.trim()) {
+        convertToSubpage(id, o.title);
+        const next = addBlock(b.pageId, id, { indent: b.indent });
+        editor.setFocus(focusReq(next, 0));
+      } else {
+        addSubpage(b.pageId, id, o.title);
+        writeText(before + o.title + tail);
+        const caret = before.length + o.title.length;
+        setCaretPos(caret);
+        editor.setFocus(focusReq(id, caret));
+      }
+      return;
+    }
     const link = optionHref(o, id);
     if (!link) return;
     const md = linkMarkdown(link.label, link.href);
