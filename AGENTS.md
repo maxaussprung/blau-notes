@@ -89,6 +89,7 @@ whenever Max settles a question (in chat or on an issue); read this before desig
 answered here; if a new request contradicts a line, ask.
 
 - 2026-12-03 – Sharing a space between users is a non-goal; it was removed from the README roadmap. Sync is for one user's own devices. (Max, chat)
+- 2026-12-03 – Browser end-to-end tests with Playwright (Chromium, `npm run test:e2e`, CI on every push); key-handling bugs get a unit test and an e2e spec. (chat)
 - 2026-12-03 – Pickers open as a dropdown under the block or selection (⌘K link, Move to…), not as a centred dialog. Reference lists (keyboard shortcuts) are a dialog over the page. (commits 71c0dc2, 8e95041, 86031ed)
 - 2026-12-03 – Daily backups are opt-in on desktop/Chromium; on by default on iOS. (commit history)
 - 2026-12-03 – Releases are nightly patch versions from `main`; 1.0.0 is kept for the first stable release. (README)
