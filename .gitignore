@@ -45,3 +45,4 @@ yarn-error.*
 .env
 server/node_modules
 .claude/*.lock
+.claude/worktrees/
