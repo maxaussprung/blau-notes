@@ -5,6 +5,8 @@ import { Button } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { LinkOption, SearchMenu } from './LinkPicker';
 
+const blocks = (n: number) => (n === 1 ? '1 block' : `${n} blocks`);
+
 /** Bar shown while blocks are selected: Move to… (incl. a new page) · Delete · Cancel. */
 export function SelectionBar({
   selected,
@@ -37,7 +39,7 @@ export function SelectionBar({
 
   const create = () => {
     turnIntoPage(selected, naming ?? '');
-    onDone(`Moved ${expandSelection(selected).length} blocks into a new page.`);
+    onDone(`Moved ${blocks(expandSelection(selected).length)} into a new page.`);
   };
 
   return (
@@ -75,7 +77,7 @@ export function SelectionBar({
             {count ? `${count} selected` : 'Tap blocks to select'}
           </Text>
           {count > 0 && <Button label="↗ Move to…" onPress={onMoveTo} />}
-          {count > 0 && <Button label="🗑 Delete" kind="danger" onPress={() => { trashBlocks(selected); onDone(`Moved ${count} blocks to the Trash.`); }} />}
+          {count > 0 && <Button label="🗑 Delete" kind="danger" onPress={() => { trashBlocks(selected); onDone(`Moved ${blocks(count)} to the Trash.`); }} />}
           <Button label={count ? 'Cancel' : 'Done'} onPress={() => onDone()} />
         </>
       ) : (
@@ -137,7 +139,7 @@ export function MovePrompt({
     if (o.kind !== 'page') return;
     const n = selected.length;
     const ok = moveBlocksToPage(selected, o.id);
-    onDone(ok ? `Moved ${n} blocks to “${o.title}”.` : 'A page can’t be moved into itself or one of its sub-pages.');
+    onDone(ok ? `Moved ${blocks(n)} to “${o.title}”.` : 'A page can’t be moved into itself or one of its sub-pages.');
   };
 
   return (
