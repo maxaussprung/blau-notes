@@ -58,7 +58,8 @@ export default function TodosScreen() {
     if (b.type !== 'task' || b.trashedAt) continue;
     const pageId = String(b.pageId);
     if (!isPageAlive(pageId)) continue;
-    b.checked ? done++ : open++;
+    if (b.checked) done++;
+    else open++;
     if (dueStatus(b.due, !!b.checked, today) === 'overdue') overdue++;
     if (b.checked && !showDone) continue;
     const spaceId = String(pages[pageId]?.spaceId ?? '');

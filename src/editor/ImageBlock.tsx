@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, PanResponder, Platform, Pressable, View } from 'react-native';
 import { updateBlock } from '@/data/model';
 import { resolveImage } from '@/lib/images';
@@ -39,7 +39,10 @@ export function ImageBlock({
   const handleRef = useRef<any>(null);
   const cw = Math.max(containerWidth, MIN);
   const width = dragW ?? Math.max(MIN, Math.min(cw, widthFraction * cw));
-  live.current = width;
+  // After every render the shown width is the live one (the gesture handlers below read it).
+  useLayoutEffect(() => {
+    live.current = width;
+  });
 
   const cwRef = useRef(cw);
   useEffect(() => {
@@ -51,6 +54,7 @@ export function ImageBlock({
       updateBlock(id, { imageWidth: Math.round((live.current / cwRef.current) * 1000) / 1000 });
       setDragW(null);
     };
+    // eslint-disable-next-line react-hooks/refs -- create() only stores these callbacks; the refs are read later, in gesture events, never during render
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       // Only a press that started on the handle resizes: hovering with no button held, or a

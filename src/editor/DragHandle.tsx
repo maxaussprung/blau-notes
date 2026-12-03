@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { PanResponder, Platform, Text, View } from 'react-native';
 import { useTheme } from '@/ui/theme';
 import { useEditor } from './EditorContext';
@@ -12,9 +12,12 @@ export function DragHandle({ id, onTap, size = 24 }: { id: string; onTap?: () =>
   const t = useTheme();
   const editor = useEditor();
   const editorRef = useRef(editor);
-  editorRef.current = editor;
   const onTapRef = useRef(onTap);
-  onTapRef.current = onTap;
+  // Latest values for the (stable) gesture handlers below; they only run in pointer events.
+  useLayoutEffect(() => {
+    editorRef.current = editor;
+    onTapRef.current = onTap;
+  });
   const moved = useRef(false);
   // The press ended without the responder system noticing (mouse button already up).
   const ended = useRef(false);
@@ -22,6 +25,7 @@ export function DragHandle({ id, onTap, size = 24 }: { id: string; onTap?: () =>
 
   const pan = useMemo(
     () =>
+      // eslint-disable-next-line react-hooks/refs -- create() only stores these callbacks; the refs are read later, in gesture events, never during render
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         // Only a press that started on this handle drags: hovering with no button held, or a

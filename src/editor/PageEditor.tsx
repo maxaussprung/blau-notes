@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
@@ -65,11 +65,16 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const [selecting, setSelecting] = useState(false);
   const [toast, setToast] = useState('');
   const selectedRef = useRef<string[]>([]);
-  selectedRef.current = selected;
+  useLayoutEffect(() => {
+    selectedRef.current = selected;
+  });
   const anchor = useRef<string | null>(null);
   /** The moving end of the selection (keyboard Shift+↑/↓ extends from anchor to head). */
   const head = useRef<string | null>(null);
   const mods = useRef({ shift: false, meta: false });
+  // Declared before the handlers and effects below that read them.
+  const rowViews = useRef<Record<string, any>>({});
+  const blockIdsRef = useRef<string[]>([]);
 
   // Update the ref right away so key/mouse handlers in the same event see the new selection.
   const commitSelection = (ids: string[]) => {
@@ -552,7 +557,6 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   // Block positions (relative to the rows container), measured fresh when a drag starts:
   // on web, onLayout only fires on size changes, so cached positions go stale after edits/moves.
   const layouts = useRef<Record<string, { y: number; h: number }>>({});
-  const rowViews = useRef<Record<string, any>>({});
   const drag = useRef<{
     group: string[];
     rowsTop0: number; // window y of the rows container when the drag started (NaN until measured)
@@ -568,7 +572,6 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const viewport = useRef({ top: 0, height: 0 });
   const pointer = useRef({ pageY: 0 });
   const autoScroll = useRef<{ timer: ReturnType<typeof setInterval> | null; speed: number }>({ timer: null, speed: 0 });
-  const blockIdsRef = useRef<string[]>([]);
 
   const setFocus = (f: FocusRequest | null) => {
     focusRef.current = f;
@@ -733,7 +736,9 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     return out;
   }, [blockIds, blocks]);
 
-  blockIdsRef.current = blockIds;
+  useLayoutEffect(() => {
+    blockIdsRef.current = blockIds;
+  });
 
   const setBodySelectable = (on: boolean) => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') document.body.style.userSelect = on ? '' : 'none';
@@ -1110,6 +1115,16 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   );
 }
 
+/** A button of the phone edit toolbar. */
+function B({ label, onPress, a11y }: { label: string; onPress: () => void; a11y: string }) {
+  const t = useTheme();
+  return (
+    <Pressable accessibilityLabel={a11y} onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 10 }}>
+      <Text style={{ color: t.text, fontSize: 17 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function EditToolbar(p: {
   onIndent: () => void;
   onOutdent: () => void;
@@ -1125,11 +1140,6 @@ function EditToolbar(p: {
   const t = useTheme();
   // With text selected in the field: format buttons first (the OS selection menu has none).
   const formats = useFormatSelection();
-  const B = ({ label, onPress, a11y }: { label: string; onPress: () => void; a11y: string }) => (
-    <Pressable accessibilityLabel={a11y} onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 10 }}>
-      <Text style={{ color: t.text, fontSize: 17 }}>{label}</Text>
-    </Pressable>
-  );
   const run = (a: FormatAction) => formatTarget()?.run(a);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border, backgroundColor: t.sidebar }}>
@@ -1164,10 +1174,10 @@ function EditToolbar(p: {
         <B label="☐" a11y="Toggle checkbox" onPress={p.onToggleCheckbox} />
         <B label="◎" a11y="Toggle to-do" onPress={p.onToggleTask} />
         <B label="↵" a11y="New block below" onPress={p.onNewBelow} />
-        {p.onLink && B({ label: '🔗', a11y: 'Link', onPress: p.onLink })}
+        {p.onLink && <B label="🔗" a11y="Link" onPress={p.onLink} />}
         <B label="⋯" a11y="Block menu" onPress={p.onMenu} />
-        {B({ label: '↶', a11y: 'Undo', onPress: p.onUndo })}
-        {B({ label: '↷', a11y: 'Redo', onPress: p.onRedo })}
+        <B label="↶" a11y="Undo" onPress={p.onUndo} />
+        <B label="↷" a11y="Redo" onPress={p.onRedo} />
       </ScrollView>
       <Pressable onPress={p.onDone} style={{ paddingHorizontal: 14, paddingVertical: 10 }}>
         <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>
