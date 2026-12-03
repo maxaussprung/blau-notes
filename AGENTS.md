@@ -77,6 +77,7 @@ Refuse or ask, even when an issue requests it:
 
 - Not a Notion clone: no databases, boards, calendars, formulas or page templates. Pages, blocks and to-dos are enough.
 - No account, cloud or network needed to use the app. Sync stays optional and self-hosted.
+- No sharing between users: no shared spaces, member lists or collaboration. One user, their own devices.
 - No telemetry, analytics or stored feedback.
 - No plugin system, theme editor or settings for things a good default can decide.
 - No second way to do the same thing unless phone and desktop really need different ones.
@@ -87,6 +88,7 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-03 – Sharing a space between users is a non-goal; it was removed from the README roadmap. Sync is for one user's own devices. (Max, chat)
 - 2026-12-03 – Pickers open as a dropdown under the block or selection (⌘K link, Move to…), not as a centred dialog. Reference lists (keyboard shortcuts) are a dialog over the page. (commits 71c0dc2, 8e95041, 86031ed)
 - 2026-12-03 – Daily backups are opt-in on desktop/Chromium; on by default on iOS. (commit history)
 - 2026-12-03 – Releases are nightly patch versions from `main`; 1.0.0 is kept for the first stable release. (README)
