@@ -55,6 +55,13 @@ function coalescingSaver(s: Store, persister: Persister) {
   };
 }
 
+let flushAllNow: () => Promise<void> = async () => {};
+
+/** Writes pending changes now (e.g. before the desktop app installs an update and restarts). */
+export function saveNow(): Promise<void> {
+  return flushAllNow();
+}
+
 export async function startPersistence() {
   // Database names predate the Blau Notes name; changing them would orphan everyone's notes.
   const persister = createIndexedDbPersister(store, 'notes-app');
@@ -65,6 +72,7 @@ export async function startPersistence() {
   const savers = [coalescingSaver(store, persister), coalescingSaver(localStore, localPersister)];
   const flushAll = () => Promise.all(savers.map((s) => s.flush())).then(() => {});
   await flushAll();
+  flushAllNow = flushAll;
 
   // Leaving the page (reload, tab close, app switch on phones): write right away. A write started
   // here gets committed by the browser even while the page unloads.
@@ -89,6 +97,7 @@ export async function startPersistence() {
 
   return {
     destroy: () => {
+      flushAllNow = async () => {};
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', onLeave);
       window.removeEventListener('beforeunload', onLeave);

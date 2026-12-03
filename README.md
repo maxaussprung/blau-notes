@@ -38,8 +38,29 @@ mise run desktop        # terminal 2: desktop window with live reload
 mise run desktop:build  # release build → src-tauri/target/release/bundle/
 ```
 
-Pushing a version tag (`git tag v1.0.0 && git push origin v1.0.0`) builds installers for
-macOS (universal), Windows and Linux on GitHub Actions and attaches them to a draft release.
+#### Releasing a version
+
+1. Raise `version` in `package.json` (the desktop app reads it from there) and in `app.json`; commit.
+2. `git tag v1.0.1 && git push origin v1.0.1` – GitHub Actions builds installers for macOS (universal),
+   Windows and Linux and attaches them to a **draft** release (free runners: the repo is public).
+3. Check the draft on GitHub and publish it.
+
+#### Updates
+
+The desktop app updates itself from GitHub Releases (Tauri updater): it checks shortly after start, every
+6 hours and from the menu (**Check for Updates…**), and shows a card – "Restart to update" saves the notes,
+downloads, verifies the signature, installs and restarts. Only *published* releases count
+(`releases/latest/download/latest.json`), so a draft is never offered.
+
+Updates are signed with a key of your own (separate from Apple/Windows code signing; the builds aren't
+code-signed yet, so macOS asks once on first launch – right-click → Open):
+
+- The public key is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
+- The private key and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a backup of the key file: without it, installed apps can't be
+  updated any more (they'd need a manual reinstall with a new key).
+- Updater bundles are only made in CI (`src-tauri/tauri.updater.conf.json`), so `mise run desktop:build`
+  needs no key.
 
 The app used to be called Simple Notes (and Notes). Identifiers that existing installs and data depend on keep the old
 names on purpose: the Tauri `identifier` (`com.maxaussprung.simplenotes` – it decides where the desktop app stores

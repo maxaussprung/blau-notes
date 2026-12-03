@@ -14,14 +14,17 @@ import { installDesktopFeel, onMenuAction } from '@/lib/desktop';
 import { isDesktopApp } from '@/lib/openUrl';
 import { isApple, toggleShortcuts } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
+import { checkForUpdate } from '@/lib/updater';
+import { FeedbackModal } from '@/ui/FeedbackModal';
+import { ShellContext } from '@/ui/shell';
+import { Sidebar } from '@/ui/Sidebar';
+import { UpdateBanner } from '@/ui/UpdateBanner';
+import { useTheme, WIDE } from '@/ui/theme';
+
 const { runDailyBackup } = backup;
 
 // Development builds only: handles for manual testing from the browser console.
 if (__DEV__) (globalThis as any).__notesDev = { backup, store, localStore };
-import { FeedbackModal } from '@/ui/FeedbackModal';
-import { ShellContext } from '@/ui/shell';
-import { Sidebar } from '@/ui/Sidebar';
-import { useTheme, WIDE } from '@/ui/theme';
 
 installDesktopFeel();
 // Last few errors (in memory only) for "Include app info" in feedback.
@@ -147,7 +150,7 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  // Desktop app menu: New page, Send feedback, Settings, Keyboard Shortcuts.
+  // Desktop app menu: New page, Send feedback, Settings, Keyboard Shortcuts, Check for Updates.
   useEffect(
     () =>
       onMenuAction((action) => {
@@ -155,6 +158,7 @@ function Shell() {
         else if (action === 'settings') router.push('/settings' as any);
         else if (action === 'shortcuts') toggleShortcuts(menuTarget.current.path);
         else if (action === 'new-page') newPage(menuTarget.current);
+        else if (action === 'check-updates') void checkForUpdate(true);
       }),
     [],
   );
@@ -213,6 +217,7 @@ function Shell() {
             />
           </View>
         )}
+        {isDesktopApp && <UpdateBanner />}
         <FeedbackModal visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} fallbackFocus={menuButton} />
       </SafeAreaView>
     </ShellContext.Provider>

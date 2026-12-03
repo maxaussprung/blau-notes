@@ -40,7 +40,20 @@
     "copyright": "Copyright (c) 2026 Maximilian Aussprung",
     "licenseFile": "../LICENSE",
     "windows": {
-      "wix": { "upgradeCode": "1668b0d9-6f87-594e-b835-bb0f87e64d83" }
+      "wix": {
+        "upgradeCode": "1668b0d9-6f87-594e-b835-bb0f87e64d83"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_PUBLIC_KEY",
+      "endpoints": [
+        "https://github.com/maxaussprung/blau-notes/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

@@ -69,7 +69,7 @@ export function setHistoryMenuHandler(handler: (dir: 'undo' | 'redo') => void): 
   };
 }
 
-export type MenuAction = 'new-page' | 'feedback' | 'settings' | 'shortcuts' | 'undo' | 'redo';
+export type MenuAction = 'new-page' | 'feedback' | 'settings' | 'shortcuts' | 'undo' | 'redo' | 'check-updates';
 
 /** Calls `handler` for the app items of the native menu (built in src-tauri/src/lib.rs). */
 export function onMenuAction(handler: (action: MenuAction) => void): () => void {

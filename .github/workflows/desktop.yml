@@ -1,6 +1,9 @@
 # Builds the desktop app for macOS, Windows and Linux and attaches the installers
 # to a draft GitHub release. Trigger it by pushing a version tag:
 #   git tag v1.0.0 && git push origin v1.0.0
+# The builds are signed for the in-app updater (secrets TAURI_SIGNING_PRIVATE_KEY and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD) and the release gets a latest.json. Installed apps
+# see the update once the draft is published (the feed is releases/latest/download/latest.json).
 name: Desktop release
 
 on:
@@ -17,11 +20,11 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: --target universal-apple-darwin
+            args: --target universal-apple-darwin --config src-tauri/tauri.updater.conf.json
           - platform: windows-latest
-            args: ''
+            args: --config src-tauri/tauri.updater.conf.json
           - platform: ubuntu-22.04
-            args: ''
+            args: --config src-tauri/tauri.updater.conf.json
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
@@ -50,6 +53,8 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Blau Notes ${{ github.ref_name }}'

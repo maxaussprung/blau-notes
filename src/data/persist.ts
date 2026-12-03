@@ -4,6 +4,9 @@ import { createExpoSqlitePersister } from 'tinybase/persisters/persister-expo-sq
 import { localStore } from './local';
 import { store } from './store';
 
+/** SQLite persists every change as it happens; nothing to wait for. */
+export async function saveNow(): Promise<void> {}
+
 export async function startPersistence() {
   const db = SQLite.openDatabaseSync('notes.db');
   const persister = createExpoSqlitePersister(store, db, 'notes');

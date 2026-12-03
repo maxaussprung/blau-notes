@@ -1,11 +1,50 @@
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Runtime};
+use tauri_plugin_updater::UpdaterExt;
 
 /// Ids of the app's own menu items; the webview gets them as the "menu" event (src/lib/desktop.ts).
 /// Accelerators are listed for users in src/lib/shortcuts.ts – keep that list current.
 /// Undo/Redo are app items too (not the predefined ones, which only reach a focused text field):
 /// the app keeps one history for all fields and hands other inputs their native undo.
-const APP_ACTIONS: [&str; 6] = ["new-page", "feedback", "settings", "shortcuts", "undo", "redo"];
+const APP_ACTIONS: [&str; 7] = ["new-page", "feedback", "settings", "shortcuts", "undo", "redo", "check-updates"];
+
+/// A newer release found by the updater (src/lib/updater.ts shows it).
+#[derive(serde::Serialize)]
+struct UpdateInfo {
+  version: String,
+  notes: Option<String>,
+}
+
+/// Asks the release feed (plugins.updater.endpoints in tauri.conf.json) for a newer version.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, String> {
+  let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+  Ok(update.map(|u| UpdateInfo { version: u.version.clone(), notes: u.body.clone() }))
+}
+
+/// Downloads the newer version, checks its signature, installs it and restarts the app.
+/// Progress goes to the webview as "update-progress" (0..1). The webview saves the notes first.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+  let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+  let Some(update) = update else {
+    return Err("No update available.".into());
+  };
+  let mut received = 0usize;
+  update
+    .download_and_install(
+      |chunk, total| {
+        received += chunk;
+        if let Some(total) = total.filter(|t| *t > 0) {
+          let _ = app.emit("update-progress", received as f64 / total as f64);
+        }
+      },
+      || {},
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+  app.restart();
+}
 
 /// Standard App/File/Edit/View/Window menus (like Tauri's default) plus the app's own items.
 fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
@@ -20,6 +59,7 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
   let feedback = MenuItem::with_id(app, "feedback", "Send Feedback…", true, Some("CmdOrCtrl+Shift+I"))?;
   let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("CmdOrCtrl+,"))?;
   let shortcuts = MenuItem::with_id(app, "shortcuts", "Keyboard Shortcuts", true, Some("CmdOrCtrl+/"))?;
+  let check_updates = MenuItem::with_id(app, "check-updates", "Check for Updates…", true, None::<&str>)?;
   let undo = MenuItem::with_id(app, "undo", "Undo", true, Some("CmdOrCtrl+Z"))?;
   let redo = MenuItem::with_id(app, "redo", "Redo", true, Some("CmdOrCtrl+Shift+Z"))?;
   let sep = || PredefinedMenuItem::separator(app);
@@ -31,6 +71,7 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     true,
     &[
       &PredefinedMenuItem::about(app, None, Some(about))?,
+      &check_updates,
       &sep()?,
       &settings,
       &sep()?,
@@ -94,7 +135,7 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     app,
     "Help",
     true,
-    &[&shortcuts, &sep()?, &PredefinedMenuItem::about(app, None, Some(about))?],
+    &[&shortcuts, &sep()?, &check_updates, &PredefinedMenuItem::about(app, None, Some(about))?],
   )?;
 
   Menu::with_items(
@@ -119,6 +160,9 @@ pub fn run() {
     // Backups: folder picker + writing backup files.
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
+    // Updates from GitHub Releases, signed with the key in TAURI_SIGNING_PRIVATE_KEY (see README).
+    .plugin(tauri_plugin_updater::Builder::new().build())
+    .invoke_handler(tauri::generate_handler![check_update, install_update])
     .menu(app_menu)
     .on_menu_event(|app, event| {
       let id = event.id().as_ref();
