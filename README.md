@@ -22,6 +22,22 @@ mise tasks                   # list all tasks
 The `npm run <script>` commands still work inside the mise environment. Native mobile builds:
 `npm run ios` (needs Xcode + CocoaPods) and `npm run android` (needs Android Studio).
 
+### Tests
+
+The logic checks run in Node: `npm run test:model`, `test:undo`, `test:keys`, `test:links`, `test:markdown`,
+`test:paste`, `test:tables`, `test:backup`. Browser end-to-end tests ([Playwright](https://playwright.dev),
+Chromium, specs in `e2e/`) drive the web build:
+
+```bash
+npx playwright install chromium   # once (CI: --with-deps)
+npm run test:e2e                  # starts its own Expo web server on :8090 (or reuses one already there)
+npx playwright test --ui          # watch and debug
+```
+
+Each test starts with empty storage (a fresh browser context), so the app seeds its welcome page. The tests read
+the store through `__notesDev` (development builds only) to tell one block with a line break from two blocks. CI
+runs them on every push and pull request to main (`.github/workflows/e2e.yml`).
+
 ### Desktop app (macOS, Windows, Linux)
 
 The desktop app is the web build in a native [Tauri](https://tauri.app) window (~11 MB).

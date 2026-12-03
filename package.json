@@ -27,6 +27,7 @@
     "tinybase": "^10.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tauri-apps/cli": "^2.12.6",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
@@ -50,7 +51,8 @@
     "test:backup": "node --experimental-strip-types --no-warnings scripts/check-backup-zip.ts",
     "test:model": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-model.ts",
     "lint": "expo lint",
-    "test:undo": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-undo.ts"
+    "test:undo": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-undo.ts",
+    "test:e2e": "playwright test"
   },
   "private": true,
   "license": "AGPL-3.0-or-later"
