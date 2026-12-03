@@ -148,7 +148,7 @@ export function BlockMenu({
               {onLink && ((isTextType(type) && type !== 'code') || type === 'table') && <Item label="🔗  Link…" restore={false} onPress={() => onLink(blockId)} />}
               {onSelect && <Item label="☑︎  Select" restore={false} onPress={() => onSelect(blockId)} />}
               {onMoveTo && <Item label="↗  Move to…" restore={false} onPress={onMoveTo} />}
-              {onReorder && <Item label="⇅  Drag to reorder" onPress={onReorder} />}
+              {onReorder && <Item label="⇅  Drag to reorder" restore={false} onPress={onReorder} />}
               <Item label="↑  Move up" onPress={() => moveBlock(blockId, -1)} />
               <Item label="↓  Move down" onPress={() => moveBlock(blockId, 1)} />
               <Item label="⇥  Indent" onPress={() => indent(blockId, 1)} />

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
 import {
@@ -571,6 +571,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const contentH = useRef(0);
   const viewport = useRef({ top: 0, height: 0 });
   const pointer = useRef({ pageY: 0 });
+  /** Auto-scroll of the running drag: where it started, and which edges may scroll already. */
+  const edges = useRef({ startY: 0, top: false, bottom: false, holdUntil: 0 });
   const autoScroll = useRef<{ timer: ReturnType<typeof setInterval> | null; speed: number }>({ timer: null, speed: 0 });
 
   const setFocus = (f: FocusRequest | null) => {
@@ -773,13 +775,32 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     autoScroll.current = { timer: null, speed: 0 };
   };
 
-  /** Scroll while the pointer is near the top or bottom edge of the page. */
+  /** The scroll view's place in the window (the keyboard, the toolbar and the reorder bar change it). */
+  const measureViewport = (then?: () => void) => {
+    scrollRef.current?.measureInWindow?.((_x: number, y: number, _w: number, h: number) => {
+      viewport.current = { top: y, height: h };
+      then?.();
+    });
+  };
+
+  /**
+   * Scroll while the pointer is near the top or bottom edge of the page. A drag that starts inside an
+   * edge zone (the first or last visible rows) scrolls only once the pointer has left the zone or
+   * moved towards that edge – not for being there.
+   */
   const handleAutoScroll = (pageY: number) => {
     const EDGE = 60;
+    const TOWARDS = 8;
     const { top, height } = viewport.current;
+    const e = edges.current;
+    if (Date.now() < e.holdUntil) return stopAutoScroll();
+    const inTop = pageY < top + EDGE;
+    const inBottom = pageY > top + height - EDGE;
+    if (!inTop || pageY < e.startY - TOWARDS) e.top = true;
+    if (!inBottom || pageY > e.startY + TOWARDS) e.bottom = true;
     let speed = 0;
-    if (pageY < top + EDGE) speed = -Math.ceil((top + EDGE - pageY) / 4);
-    else if (pageY > top + height - EDGE) speed = Math.ceil((pageY - (top + height - EDGE)) / 4);
+    if (inTop && e.top) speed = -Math.ceil((top + EDGE - pageY) / 4);
+    else if (inBottom && e.bottom) speed = Math.ceil((pageY - (top + height - EDGE)) / 4);
     autoScroll.current.speed = speed;
     if (!speed) return stopAutoScroll();
     if (autoScroll.current.timer) return;
@@ -799,6 +820,9 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     const d = { group, rowsTop0: NaN, scroll0: scrollY.current, grabOffset: 0, beforeId: undefined as string | null | undefined };
     drag.current = d;
     pointer.current.pageY = startPageY;
+    // Phone: a drag that ends editing closes the keyboard – no auto-scroll until the page has its room back.
+    const settling = Platform.OS !== 'web' && !!focusRef.current;
+    edges.current = { startY: startPageY, top: false, bottom: false, holdUntil: settling ? Date.now() + 400 : 0 };
     // Measure the container and every row in window coordinates, then convert to container-relative.
     rowsRef.current?.measureInWindow((_x: number, top: number) => {
       if (drag.current !== d) return;
@@ -823,9 +847,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         });
       }
     });
-    scrollRef.current?.measureInWindow?.((_x: number, y: number, _w: number, h: number) => {
-      viewport.current = { top: y, height: h };
-    });
+    measureViewport();
     setFocus(null);
     setBodySelectable(false);
     setDragGroup(group);
@@ -852,6 +874,13 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     const after = ids[ids.indexOf(d.group[d.group.length - 1]) + 1] ?? null;
     if (d.beforeId === after) return;
     moveGroup(d.group, d.beforeId);
+  };
+
+  /** Phone: "Drag to reorder" ends editing – the keyboard goes, the handles get the whole page. */
+  const startReorder = () => {
+    setFocus(null);
+    Keyboard.dismiss();
+    setReorderMode(true);
   };
 
   /** "Link…" for a text block: its last selection (or the end of the text). */
@@ -971,6 +1000,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
             if (drag.current) updateDrag();
           }}
           onContentSizeChange={(_w, h) => (contentH.current = h)}
+          // The keyboard, the toolbar or the reorder bar came or went: the drag's edge zones follow.
+          onLayout={() => measureViewport()}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: isWide ? 72 : 18, paddingTop: isWide ? 40 : 16, paddingBottom: 40, flexGrow: 1 }}
         >
@@ -1102,7 +1133,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         onClose={closeMenu}
         instant={menuInstant}
         onMoveTo={menu?.restore?.kind === 'select' ? () => setMoving(true) : undefined}
-        onReorder={!isWide ? () => setReorderMode(true) : undefined}
+        onReorder={!isWide ? startReorder : undefined}
         onLink={openBlockLink}
         onSelect={(id) => {
           setFocus(null);
