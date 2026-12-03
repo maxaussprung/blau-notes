@@ -66,6 +66,9 @@ Max reports through GitHub Issues (the in-app Feedback form) and reads a digest 
 - Always ask first: version tags and manual releases, the deploy workflow, data-model changes that need a migration,
   anything that could lose notes. Note that `main` is released to installed desktop apps every night – what is pushed
   must be verified.
+- Implementation runs in background worktree subagents, also for work Max prompts directly, so the main session
+  stays free: he keeps talking, queues more tasks or tests while agents build. The main session briefs, reviews,
+  merges and pushes. Only trivial one-line fixes stay inline.
 - Every batch ends with a digest: **Shipped** · **Decided on my own** · **Needs you**.
 
 ### Non-goals (confirmed by Max, 2026-12-03)
