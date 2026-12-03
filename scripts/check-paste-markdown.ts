@@ -20,6 +20,16 @@ eq('image only for http/data', simple('![x](javascript:alert(1))'), [['text','![
 eq('blank lines skipped, inline kept', simple('Hello **world**\n\n\n[link](https://a.b)'), [['text','Hello **world**',0],['text','[link](https://a.b)',0]]);
 eq('CRLF', simple('# T\r\n- a\r\n'), [['h1','T',0],['bullet','a',0]]);
 eq('closing hashes stripped', simple('## Title ##'), [['h2','Title',0]]);
+// Hard line breaks (two spaces / backslash at the end) keep the line break inside the block (Shift+Enter).
+eq('hard break: one block', simple('first  \nsecond'), [['text','first\nsecond',0]]);
+eq('backslash hard break', simple('a\\\nb'), [['text','a\nb',0]]);
+eq('hard break in a bullet, then a bullet', simple('- a  \n  b\n- c'), [['bullet','a\nb',0],['bullet','c',0]]);
+eq('hard break before a list item: two blocks', simple('a  \n- b'), [['text','a  ',0],['bullet','b',0]]);
+eq('hard break in a quote', simple('> a  \n> b'), [['quote','a\nb',0]]);
+eq('hard break in a heading', simple('## a  \nb'), [['h2','a\nb',0]]);
+eq('no hard break: two blocks', simple('a\nb'), [['text','a',0],['text','b',0]]);
+eq('hard break, blank line: two blocks', simple('a  \n\nb'), [['text','a  ',0],['text','b',0]]);
+eq('to-do with a break and a due date', parseMarkdown('- [ ] a  \nb (due 2026-12-08)'), [{ type: 'task', text: 'a\nb', indent: 0, checked: false, due: '2026-12-08' }]);
 eq('looksLikeMarkdown', [looksLikeMarkdown('# Title'), looksLikeMarkdown('- x'), looksLikeMarkdown('plain words'), looksLikeMarkdown('a\nb'), looksLikeMarkdown('#hashtag')], [true, true, false, true, false]);
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);
