@@ -3,6 +3,7 @@ import React, { createContext, useContext, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
 import { useCell, useRowIds, useSliceRowIds, useTable, useValue } from 'tinybase/ui-react';
 import { STATUS } from '@/data/local';
+import { autoBackupOn } from '@/data/backup';
 import { SyncDot, SYNC_LABEL } from './SyncStatus';
 import { createSpace, isPageAlive, liveSpaceIds, pagePath, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
@@ -380,7 +381,10 @@ export function Sidebar() {
 
 function BackupDueBadge() {
   const t = useTheme();
-  const due = !!useValue('backupDue', 'local');
+  // Only a warning for someone who switched daily backups on (and e.g. hasn't chosen the folder yet).
+  const dueValue = useValue('backupDue', 'local');
+  const autoValue = useValue('autoBackup', 'local');
+  const due = !!dueValue && autoBackupOn(autoValue);
   return due ? <Text style={{ color: t.warning, fontSize: 12 }}>Backup due</Text> : null;
 }
 

@@ -261,8 +261,18 @@ export async function backUpNow(): Promise<{ ok: true; location: string } | { ok
 }
 
 /** On the first app open of each day: write a backup into the backup folder. */
+/**
+ * Daily automatic backups are opt-in where they need a folder chosen first (desktop app, Chromium);
+ * on phones the app's own Backups folder is always there, so they're on unless switched off.
+ * Pass the stored `autoBackup` value (e.g. from useValue) to use it in a component.
+ */
+export function autoBackupOn(value: unknown = localStore.getValue('autoBackup')): boolean {
+  if (io.folderKind === 'none') return false;
+  return value === undefined ? io.folderKind === 'fixed' : value === true;
+}
+
 export async function runDailyBackup() {
-  if (localStore.getValue('autoBackup') === false) return;
+  if (!autoBackupOn()) return;
   if (localStore.getValue('lastAutoDay') === dayKey()) return;
   if (store.getRowCount('blocks') === 0) return;
   if (!(await io.backupFolderReady())) {

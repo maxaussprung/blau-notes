@@ -4,7 +4,7 @@ import { Toggle } from './Toggle';
 import { useValue } from 'tinybase/ui-react';
 import {
   allowBackupFolder, Backup, backupFolderKind, backupFolderLabel, BackupSummary, backUpNow, chooseBackupFolder,
-  exportBackup, importBackup, parseBackup, pickBackupText,
+  autoBackupOn, exportBackup, importBackup, parseBackup, pickBackupText,
 } from '@/data/backup';
 import { LOCAL, localStore } from '@/data/local';
 import { Button } from './primitives';
@@ -22,8 +22,8 @@ export function BackupSection() {
   const t = useTheme();
   const lastAt = Number(useValue('lastBackupAt', LOCAL) ?? 0);
   const lastWhere = String(useValue('lastBackupLocation', LOCAL) ?? '');
-  const auto = useValue('autoBackup', LOCAL) !== false;
-  const due = !!useValue('backupDue', LOCAL);
+  const auto = autoBackupOn(useValue('autoBackup', LOCAL));
+  const due = !!useValue('backupDue', LOCAL) && auto;
   useValue('backupDir', LOCAL);
   useValue('backupDirLabel', LOCAL);
   const folder = backupFolderLabel();
@@ -102,16 +102,22 @@ export function BackupSection() {
         </Text>
       )}
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }}>
-        <Toggle
-          value={auto}
-          onValueChange={(v) => { localStore.setValue('autoBackup', v); }}
-          accessibilityLabel="Daily automatic backup"
-          label={<Text style={{ color: t.text, fontSize: 14, flexShrink: 1 }}>Back up automatically once a day (keeps the last 30)</Text>}
-        />
-      </View>
+      {backupFolderKind !== 'none' && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }}>
+          <Toggle
+            value={auto}
+            onValueChange={(v) => {
+              localStore.setValue('autoBackup', v);
+              if (!v) localStore.setValue('backupDue', false);
+            }}
+            accessibilityLabel="Daily automatic backup"
+            label={<Text style={{ color: t.text, fontSize: 14, flexShrink: 1 }}>Back up automatically once a day (keeps the last 30)</Text>}
+          />
+        </View>
+      )}
 
-      <View style={{ marginTop: 10 }}>
+      {/* Desktop / Chromium: switch daily backups on first, then choose where they go. */}
+      {(auto || backupFolderKind === 'fixed' || backupFolderKind === 'none') && <View style={{ marginTop: 10 }}>
         <Text style={{ color: t.muted, fontSize: 13, fontWeight: '600' }}>Backup folder</Text>
         {backupFolderKind === 'fixed' && <Text style={{ color: t.text, fontSize: 14 }}>{folder}</Text>}
         {(backupFolderKind === 'desktop' || backupFolderKind === 'browser') && (
@@ -137,7 +143,7 @@ export function BackupSection() {
             automatic backups.
           </Text>
         )}
-      </View>
+      </View>}
 
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
         {backupFolderKind !== 'none' && (backupFolderKind === 'fixed' || !!folder) && (
