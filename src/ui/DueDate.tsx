@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import { useCell } from 'tinybase/ui-react';
 import { updateBlock } from '@/data/model';
 import {
   addDays, dateKey, describeDue, DueStatus, dueStatus, formatDue, fromKey, isDateKey, MONTH_NAMES, todayKey,
 } from '@/lib/dueDate';
+import { CalendarIcon } from './icons';
 import { DialogFrame, spaceKey } from './primitives';
 import { usePageSpaceColor } from './spaceColors';
 import { Theme, useTheme } from './theme';
@@ -49,6 +50,35 @@ export function DueLabel({
       <Text numberOfLines={1} style={{ color, fontSize, fontWeight: status === 'today' || status === 'overdue' ? '600' : '400' }}>
         {formatDue(due, today)}
       </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * The quiet calendar button of a to-do without a date ("Set due date"): To-dos view, and the
+ * to-do being edited on its page. Takes the room of its 21 px square; the touch target is larger.
+ * `keepFocus` (web): pressing it leaves focus – and the caret – in the field being edited.
+ */
+export function DueButton({
+  onPress, nativeID, keepFocus, tabIndex,
+}: { onPress: () => void; nativeID?: string; keepFocus?: boolean; tabIndex?: 0 | -1 }) {
+  const t = useTheme();
+  return (
+    <Pressable
+      nativeID={nativeID}
+      onPress={onPress}
+      hitSlop={4}
+      tabIndex={tabIndex}
+      accessibilityRole="button"
+      accessibilityLabel="Set due date"
+      style={{ padding: 8, margin: -8 }}
+      {...(keepFocus && Platform.OS === 'web' ? ({ onMouseDown: (e: any) => e.preventDefault() } as object) : null)}
+    >
+      {({ hovered, pressed }: any) => (
+        <View style={{ padding: 3, borderRadius: 4, backgroundColor: hovered || pressed ? t.hover : 'transparent' }}>
+          <CalendarIcon size={15} color={t.faint} />
+        </View>
+      )}
     </Pressable>
   );
 }

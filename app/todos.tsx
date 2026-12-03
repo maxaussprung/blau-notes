@@ -7,11 +7,10 @@ import { isPageAlive, liveSpaceIds, pagePath, updateBlock } from '@/data/model';
 import { store } from '@/data/store';
 import { dueStatus, isDateKey } from '@/lib/dueDate';
 import { InlineMarkdown } from '@/lib/markdown';
-import { DueDateModal, DueLabel, useToday } from '@/ui/DueDate';
+import { DueButton, DueDateModal, DueLabel, useToday } from '@/ui/DueDate';
 import { Header } from '@/ui/Header';
 import { focusLater, spaceKey } from '@/ui/primitives';
 import { Toggle } from '@/ui/Toggle';
-import { CalendarIcon } from '@/ui/icons';
 import { resolveSpaceColor } from '@/ui/spaceColors';
 import { useTheme } from '@/ui/theme';
 
@@ -176,16 +175,7 @@ export default function TodosScreen() {
                               fontSize={14}
                             />
                           ) : (
-                            <Pressable
-                              nativeID={`todo-due-${it.id}`}
-                              onPress={() => setDueFor(it.id)}
-                              hitSlop={8}
-                              accessibilityRole="button"
-                              accessibilityLabel="Set due date"
-                              style={({ hovered, pressed }: any) => ({ padding: 3, borderRadius: 4, backgroundColor: hovered || pressed ? t.hover : 'transparent' })}
-                            >
-                              <CalendarIcon size={15} color={t.faint} />
-                            </Pressable>
+                            <DueButton nativeID={`todo-due-${it.id}`} onPress={() => setDueFor(it.id)} />
                           )}
                         </View>
                       </View>
