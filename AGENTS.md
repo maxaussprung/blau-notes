@@ -88,6 +88,7 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-04 – Icons in the app's chrome are drawn line icons from `src/ui/icons.tsx` (no icon library, no glyphs or emoji as icons) – including the drag handle, the page marker and Trash labels. Exceptions: B and S format buttons and `Aa` / `H1`–`H3` / `1.` stay letters. To-dos use the round tick everywhere. (Max, chat)
 - 2026-12-03 – Sharing a space between users is a non-goal; it was removed from the README roadmap. Sync is for one user's own devices. (Max, chat)
 - 2026-12-03 – Browser end-to-end tests with Playwright (Chromium, `npm run test:e2e`, CI on every push); key-handling bugs get a unit test and an e2e spec. (chat)
 - 2026-12-03 – Pickers open as a dropdown under the block or selection (⌘K link, Move to…), not as a centred dialog. Reference lists (keyboard shortcuts) are a dialog over the page. (commits 71c0dc2, 8e95041, 86031ed)
