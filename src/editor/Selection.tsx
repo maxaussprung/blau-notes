@@ -1,46 +1,39 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { allPages, expandSelection, getBlock, moveBlocksToPage, trashBlocks, turnIntoPage } from '@/data/model';
-import { Button, DialogFrame } from '@/ui/primitives';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Text, TextInput, View } from 'react-native';
+import { allPages, expandSelection, getBlock, moveBlocksToPage, pagePath, trashBlocks, turnIntoPage } from '@/data/model';
+import { Button } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { useFocusOnOpen } from './focus';
+import { LinkOption, SearchMenu } from './LinkPicker';
 
 /** Bar shown while blocks are selected: Move to… (incl. a new page) · Delete · Cancel. */
 export function SelectionBar({
-  pageId,
   selected,
   floating,
   onDone,
-  moveRequest = 0,
-  onRefocus,
+  onMoveTo,
+  nameRequest = 0,
 }: {
-  pageId: string;
   selected: string[];
   floating: boolean;
   onDone: (message?: string) => void;
-  /** Bumped to open "Move to…" (the block menu's item for a keyboard selection). */
-  moveRequest?: number;
-  /** "Move to…" closed without moving: focus back to the selection. */
-  onRefocus?: () => void;
+  /** Opens the "Move to…" dropdown (MovePrompt, in the page under the selection). */
+  onMoveTo: () => void;
+  /** Bumped by "New sub-page here" in that dropdown: name the new page here. */
+  nameRequest?: number;
 }) {
   const t = useTheme();
   const [naming, setNaming] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
-  const [byKeyboard, setByKeyboard] = useState(false);
   const count = selected.length;
-  const seenMove = useRef(moveRequest);
-  useEffect(() => {
-    if (moveRequest !== seenMove.current) {
-      setByKeyboard(true);
-      setPicking(true);
-    }
-    seenMove.current = moveRequest;
-  }, [moveRequest]);
 
-  const defaultTitle = () => {
-    const first = getBlock(expandSelection(selected)[0] ?? '');
-    return (first?.text ?? '').split('\n')[0].replace(/[#*_`>~]/g, '').trim().slice(0, 60);
-  };
+  const seenName = useRef(nameRequest);
+  useEffect(() => {
+    if (nameRequest !== seenName.current) {
+      const first = getBlock(expandSelection(selected)[0] ?? '');
+      setNaming((first?.text ?? '').split('\n')[0].replace(/[#*_`>~]/g, '').trim().slice(0, 60));
+    }
+    seenName.current = nameRequest;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nameRequest]);
 
   const create = () => {
     turnIntoPage(selected, naming ?? '');
@@ -48,152 +41,113 @@ export function SelectionBar({
   };
 
   return (
-    <>
-      <View
-        style={[
-          {
-            flexDirection: 'row',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 8,
-            paddingHorizontal: 12,
-            paddingVertical: 8,
-            backgroundColor: t.card,
-            borderColor: t.border,
-          },
-          floating
-            ? {
-                position: 'absolute',
-                bottom: 20,
-                alignSelf: 'center',
-                borderWidth: 1,
-                borderRadius: 10,
-                shadowColor: '#000',
-                shadowOpacity: 0.18,
-                shadowRadius: 12,
-                elevation: 6,
-                maxWidth: 720,
-              }
-            : { borderTopWidth: 1 },
-        ]}
-      >
-        {naming === null ? (
-          <>
-            <Text style={{ color: t.text, fontSize: 14, fontWeight: '600', marginRight: 4 }}>
-              {count ? `${count} selected` : 'Tap blocks to select'}
-            </Text>
-            {count > 0 && <Button label="↗ Move to…" onPress={() => { setByKeyboard(false); setPicking(true); }} />}
-            {count > 0 && <Button label="🗑 Delete" kind="danger" onPress={() => { trashBlocks(selected); onDone(`Moved ${count} blocks to the Trash.`); }} />}
-            <Button label={count ? 'Cancel' : 'Done'} onPress={() => onDone()} />
-          </>
-        ) : (
-          <>
-            <Text style={{ color: t.text, fontSize: 14 }}>New page:</Text>
-            <TextInput
-              autoFocus
-              value={naming}
-              onChangeText={setNaming}
-              onSubmitEditing={create}
-              placeholder="Untitled"
-              placeholderTextColor={t.faint}
-              style={[
-                { minWidth: 180, flexGrow: 1, color: t.text, fontSize: 14, borderWidth: 1, borderColor: t.border, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6 },
-                Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null,
-              ]}
-            />
-            <Button label="Create page" kind="primary" onPress={create} />
-            <Button label="Back" onPress={() => setNaming(null)} />
-          </>
-        )}
-      </View>
-      <MovePicker
-        visible={picking}
-        instant={byKeyboard}
-        currentPageId={pageId}
-        onClose={() => {
-          setPicking(false);
-          if (onRefocus) setTimeout(onRefocus, 0);
-        }}
-        onNewPage={() => {
-          setPicking(false);
-          setNaming(defaultTitle());
-        }}
-        onPick={(target, label) => {
-          const ok = moveBlocksToPage(selected, target);
-          setPicking(false);
-          onDone(ok ? `Moved ${count} blocks to “${label}”.` : 'A page can’t be moved into itself or one of its sub-pages.');
-        }}
-      />
-    </>
+    <View
+      style={[
+        {
+          flexDirection: 'row',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          backgroundColor: t.card,
+          borderColor: t.border,
+        },
+        floating
+          ? {
+              position: 'absolute',
+              bottom: 20,
+              alignSelf: 'center',
+              borderWidth: 1,
+              borderRadius: 10,
+              shadowColor: '#000',
+              shadowOpacity: 0.18,
+              shadowRadius: 12,
+              elevation: 6,
+              maxWidth: 720,
+            }
+          : { borderTopWidth: 1 },
+      ]}
+    >
+      {naming === null ? (
+        <>
+          <Text style={{ color: t.text, fontSize: 14, fontWeight: '600', marginRight: 4 }}>
+            {count ? `${count} selected` : 'Tap blocks to select'}
+          </Text>
+          {count > 0 && <Button label="↗ Move to…" onPress={onMoveTo} />}
+          {count > 0 && <Button label="🗑 Delete" kind="danger" onPress={() => { trashBlocks(selected); onDone(`Moved ${count} blocks to the Trash.`); }} />}
+          <Button label={count ? 'Cancel' : 'Done'} onPress={() => onDone()} />
+        </>
+      ) : (
+        <>
+          <Text style={{ color: t.text, fontSize: 14 }}>New page:</Text>
+          <TextInput
+            autoFocus
+            value={naming}
+            onChangeText={setNaming}
+            onSubmitEditing={create}
+            placeholder="Untitled"
+            placeholderTextColor={t.faint}
+            style={[
+              { minWidth: 180, flexGrow: 1, color: t.text, fontSize: 14, borderWidth: 1, borderColor: t.border, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 6 },
+              Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null,
+            ]}
+          />
+          <Button label="Create page" kind="primary" onPress={create} />
+          <Button label="Back" onPress={() => setNaming(null)} />
+        </>
+      )}
+    </View>
   );
 }
 
-/** Searchable list of every page (with its path) to move blocks into. */
-function MovePicker({
-  visible,
-  currentPageId,
-  onClose,
-  onPick,
+/**
+ * "Move to…": the link dropdown (header MOVE TO), in the page under the last selected block. Pages of
+ * every space match on their path, except this page and the selected sub-pages (and theirs); the last
+ * row makes a new sub-page here with the blocks (named in the selection bar).
+ */
+export function MovePrompt({
+  pageId,
+  selected,
+  onDone,
   onNewPage,
-  instant,
+  onClose,
 }: {
-  visible: boolean;
-  /** No fade (opened from the keyboard; see BlockMenu). */
-  instant?: boolean;
-  currentPageId: string;
-  onClose: () => void;
-  onPick: (pageId: string, label: string) => void;
+  pageId: string;
+  selected: string[];
+  onDone: (message?: string) => void;
   onNewPage: () => void;
+  onClose: () => void;
 }) {
-  const t = useTheme();
-  const [q, setQ] = useState('');
-  const inputRef = useRef<any>(null);
-  useFocusOnOpen(visible, () => inputRef.current);
-  const pages = useMemo(() => (visible ? allPages() : []), [visible]);
-  const shown = pages.filter((p) => p.id !== currentPageId && p.path.join(' / ').toLowerCase().includes(q.trim().toLowerCase()));
+  const options = (query: string): LinkOption[] => {
+    const q = query.trim().toLowerCase();
+    const moved = expandSelection(selected).map((id) => getBlock(id)?.childPageId).filter(Boolean) as string[];
+    const pages = allPages()
+      .filter((p) => p.id !== pageId && p.path.join(' / ').toLowerCase().includes(q))
+      .filter((p) => !moved.length || !pagePath(p.id).some((id) => moved.includes(id)))
+      .slice(0, 8);
+    return [
+      ...pages.map((p): LinkOption => ({ kind: 'page', id: p.id, title: p.path[p.path.length - 1], path: p.path })),
+      { kind: 'new', title: '', label: 'New sub-page here', hint: 'With the selected blocks' },
+    ];
+  };
+
+  const pick = (o: LinkOption) => {
+    if (o.kind === 'new') return onNewPage();
+    if (o.kind !== 'page') return;
+    const n = selected.length;
+    const ok = moveBlocksToPage(selected, o.id);
+    onDone(ok ? `Moved ${n} blocks to “${o.title}”.` : 'A page can’t be moved into itself or one of its sub-pages.');
+  };
 
   return (
-    <Modal visible={visible} transparent animationType={instant ? 'none' : 'fade'} onRequestClose={onClose}>
-      <DialogFrame onClose={onClose} label="Move to page" cardStyle={{ maxWidth: 460, maxHeight: '80%', overflow: 'hidden' }}>
-          <View style={{ padding: 12, borderBottomWidth: 1, borderBottomColor: t.border }}>
-            <TextInput
-              ref={inputRef}
-              autoFocus
-              value={q}
-              onChangeText={setQ}
-              onKeyPress={(e: any) => {
-                if (e.nativeEvent.key !== 'Escape') return;
-                e.preventDefault?.();
-                onClose();
-              }}
-              placeholder="Move to page…"
-              placeholderTextColor={t.faint}
-              style={[{ color: t.text, fontSize: 15, paddingVertical: 4 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
-            />
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled">
-            <Pressable onPress={onNewPage} style={({ pressed }) => ({ padding: 12, backgroundColor: pressed ? t.hover : 'transparent' })}>
-              <Text style={{ color: t.accent, fontSize: 15 }}>＋ New sub-page here</Text>
-            </Pressable>
-            {shown.map((p) => (
-              <Pressable
-                key={p.id}
-                onPress={() => onPick(p.id, p.path[p.path.length - 1])}
-                style={({ pressed }) => ({ paddingHorizontal: 12, paddingVertical: 9, backgroundColor: pressed ? t.hover : 'transparent' })}
-              >
-                <Text style={{ color: t.text, fontSize: 15 }} numberOfLines={1}>
-                  📄 {p.path[p.path.length - 1]}
-                </Text>
-                {p.path.length > 1 && (
-                  <Text style={{ color: t.muted, fontSize: 12 }} numberOfLines={1}>
-                    {p.path.slice(0, -1).join(' / ')}
-                  </Text>
-                )}
-              </Pressable>
-            ))}
-            {!shown.length && <Text style={{ color: t.muted, padding: 12 }}>No matching pages.</Text>}
-          </ScrollView>
-      </DialogFrame>
-    </Modal>
+    <SearchMenu
+      header="MOVE TO"
+      placeholder="Search pages"
+      hint="Arrow keys choose, Enter or Tab moves the blocks, Escape cancels"
+      options={options}
+      onPick={pick}
+      onClose={onClose}
+    />
   );
 }

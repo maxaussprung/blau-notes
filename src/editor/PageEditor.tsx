@@ -8,7 +8,7 @@ import {
   trashBlocks, updateBlock,
 } from '@/data/model';
 import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
-import { SelectionBar } from './Selection';
+import { MovePrompt, SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { setHistoryMenuHandler, webData } from '@/lib/desktop';
 import { useShell } from '@/ui/shell';
@@ -43,7 +43,10 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   // Block menu: the blocks it acts on, and where keyboard focus goes back to when it closes
   // (null: opened by pointer – focus stays as it was).
   const [menu, setMenu] = useState<{ ids: string[]; restore: Restore | null; order: string[] } | null>(null);
-  const [moveRequest, setMoveRequest] = useState(0);
+  // "Move to…" for the selection: its dropdown is open (under the last selected block).
+  const [moving, setMoving] = useState(false);
+  /** Bumped by the dropdown's "New sub-page here": the selection bar asks for the name. */
+  const [nameRequest, setNameRequest] = useState(0);
   // Kept after closing: the menu must close the way it opened (see BlockMenu's `instant`).
   const [menuInstant, setMenuInstant] = useState(false);
   const setMenuFor = (id: string | null) => {
@@ -72,6 +75,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const commitSelection = (ids: string[]) => {
     selectedRef.current = ids;
     setSelected(ids);
+    if (!ids.length) setMoving(false);
   };
 
   const selectBlock = (id: string, how: 'only' | 'toggle' | 'range') => {
@@ -919,6 +923,17 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const focusedBlock = focus ? getBlock(focus.id) : undefined;
   const showToolbar = !!focusedBlock && (Platform.OS !== 'web' || !isWide);
   const contentWidth = Math.min(width, MAX_WIDTH) - (isWide ? 0 : 0);
+  /** "Move to…" shows under the selection's last block, indented like its first. */
+  const moveSel = moving ? expandSelection(selected) : [];
+  const moveAfter = moveSel[moveSel.length - 1];
+  const closeMove = () => {
+    setMoving(false);
+    // Esc (or a press on nothing focusable): keyboard focus back to the selection.
+    afterModalsClose(() => {
+      const a = typeof document !== 'undefined' ? document.activeElement : null;
+      if ((!a || a === document.body) && selectedRef.current.length) selectIds(selectedRef.current);
+    });
+  };
 
   return (
     <EditorContext.Provider value={api}>
@@ -990,6 +1005,18 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
                       <LinkPrompt target={linkTarget} onClose={() => setLinkTarget(null)} />
                     </View>
                   )}
+                  {moveAfter === id && (
+                    // "Move to…" for the selected blocks: the same dropdown, under the selection.
+                    <View {...webData({ linkmenu: '' })} style={{ paddingLeft: (getBlock(moveSel[0])?.indent ?? 0) * INDENT, marginBottom: 4 }}>
+                      <MovePrompt
+                        pageId={pageId}
+                        selected={selected}
+                        onDone={clearSelection}
+                        onNewPage={() => setNameRequest((n) => n + 1)}
+                        onClose={closeMove}
+                      />
+                    </View>
+                  )}
                 </React.Fragment>
               ))}
               {ghost && <DragGhost id={ghost.id} top={ghost.top} count={ghost.count} />}
@@ -1026,12 +1053,11 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         </ScrollView>
         {(selected.length > 0 || selecting) && (
           <SelectionBar
-            pageId={pageId}
             selected={selected}
             floating={isWide}
             onDone={clearSelection}
-            moveRequest={moveRequest}
-            onRefocus={() => afterModalsClose(() => selectedRef.current.length && selectIds(selectedRef.current))}
+            onMoveTo={() => setMoving(true)}
+            nameRequest={nameRequest}
           />
         )}
         {!!toast && (
@@ -1070,7 +1096,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         blockIds={menu?.ids ?? null}
         onClose={closeMenu}
         instant={menuInstant}
-        onMoveTo={menu?.restore?.kind === 'select' ? () => setMoveRequest((n) => n + 1) : undefined}
+        onMoveTo={menu?.restore?.kind === 'select' ? () => setMoving(true) : undefined}
         onReorder={!isWide ? () => setReorderMode(true) : undefined}
         onLink={openBlockLink}
         onSelect={(id) => {

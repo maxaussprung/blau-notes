@@ -14,7 +14,8 @@ import { afterModalsClose } from './focus';
 export type LinkOption =
   | { kind: 'url'; href: string }
   | { kind: 'page'; id: string; title: string; path: string[] }
-  | { kind: 'new'; title: string };
+  /** "New page '<title>'" – or another create row with its own `label` / `hint` (Move to…: "New sub-page here"). */
+  | { kind: 'new'; title: string; label?: string; hint?: string };
 
 /** Options for a query: a URL (dialog only), matching pages, then "New page '<query>'". */
 export function linkOptions(query: string, opts: { url?: boolean; create?: boolean } = {}): LinkOption[] {
@@ -74,10 +75,10 @@ export function LinkOptionsList({
           <OptionIcon o={o} t={t} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ color: t.text, fontSize: 14 }}>
-              {o.kind === 'url' ? o.href : o.kind === 'page' ? o.title || 'Untitled' : `New page “${o.title}”`}
+              {o.kind === 'url' ? o.href : o.kind === 'page' ? o.title || 'Untitled' : (o.label ?? `New page “${o.title}”`)}
             </Text>
             <Text numberOfLines={1} style={{ color: t.muted, fontSize: 12 }}>
-              {o.kind === 'url' ? 'Link to web page' : o.kind === 'page' ? o.path.slice(0, -1).join(' / ') || 'Space' : 'Sub-page of this page'}
+              {o.kind === 'url' ? 'Link to web page' : o.kind === 'page' ? o.path.slice(0, -1).join(' / ') || 'Space' : (o.hint ?? 'Sub-page of this page')}
             </Text>
           </View>
         </Pressable>
@@ -95,7 +96,7 @@ function OptionIcon({ o, t }: { o: LinkOption; t: Theme }) {
 }
 
 /**
- * The dropdown's one look (for `[[` / `@` and for ⌘K): a header, an optional field, the options.
+ * The dropdown's one look (for `[[` / `@`, ⌘K and Move to…): a header, an optional field, the options.
  * Web: a click in it must not move keyboard focus (out of the block's text, or the field) before the pick.
  */
 export function LinkMenu({
@@ -154,10 +155,22 @@ export type LinkTarget = {
 const web = Platform.OS === 'web' && typeof document !== 'undefined';
 
 /**
- * ⌘/Ctrl+K: the link dropdown with a field on top – paste a URL or search pages; wraps the selection
- * (or inserts the link at the caret). Esc puts the caret and selection back; a press outside just closes.
+ * The dropdown with a search field on top (⌘K link, Move to…), shown in the page flow under a block:
+ * ↑/↓ choose, Enter or Tab picks (`onPick`, then `onClose`), Esc cancels (`onClose`, then `onCancel`),
+ * a press outside (native: the field losing focus) just closes. `options` gets the query on each render.
  */
-export function LinkPrompt({ target, onClose }: { target: LinkTarget; onClose: () => void }) {
+export function SearchMenu({
+  header, placeholder, hint, options: optionsFor, onPick, onClose, onCancel,
+}: {
+  header: string;
+  placeholder: string;
+  /** Screen-reader hint for the field. */
+  hint: string;
+  options: (query: string) => LinkOption[];
+  onPick: (o: LinkOption) => void;
+  onClose: () => void;
+  onCancel?: () => void;
+}) {
   const t = useTheme();
   const [query, setQueryState] = useState('');
   const [active, setActive] = useState(0);
@@ -165,7 +178,7 @@ export function LinkPrompt({ target, onClose }: { target: LinkTarget; onClose: (
     setQueryState(q);
     setActive(0);
   };
-  const options = linkOptions(query, { url: true, create: true });
+  const options = optionsFor(query);
   const inputRef = useRef<any>(null);
   const rootRef = useRef<any>(null);
   /** Closed already (pick, Esc, press outside): later blurs and keys do nothing. */
@@ -206,29 +219,13 @@ export function LinkPrompt({ target, onClose }: { target: LinkTarget; onClose: (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /** Esc: close and put the caret and selection back where ⌘K was pressed. */
   const cancel = () => {
-    if (!close()) return;
-    const tg = target;
-    const [a, b] = [Math.min(tg.start, tg.end), Math.max(tg.start, tg.end)];
-    setTimeout(() => {
-      tg.apply(tg.text, tg.end);
-      if (!web || a === b) return;
-      setTimeout(() => {
-        const el = document.activeElement as HTMLTextAreaElement | null;
-        if (el?.setSelectionRange && el.value === tg.text) el.setSelectionRange(a, b);
-      }, 60);
-    }, 30);
+    if (close()) onCancel?.();
   };
-
   const choose = (o: LinkOption | undefined) => {
     if (!o || done.current) return;
-    const link = optionHref(o, target.afterBlockId);
+    onPick(o);
     close();
-    if (!link) return;
-    const r = wrapLink(target.text, target.start, target.end, link.href, link.label);
-    // After the menu (and its focused field) is gone, so the block / cell keeps the focus.
-    setTimeout(() => target.apply(r.text, r.caret), 30);
   };
 
   const input = (
@@ -237,9 +234,9 @@ export function LinkPrompt({ target, onClose }: { target: LinkTarget; onClose: (
       autoFocus
       value={query}
       onChangeText={setQuery}
-      placeholder="Search pages or paste a link"
-      accessibilityLabel="Search pages or paste a link"
-      accessibilityHint="Arrow keys choose, Enter or Tab links, Escape cancels"
+      placeholder={placeholder}
+      accessibilityLabel={placeholder}
+      accessibilityHint={hint}
       placeholderTextColor={t.faint}
       autoCapitalize="none"
       autoCorrect={false}
@@ -283,13 +280,53 @@ export function LinkPrompt({ target, onClose }: { target: LinkTarget; onClose: (
   return (
     <LinkMenu
       rootRef={rootRef}
-      header="LINK"
+      header={header}
       input={input}
       options={options}
       active={active}
       onPick={choose}
       onHover={setActive}
       empty={query.trim() ? 'No matching pages' : 'Type to search pages'}
+    />
+  );
+}
+
+/**
+ * ⌘/Ctrl+K: the link dropdown with a field on top – paste a URL or search pages; wraps the selection
+ * (or inserts the link at the caret). Esc puts the caret and selection back; a press outside just closes.
+ */
+export function LinkPrompt({ target, onClose }: { target: LinkTarget; onClose: () => void }) {
+  /** Esc: put the caret and selection back where ⌘K was pressed. */
+  const cancel = () => {
+    const tg = target;
+    const [a, b] = [Math.min(tg.start, tg.end), Math.max(tg.start, tg.end)];
+    setTimeout(() => {
+      tg.apply(tg.text, tg.end);
+      if (!web || a === b) return;
+      setTimeout(() => {
+        const el = document.activeElement as HTMLTextAreaElement | null;
+        if (el?.setSelectionRange && el.value === tg.text) el.setSelectionRange(a, b);
+      }, 60);
+    }, 30);
+  };
+
+  const pick = (o: LinkOption) => {
+    const link = optionHref(o, target.afterBlockId);
+    if (!link) return;
+    const r = wrapLink(target.text, target.start, target.end, link.href, link.label);
+    // After the menu (and its focused field) is gone, so the block / cell keeps the focus.
+    setTimeout(() => target.apply(r.text, r.caret), 30);
+  };
+
+  return (
+    <SearchMenu
+      header="LINK"
+      placeholder="Search pages or paste a link"
+      hint="Arrow keys choose, Enter or Tab links, Escape cancels"
+      options={(q) => linkOptions(q, { url: true, create: true })}
+      onPick={pick}
+      onClose={onClose}
+      onCancel={cancel}
     />
   );
 }
