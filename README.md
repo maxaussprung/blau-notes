@@ -174,7 +174,6 @@ Markdown shortcut changes. Highlights:
 
 ### Roadmap hooks
 
-- **Shared spaces** between users: sync each space on its own channel with a member list.
 - **End-to-end encryption** of note contents before they reach the server.
 - **Desktop**: code signing / notarization and auto-updates (`tauri-plugin-updater`).
 - **Images on web** are stored as downscaled data URLs; move to blob storage when sync arrives.
