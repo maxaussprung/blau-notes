@@ -43,8 +43,14 @@ async function main() {
   earlier.setRow('pages', 'p0', { spaceId: 's0', parentBlockId: '', title: 'Loaded', createdAt: 1, updatedAt: 1 });
   earlier.setRow('blocks', 'b0', { pageId: 'p0', type: 'text', text: 'loaded', indent: 0, order: 'a', createdAt: 1, updatedAt: 1 });
   store.setMergeableContent(earlier.getMergeableContent());
+  M.repairTree(); // the app repairs right after loading, before recording starts
   startUndo();
   eq('startup load: nothing to undo', undo(), false);
+  // The first edit after startup must be undoable (a repair before startUndo used to swallow it).
+  M.updateBlock('b0', { text: 'first edit' });
+  await tick();
+  eq('first edit after startup: undo works', !!undo(), true);
+  eq('first edit undone', block('b0').text, 'loaded');
   // The persister reloading (another tab saved) after recording started.
   earlier.setCell('blocks', 'b0', 'text', 'from another tab');
   store.setMergeableContent(earlier.getMergeableContent());

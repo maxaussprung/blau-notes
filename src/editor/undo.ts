@@ -130,6 +130,8 @@ export function breakUndoStep() {
 export function startUndo() {
   if (started) return;
   started = true;
+  // A withoutUndo() before recording started (the startup repair) had no listener to clear its flag.
+  undoSkip.next = false;
   store.addDidFinishTransactionListener(() => {
     if (undoSkip.next) {
       undoSkip.next = false;
