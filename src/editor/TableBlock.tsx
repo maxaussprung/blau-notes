@@ -37,6 +37,7 @@ import { readBlocks } from './clipboard';
 import { Theme, useTheme } from '@/ui/theme';
 import { FocusRequest, focusReq, nextTextBlock, prevTextBlock } from './editor';
 import { useEditor } from './EditorContext';
+import { useKeepVisible } from './keepVisible';
 import { clearFormatTarget, type FormatAction, formatSelectionChanged, type FormatTarget, setFormatTarget } from './formatting';
 import { breakUndoStep } from './undo';
 import { LinkOption, linkOptions, LinkTarget, optionHref, PagePicker } from './LinkPicker';
@@ -140,7 +141,7 @@ const cellText = (header: boolean, t: Theme): TextStyle => ({
 type KeyInfo = { key: string; shift: boolean; mod: boolean; alt?: boolean; start: number; end: number; text: string };
 
 const Cell = memo(function Cell({
-  blockId, r, c, width, header, active, caret, n, onKey, onSubmit, onPress, onLongPress, onFocusChange, onHover, onPasteGrid, onTrigger,
+  blockId, r, c, width, header, active, caret, n, tableRef, onKey, onSubmit, onPress, onLongPress, onFocusChange, onHover, onPasteGrid, onTrigger,
 }: {
   blockId: string;
   r: string;
@@ -150,6 +151,8 @@ const Cell = memo(function Cell({
   active: boolean;
   caret: Caret;
   n: number;
+  /** The table's view (phone: shown with the edited cell, above the keyboard). */
+  tableRef: React.RefObject<any>;
   /** Returns true when the key was handled (default prevented). */
   onKey: (pos: CellPos, k: KeyInfo) => boolean;
   onSubmit: (pos: CellPos) => void;
@@ -174,6 +177,9 @@ const Cell = memo(function Cell({
   }
   const text = active ? draft : stored;
   const inputRef = useRef<any>(null);
+  // Phone: the cell being edited stays above the keyboard – with its table, as far as there is room.
+  const cellRef = useRef<any>(null);
+  useKeepVisible(cellRef, active, tableRef);
   const sel = useRef({ start: 0, end: 0 });
   const textRef = useRef(text);
   const gridRef = useRef(onPasteGrid);
@@ -318,6 +324,7 @@ const Cell = memo(function Cell({
 
   return (
     <Pressable
+      ref={cellRef}
       // Pointer events, not onHoverIn: a hovered Pressable ends its parents' hover (RNW "contain").
       {...({ onPointerEnter: () => onHover(pos) } as any)}
       {...webData({ tablecell: '' })}
@@ -812,6 +819,7 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
                     active={active?.r === r && active?.c === c}
                     caret={active?.caret ?? 0}
                     n={active?.r === r && active?.c === c ? active.n : 0}
+                    tableRef={rootRef}
                     onKey={onKey}
                     onSubmit={onSubmit}
                     onPress={(p) => go(p.r, p.c, 'end')}

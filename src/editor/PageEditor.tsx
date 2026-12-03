@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
 import {
@@ -17,6 +17,8 @@ import { BlockMenu } from './BlockMenu';
 import { BlockRow, INDENT } from './BlockRow';
 import { FocusRequest, focusReq, indent, lastSelection, moveBlocksBy } from './editor';
 import { afterModalsClose, tabbables, tabFrom } from './focus';
+import { keptView, setKeepVisibleRunner } from './keepVisible';
+import { KeyboardRoom } from './KeyboardRoom';
 import { tableCell, tableLinkTarget } from './TableBlock';
 import { EditorApi, EditorContext } from './EditorContext';
 import { LinkPrompt, LinkTarget } from './LinkPicker';
@@ -876,6 +878,62 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     moveGroup(d.group, d.beforeId);
   };
 
+  // Phone: the view registered in ./keepVisible (the / menu, a dropdown, the edited table cell) stays
+  // above the keyboard and toolbar. Its bottom comes into view, but its top never leaves at the top.
+  const showKeptView = () => {
+    const k = keptView();
+    if (!k?.view?.measureInWindow || drag.current) return;
+    type Box = { y: number; h: number } | null;
+    const box = (v: any, then: (b: Box) => void) =>
+      v?.measureInWindow ? v.measureInWindow((_x: number, y: number, _w: number, h: number) => then({ y, h })) : then(null);
+    measureViewport(() =>
+      box(k.around, (around) =>
+        box(k.view, (view) => {
+          const { top, height } = viewport.current;
+          if (keptView() !== k || !height || !view?.h) return;
+          const GAP = 8;
+          /** How far to scroll for a box at window `y`. */
+          const shift = (y: number, h: number) => {
+            const room = y - top - GAP; // how far the page may move up
+            const under = y + h + GAP - (top + height);
+            return under > 0 ? Math.min(under, room) : room < 0 ? room : 0;
+          };
+          // First the bigger view if all of it fits (the whole table), then the view itself (the cell).
+          let by = around?.h && around.h + 2 * GAP <= height ? shift(around.y, around.h) : 0;
+          by += shift(view.y - by, view.h);
+          if (Math.abs(by) < 1) return;
+          scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + by), animated: true });
+        }),
+      ),
+    );
+  };
+  const showKept = useRef(showKeptView);
+  useLayoutEffect(() => {
+    showKept.current = showKeptView;
+  });
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    // After this frame's layout; once more when a keyboard that was on its way has settled.
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const later = (ms: number) => {
+      const h = setTimeout(() => {
+        timers.delete(h);
+        showKept.current();
+      }, ms);
+      timers.add(h);
+    };
+    const release = setKeepVisibleRunner(() => {
+      later(0);
+      later(350);
+    });
+    const sub = Keyboard.addListener('keyboardDidShow', () => later(0));
+    return () => {
+      release();
+      sub.remove();
+      timers.forEach(clearTimeout);
+    };
+  }, []);
+
   /** Phone: "Drag to reorder" ends editing – the keyboard goes, the handles get the whole page. */
   const startReorder = () => {
     setFocus(null);
@@ -971,7 +1029,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
 
   return (
     <EditorContext.Provider value={api}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}>
+      <KeyboardRoom offset={insets.top}>
         {reorderMode && (
           <View
             style={{
@@ -1127,7 +1185,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
             onDone={() => setFocus(null)}
           />
         )}
-      </KeyboardAvoidingView>
+      </KeyboardRoom>
       <BlockMenu
         blockIds={menu?.ids ?? null}
         onClose={closeMenu}

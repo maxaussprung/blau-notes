@@ -28,6 +28,7 @@ import { spaceKey } from '@/ui/primitives';
 import { tabbables } from './focus';
 import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
 import { useEditor } from './EditorContext';
+import { recheckVisible, useKeepVisible } from './keepVisible';
 import { clearFormatTarget, type FormatAction, formatSelectionChanged, type FormatTarget, setFormatTarget } from './formatting';
 import { breakUndoStep } from './undo';
 import { DragHandle } from './DragHandle';
@@ -119,6 +120,8 @@ function SlashMenu({ query, active, onPick, t }: { query: string; active: number
   const options = filterOptions(query);
   return (
     <View
+      // Phone: filtering changes its height – it stays above the keyboard.
+      onLayout={recheckVisible}
       style={{
         marginTop: 4,
         backgroundColor: t.card,
@@ -238,6 +241,9 @@ export const BlockRow = memo(function BlockRow({
   const pickerOpen =
     !!trigger && trigger.start !== dismissedAt &&
     (trigger.kind === '[[' || pickOptions.some((o) => o.kind === 'page') || !trigger.query.includes(' '));
+  // Phone: the block's text with its open menu stays above the keyboard.
+  const textBox = useRef<any>(null);
+  useKeepVisible(textBox, slashOpen || pickerOpen);
   const pickerKey = trigger ? `${trigger.start}:${trigger.query}` : '';
   const [seenPickerKey, setSeenPickerKey] = useState('');
   if (pickerKey !== seenPickerKey) {
@@ -709,7 +715,7 @@ export const BlockRow = memo(function BlockRow({
   const renderText = (footer: React.ReactNode) => {
     // The hidden mirror gives the input its height on every platform.
     return (
-      <View style={{ flex: 1, minWidth: 0 }}>
+      <View ref={textBox} style={{ flex: 1, minWidth: 0 }}>
         {focused ? (
           <View>
             <Text style={[style, { opacity: 0 }]}>{(text || placeholder || ' ') + (text.endsWith('\n') ? ' ' : '')}</Text>

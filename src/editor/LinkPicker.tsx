@@ -10,6 +10,7 @@ import { addSubpage, getBlock, pageHref, searchPages, wrapLink } from '@/data/mo
 import { asLooseUrl } from '@/lib/links';
 import { Theme, useTheme } from '@/ui/theme';
 import { afterModalsClose } from './focus';
+import { recheckVisible, useKeepVisible } from './keepVisible';
 
 export type LinkOption =
   | { kind: 'url'; href: string }
@@ -115,6 +116,8 @@ export function LinkMenu({
   return (
     <View
       ref={rootRef}
+      // Phone: the list changes height with the query – it stays above the keyboard.
+      onLayout={recheckVisible}
       {...({ onMouseDown: (e: any) => e.target?.tagName !== 'INPUT' && e.preventDefault() } as any)}
       style={{
         marginTop: 4,
@@ -181,6 +184,7 @@ export function SearchMenu({
   const options = optionsFor(query);
   const inputRef = useRef<any>(null);
   const rootRef = useRef<any>(null);
+  useKeepVisible(rootRef, true);
   /** Closed already (pick, Esc, press outside): later blurs and keys do nothing. */
   const done = useRef(false);
   const close = () => {
