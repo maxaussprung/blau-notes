@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { CheckBox } from '@/ui/CheckBox';
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Platform, Pressable, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
+import { Keyboard, Platform, Pressable, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
 import {
   addBlock, addSubpage, Block, BlockType, ClipBlock, convertToSubpage, convertToTable, getBlock, insertPasted, isTextType, pasteClipBlocks, PasteBlock, removeBlock,
@@ -17,7 +17,7 @@ import { openUrl } from '@/lib/openUrl';
 import { InlineMarkdown } from '@/lib/markdown';
 import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
 import { isApple } from '@/lib/shortcuts';
-import { DueDateModal, DueLabel } from '@/ui/DueDate';
+import { DueButton, DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
 import { mono, Theme, useTheme } from '@/ui/theme';
 import {
@@ -177,6 +177,8 @@ export const BlockRow = memo(function BlockRow({
   const focused = editor.focus?.id === id;
   const spaceColor = usePageSpaceColor(row.pageId as string | undefined);
   const [dueOpen, setDueOpen] = useState(false);
+  /** The due-date dialog was opened with the date button while editing: the caret returns to the text. */
+  const dueFromEdit = useRef(false);
 
   // The focused input edits a local draft so keystrokes never wait for a store round-trip
   // (on iOS a stale controlled value would otherwise fight the native text).
@@ -721,6 +723,8 @@ export const BlockRow = memo(function BlockRow({
               }}
               onBlur={() => {
                 setTimeout(() => {
+                  // The due-date dialog opened from this block's date button: the block stays the one being edited.
+                  if (dueFromEdit.current) return;
                   if (editor.getFocusId() === id && !hasFocus(inputRef.current)) {
                     editor.setFocus(null);
                   }
@@ -812,10 +816,35 @@ export const BlockRow = memo(function BlockRow({
               <DueLabel due={String(row.due)} checked={checked} spaceColor={spaceColor} onPress={() => setDueOpen(true)} />
             </View>
           )}
+          {type === 'task' && !row.due && (
+            // A to-do without a date shows the date button while it is edited. Its room is always
+            // kept, so the text doesn't re-wrap when the button comes and goes.
+            <View style={{ height: style.lineHeight, width: 21, justifyContent: 'center', marginLeft: 8, flexShrink: 0 }}>
+              {focused && (
+                <DueButton
+                  keepFocus
+                  // Tab stays indent / outdent while editing; ⌘/Ctrl+. → Due date… is the keyboard way.
+                  tabIndex={-1}
+                  onPress={() => {
+                    dueFromEdit.current = true;
+                    // Phone: the keyboard would cover the calendar.
+                    if (Platform.OS !== 'web') Keyboard.dismiss();
+                    setDueOpen(true);
+                  }}
+                />
+              )}
+            </View>
+          )}
           {dueOpen && (
             <DueDateModal
               blockId={id}
-              onClose={() => setDueOpen(false)}
+              onClose={() => {
+                setDueOpen(false);
+                if (!dueFromEdit.current) return;
+                dueFromEdit.current = false;
+                // Web: the dialog hands focus back to the field. Phone: bring the keyboard back.
+                if (Platform.OS !== 'web') editor.setFocus(focusReq(id, sel.current.end));
+              }}
               // The date label it was opened from is gone (date cleared): back to the block's text.
               fallbackFocus={() => {
                 const row = rowNode.current;

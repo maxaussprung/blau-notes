@@ -89,9 +89,9 @@ accept both names) and the blocks clipboard MIME type.
   gives a Markdown table, an HTML table, and the exact cells for pasting back into the app.
 - **To-do** (round, in the space's colour) – unlike a plain **checkbox**, which stays on its page, a to-do also
   appears in the global **To-dos** view (sidebar), grouped by space and page. Completed ones are hidden by default
-  (toggle "Show completed"). A to-do can have a **due date** (block menu → Due date…, or the date / calendar button in
-  To-dos): shown after its text as "Today", "Tomorrow", "Mon 8 Dec" or "3 Dec" – in the space's colour when due today,
-  red when overdue, grey otherwise. Stored as a plain `YYYY-MM-DD` date (`due` cell, no time zone). To-dos lists open
+  (toggle "Show completed"). A to-do can have a **due date** (block menu → Due date…, the calendar button a to-do shows
+  while it is edited, or the date / calendar button in To-dos): shown after its text as "Today", "Tomorrow",
+  "Mon 8 Dec" or "3 Dec" – in the space's colour when due today, red when overdue, grey otherwise. Stored as a plain `YYYY-MM-DD` date (`due` cell, no time zone). To-dos lists open
   ones by due date (overdue, today, later, then undated) and pages with the most urgent to-do first. Copying a to-do
   gives `- [ ] text (due 2026-12-08)`.
 - **Formatting** – block text and table cells store inline Markdown: `**bold**`, `*italic*`, `~~strike~~`,
