@@ -8,7 +8,7 @@ import { SyncDot, SYNC_LABEL } from './SyncStatus';
 import { createSpace, isPageAlive, liveSpaceIds, pagePath, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
-import { comboText, SHORTCUTS_PATH } from '@/lib/shortcuts';
+import { comboText } from '@/lib/shortcuts';
 import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
@@ -313,7 +313,7 @@ function OpenTaskCount() {
 export function Sidebar() {
   const t = useTheme();
   const path = usePathname();
-  const { currentSpaceId, setSidebarOpen, isWide, openFeedback } = useShell();
+  const { currentSpaceId, setSidebarOpen, isWide, openFeedback, openShortcuts } = useShell();
   useRowIds('spaces');
   const rootPageId = String(rootPageOf(currentSpaceId));
   const close = () => !isWide && setSidebarOpen(false);
@@ -365,9 +365,10 @@ export function Sidebar() {
           </View>
         </View>
         <Row
-          active={path === SHORTCUTS_PATH}
-          aria-current={path === SHORTCUTS_PATH ? 'page' : undefined}
-          onPress={() => go(SHORTCUTS_PATH, close)}
+          onPress={() => {
+            close();
+            openShortcuts();
+          }}
         >
           <KeyboardIcon size={16} color={t.muted} />
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Keyboard shortcuts</Text>

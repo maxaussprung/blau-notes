@@ -12,10 +12,11 @@ import { getSyncConfig, startSync } from '@/data/sync';
 import * as backup from '@/data/backup';
 import { installCursorStyles, installDesktopFeel, onMenuAction } from '@/lib/desktop';
 import { isDesktopApp } from '@/lib/openUrl';
-import { isApple, toggleShortcuts } from '@/lib/shortcuts';
+import { isApple } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
 import { checkForUpdate } from '@/lib/updater';
 import { FeedbackModal } from '@/ui/FeedbackModal';
+import { ShortcutsModal } from '@/ui/ShortcutsModal';
 import { ShellContext } from '@/ui/shell';
 import { Sidebar } from '@/ui/Sidebar';
 import { UpdateBanner } from '@/ui/UpdateBanner';
@@ -103,6 +104,7 @@ function Shell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentSpaceId, setCurrentSpaceId] = useState(() => liveSpaceIds()[0] ?? '');
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const drawerRef = useRef<any>(null);
   const drawerOpen = !isWide && sidebarOpen;
@@ -114,7 +116,7 @@ function Shell() {
 
   // Global keys (listed in src/lib/shortcuts.ts – keep that list current):
   // Cmd/Ctrl+Shift+I opens Send feedback. Browser only (the desktop app's menu accelerators do these, so they
-  // aren't handled twice): Cmd/Ctrl+/ toggles the shortcuts list, Cmd/Ctrl+, opens Settings, and New page is
+  // aren't handled twice): Cmd/Ctrl+/ toggles the shortcuts dialog, Cmd/Ctrl+, opens Settings, and New page is
   // ⌘⌥N (Apple) / Alt+N (others) because browsers keep ⌘N / Ctrl+N for a new window (NEW_PAGE_KEYS).
   // Capture phase: RN Web's TextInput stops key events from bubbling, so this also works while typing in a
   // block or field. Never while an IME is composing (the keys belong to the composition then).
@@ -132,7 +134,7 @@ function Shell() {
         return;
       } else if (mod && !e.altKey && e.key === '/') {
         e.preventDefault();
-        toggleShortcuts(menuTarget.current.path);
+        setShortcutsOpen((open) => !open);
       } else if (mod && !e.altKey && e.key === ',') {
         e.preventDefault();
         router.push('/settings' as any);
@@ -157,7 +159,7 @@ function Shell() {
       onMenuAction((action) => {
         if (action === 'feedback') setFeedbackOpen(true);
         else if (action === 'settings') router.push('/settings' as any);
-        else if (action === 'shortcuts') toggleShortcuts(menuTarget.current.path);
+        else if (action === 'shortcuts') setShortcutsOpen((open) => !open);
         else if (action === 'new-page') newPage(menuTarget.current);
         else if (action === 'check-updates') void checkForUpdate(true);
       }),
@@ -172,6 +174,7 @@ function Shell() {
       currentSpaceId,
       setCurrentSpaceId,
       openFeedback: () => setFeedbackOpen(true),
+      openShortcuts: () => setShortcutsOpen(true),
     }),
     [isWide, sidebarOpen, currentSpaceId],
   );
@@ -220,6 +223,7 @@ function Shell() {
         )}
         {isDesktopApp && <UpdateBanner />}
         <FeedbackModal visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} fallbackFocus={menuButton} />
+        <ShortcutsModal visible={shortcutsOpen} onClose={() => setShortcutsOpen(false)} fallbackFocus={menuButton} />
       </SafeAreaView>
     </ShellContext.Provider>
   );

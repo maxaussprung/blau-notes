@@ -7,6 +7,8 @@ export type ShellState = {
   currentSpaceId: string;
   setCurrentSpaceId: (id: string) => void;
   openFeedback: () => void;
+  /** The keyboard shortcuts dialog (src/ui/ShortcutsModal.tsx). */
+  openShortcuts: () => void;
 };
 
 export const ShellContext = createContext<ShellState>({
@@ -16,6 +18,7 @@ export const ShellContext = createContext<ShellState>({
   currentSpaceId: '',
   setCurrentSpaceId: () => {},
   openFeedback: () => {},
+  openShortcuts: () => {},
 });
 
 export const useShell = () => useContext(ShellContext);

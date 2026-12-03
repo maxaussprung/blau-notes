@@ -126,9 +126,11 @@ accept both names) and the blocks clipboard MIME type.
 
 ### Editor shortcuts
 
-The full, searchable list is in the app: **Settings → Keyboard shortcuts & Markdown**, ⌘/Ctrl+/ from anywhere, or
-Help → Keyboard Shortcuts in the desktop app (`app/shortcuts.tsx`). Its data lives in `src/lib/shortcuts.ts` – update
-it whenever a key handler or Markdown shortcut changes. Highlights:
+The full, searchable list opens as a dialog over the current page: **Keyboard shortcuts** in the sidebar,
+**Settings → Keyboard shortcuts & Markdown**, ⌘/Ctrl+/ from anywhere (again to close), Help → Keyboard Shortcuts in the
+desktop app, or a `/shortcuts` link (`src/ui/ShortcutsModal.tsx`). Its data lives in `src/lib/shortcuts.ts`, most
+used first; "Block types" shows each block's Markdown and its /command side by side. Update it whenever a key handler or
+Markdown shortcut changes. Highlights:
 
 | Type | Result |
 | --- | --- |
@@ -152,7 +154,7 @@ it whenever a key handler or Markdown shortcut changes. Highlights:
 
 ## Architecture
 
-- `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `feedback`, `settings`, `shortcuts`; `_layout.tsx` is the shell (sidebar on wide
+- `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `feedback`, `settings`, `shortcuts` (only opens the shortcuts dialog over the home page); `_layout.tsx` is the shell (sidebar on wide
   screens, drawer on phones).
 - `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks`,
   `tableRows` / `tableCols` / `tableCells` (table blocks' content, merged per cell – `src/data/tables.ts`) (plus legacy

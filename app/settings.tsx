@@ -1,5 +1,4 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { useValue } from 'tinybase/ui-react';
@@ -10,6 +9,7 @@ import { BackupSection } from '@/ui/BackupSection';
 import { Header } from '@/ui/Header';
 import { comboText } from '@/lib/shortcuts';
 import { Button, Row } from '@/ui/primitives';
+import { useShell } from '@/ui/shell';
 import { SyncDot, SYNC_LABEL } from '@/ui/SyncStatus';
 import { useTheme } from '@/ui/theme';
 
@@ -23,6 +23,7 @@ function defaultServer(): string {
 
 export default function SettingsScreen() {
   const t = useTheme();
+  const { openShortcuts } = useShell();
   const savedServer = String(useValue('syncServer', LOCAL) ?? '');
   const savedUser = String(useValue('syncUser', LOCAL) ?? '');
   const savedKey = String(useValue('syncKey', LOCAL) ?? '');
@@ -189,7 +190,7 @@ export default function SettingsScreen() {
         <Row
           accessibilityRole="button"
           accessibilityLabel="Keyboard shortcuts & Markdown"
-          onPress={() => router.push('/shortcuts' as any)}
+          onPress={openShortcuts}
           style={{ marginTop: 10, borderWidth: 1, borderColor: t.border, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, gap: 12 }}
         >
           <Text style={{ fontSize: 18, color: t.muted }} accessibilityElementsHidden importantForAccessibility="no">
@@ -201,7 +202,6 @@ export default function SettingsScreen() {
               What each key, Markdown shortcut and /command does{Platform.OS === 'web' ? ` · ${comboText(['Mod', '/'])}` : ''}
             </Text>
           </View>
-          <Text style={{ color: t.faint, fontSize: 18 }}>›</Text>
         </Row>
 
         <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 32 }}>About</Text>
