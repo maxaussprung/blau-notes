@@ -1,6 +1,7 @@
-/** Checks the inline Markdown parser (src/lib/inlineMarkdown.ts) and safe link hrefs. */
-import { type Inline, parseInline } from '../src/lib/inlineMarkdown.ts';
-import { safeHref } from '../src/lib/links.ts';
+/** Checks the inline Markdown parser (src/lib/inlineMarkdown.ts), format toggling (src/lib/inlineFormat.ts) and safe link hrefs. */
+import { activeFormats, formatForKey, toggleFormat, type FormatKind } from '../src/lib/inlineFormat.ts';
+import { formatSpans, type Inline, parseInline } from '../src/lib/inlineMarkdown.ts';
+import { inlineHtml, safeHref } from '../src/lib/links.ts';
 
 let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -18,6 +19,7 @@ const show = (ns: Inline[]): string =>
         case 'bold': return `<b>${show(n.c)}</b>`;
         case 'italic': return `<i>${show(n.c)}</i>`;
         case 'strike': return `<s>${show(n.c)}</s>`;
+        case 'highlight': return `<mark>${show(n.c)}</mark>`;
         case 'link': return `<${n.auto ? 'auto' : 'a'} ${n.href}>${show(n.c)}</${n.auto ? 'auto' : 'a'}>`;
       }
     })
@@ -84,6 +86,99 @@ md('<https://x.org/p>', '<auto https://x.org/p>https://x.org/p</auto>');
 md('<mailto:a@b.c>', '<auto mailto:a@b.c>mailto:a@b.c</auto>');
 md('mail a@www.b.com', 'mail a@www.b.com');
 md('page link [Home](page:p1)', 'page link <a page:p1>Home</a>');
+
+// highlight
+md('==hi== and ==two words==', '<mark>hi</mark> and <mark>two words</mark>');
+md('==**bold** in mark==', '<mark><b>bold</b> in mark</mark>');
+md('**bold ==mark== bold**', '<b>bold <mark>mark</mark> bold</b>');
+md('*==a==*', '<i><mark>a</mark></i>');
+md('==[link](https://x.org)==', '<mark><a https://x.org>link</a></mark>');
+md('[==marked== link](https://x.org)', '<a https://x.org><mark>marked</mark> link</a>');
+md('==~~both~~==', '<mark><s>both</s></mark>');
+md('`==code==` ==x==', '<code>==code==</code> <mark>x</mark>');
+md('a == b == c', 'a == b == c');
+md('x === y', 'x === y');
+md('=single= ===triple===', '=single= ===triple===');
+md('\\==not marked\\==', '==not marked==');
+md('==unclosed', '==unclosed');
+md('foo==bar==baz', 'foo<mark>bar</mark>baz');
+md('==a\nb==', '<mark>a\nb</mark>');
+
+// source positions of formatted runs
+eq('spans', formatSpans('a **b** ==c== `d` [e](https://x.org)').sort((x, y) => x.open[0] - y.open[0]).map((s) => [s.kind, s.open, s.close]), [
+  ['bold', [2, 4], [5, 7]], ['highlight', [8, 10], [11, 13]], ['code', [14, 15], [16, 17]], ['link', [18, 19], [20, 36]],
+]);
+eq('spans ***', formatSpans('***x***').map((s) => [s.kind, s.open, s.close]), [['bold', [1, 3], [4, 6]], ['italic', [0, 1], [6, 7]]]);
+
+// toggling formats: [ ] marks the selection before and after
+const sel = (s: string): [string, number, number] => [s.replace('[', '').replace(']', ''), s.indexOf('['), s.indexOf(']') - 1];
+const mark = (r: { text: string; start: number; end: number }) => r.text.slice(0, r.start) + '[' + r.text.slice(r.start, r.end) + ']' + r.text.slice(r.end);
+const tog = (src: string, kind: FormatKind, want: string) => {
+  const [t, a, b] = sel(src);
+  eq(`toggle ${kind} ${src}`, mark(toggleFormat(t, a, b, kind)), want);
+};
+const act = (src: string, want: FormatKind[]) => {
+  const [t, a, b] = sel(src);
+  eq(`active ${src}`, activeFormats(t, a, b), want);
+};
+tog('a [word] b', 'bold', 'a **[word]** b');
+tog('a **[word]** b', 'bold', 'a [word] b');
+tog('a [**word**] b', 'bold', 'a [word] b');
+tog('a [word ]b', 'bold', 'a **[word]** b');
+tog('a [word] b', 'italic', 'a *[word]* b');
+tog('a [word] b', 'strike', 'a ~~[word]~~ b');
+tog('a [word] b', 'highlight', 'a ==[word]== b');
+tog('a ==[word]== b', 'highlight', 'a [word] b');
+tog('a [word] b', 'code', 'a `[word]` b');
+tog('a [x`y] b', 'code', 'a ``[x`y]`` b');
+tog('a [`x] b', 'code', 'a `` [`x] `` b');
+tog('**hello [world]**', 'bold', '**hello** [world]');
+tog('**he[ll]o**', 'bold', '**he**[ll]**o**');
+tog('**[word]**', 'italic', '***[word]***');
+tog('***[word]***', 'italic', '**[word]**');
+tog('***[word]***', 'bold', '*[word]*');
+tog('__[word]__', 'bold', '[word]');
+tog('[a **b** c]', 'bold', '**[a b c]**');
+tog('**a[b** c]', 'highlight', '==[**ab** c]==');
+tog('[a **b] c**', 'highlight', '==[a **b c**]==');
+tog('a `c[od]e` b', 'highlight', 'a ==[`code`]== b');
+tog('[a `x` b]', 'code', '`[a x b]`');
+tog('==a [b] c==', 'highlight', '==a== [b] ==c==');
+tog('a[]b', 'bold', 'a**[]**b');
+tog('a[]b', 'code', 'a`[]`b');
+act('a **[word]** b', ['bold']);
+act('a [**word**] b', ['bold']);
+act('***[w]***', ['bold', 'italic']);
+act('==**[w]**==', ['bold', 'highlight']);
+act('**a** [b]', []);
+act('[**a** b]', []);
+act('~~a [b] `c`~~', ['strike']);
+act('`[c]`', ['code']);
+// selections given by index (the text has brackets of its own)
+const togAt = (name: string, t: string, a: number, b: number, kind: FormatKind, want: string, ws: number, we: number) =>
+  eq(name, toggleFormat(t, a, b, kind), { text: want, start: ws, end: we });
+togAt('bold over a whole link', 'see [x](https://x.org) y', 0, 22, 'bold', '**see [x](https://x.org)** y', 2, 24);
+togAt('bold cutting into a link grows over it', 'see [x](https://x.org) y', 0, 10, 'bold', '**see [x](https://x.org)** y', 2, 24);
+togAt('only spaces: unchanged', '   x', 0, 2, 'bold', '   x', 0, 2);
+
+// format keys: ⌘ on Apple, Ctrl elsewhere
+eq('format keys apple', [
+  formatForKey({ key: 'b', metaKey: true }, true), formatForKey({ key: 'i', metaKey: true }, true), formatForKey({ key: 'e', metaKey: true }, true),
+  formatForKey({ key: 'X', metaKey: true, shiftKey: true }, true), formatForKey({ key: 'h', metaKey: true, shiftKey: true }, true),
+  formatForKey({ key: 'b', ctrlKey: true }, true), formatForKey({ key: 'h', metaKey: true }, true), formatForKey({ key: 'I', metaKey: true, shiftKey: true }, true),
+  formatForKey({ key: '∫', code: 'KeyB', metaKey: true, altKey: true }, true),
+], ['bold', 'italic', 'code', 'strike', 'highlight', null, null, null, null]);
+eq('format keys other', [
+  formatForKey({ key: 'b', ctrlKey: true }, false), formatForKey({ key: 'H', ctrlKey: true, shiftKey: true }, false), formatForKey({ key: 'b', metaKey: true }, false),
+  formatForKey({ key: 'и', code: 'KeyB', ctrlKey: true }, false),
+], ['bold', 'highlight', null, 'bold']);
+
+// HTML for other apps (copy)
+const url = (id: string) => `https://n.org/page/${id}`;
+eq('html: highlight → mark', inlineHtml('a ==b **c**== d', url), 'a <mark>b <strong>c</strong></mark> d');
+eq('html: nesting and escapes', inlineHtml('*i* ~~s~~ `<x>` \\==no== _u_ snake_case', url), '<em>i</em> <s>s</s> <code>&lt;x&gt;</code> ==no== <em>u</em> snake_case');
+eq('html: unsafe link is text, autolink is a link', inlineHtml('[x](javascript:alert(1)) <https://y.org>', url), 'x <a href="https://y.org">https://y.org</a>');
+eq('html: line breaks', inlineHtml('a\n==b==', url), 'a<br><mark>b</mark>');
 
 // newlines
 md('line *one*\nline **two**', 'line <i>one</i>\nline <b>two</b>');

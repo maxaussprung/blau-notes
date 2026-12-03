@@ -85,7 +85,7 @@ const isTaskList = (n: DomNode) =>
 const isList = (n: DomNode) => name(n) === 'UL' || name(n) === 'OL' || attr(n, 'data-task-list-local-id') !== null;
 
 /** `cell`: inside a table cell, where lists become "• " lines (depth = list nesting). */
-type Marks = { b?: boolean; i?: boolean; s?: boolean; code?: boolean; link?: boolean; cell?: boolean; depth?: number };
+type Marks = { b?: boolean; i?: boolean; s?: boolean; h?: boolean; code?: boolean; link?: boolean; cell?: boolean; depth?: number };
 type Ctx = { indent: number; quote: boolean };
 
 function wrap(inner: string, m: string): string {
@@ -94,6 +94,31 @@ function wrap(inner: string, m: string): string {
   const lead = inner.match(/^\s*/)![0];
   const trail = inner.match(/\s*$/)![0];
   return `${lead}${m}${t}${m}${trail}`;
+}
+
+const NAMED_HIGHLIGHTS = /^(yellow|lime|cyan|aqua|magenta|fuchsia|orange|pink|gold|khaki|lightgreen|lightblue|lightyellow|lightpink|greenyellow)$/i;
+
+/**
+ * A text highlight colour in an inline style (Google Docs: `background-color:#ffff00`): a light, clearly
+ * coloured background – not transparent, white or grey (page backgrounds, code, table stripes) and not dark.
+ */
+export function isHighlight(style: string): boolean {
+  const v = style.match(/(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/i)?.[1].trim().replace(/\s*!important$/i, '');
+  if (!v) return false;
+  if (NAMED_HIGHLIGHTS.test(v)) return true;
+  let rgb: number[] | null = null;
+  let alpha = 1;
+  const hex = v.match(/^#([\da-f]{3}|[\da-f]{6})$/i)?.[1];
+  if (hex) rgb = (hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)!).map((h) => parseInt(h, 16));
+  const fn = v.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+)(%?))?\s*\)$/i);
+  if (fn) {
+    rgb = [Number(fn[1]), Number(fn[2]), Number(fn[3])];
+    if (fn[4] !== undefined) alpha = Number(fn[4]) / (fn[5] ? 100 : 1);
+  }
+  if (!rgb || alpha < 0.2) return false;
+  const max = Math.max(...rgb);
+  const min = Math.min(...rgb);
+  return max >= 160 && max - min >= 30;
 }
 
 /** Raw text (code): keeps whitespace, <br> and line elements become newlines. */
@@ -132,6 +157,13 @@ function inline(n: DomNode, m: Marks, images: PastedBlock[]): string {
     case 'DEL':
     case 'STRIKE':
       return m.s ? inner(m) : wrap(inner({ ...m, s: true }), '~~');
+    case 'MARK':
+      return m.h ? inner(m) : wrap(inner({ ...m, h: true }), '==');
+    case 'SPAN':
+    case 'FONT':
+      // Google Docs (and others) highlight with a background colour on a span.
+      if (!m.h && isHighlight(attr(n, 'style') ?? '')) return wrap(inner({ ...m, h: true }), '==');
+      break;
     case 'CODE':
     case 'KBD':
     case 'SAMP':
@@ -373,7 +405,7 @@ export function htmlToBlocks(html: string): PastedBlock[] | null {
   }
 }
 
-const INLINE_MARK = /\*\*[^*\n]+\*\*|~~[^~\n]+~~|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)|(?<![*\w])\*[^*\n]+\*(?!\*)/g;
+const INLINE_MARK = /\*\*[^*\n]+\*\*|~~[^~\n]+~~|==[^=\n]+==|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)|(?<![*\w])\*[^*\n]+\*(?!\*)/g;
 
 /** How much structure and formatting a conversion kept. */
 function richness(blocks: PastedBlock[]): number {
@@ -386,7 +418,7 @@ function richness(blocks: PastedBlock[]): number {
   return n;
 }
 const visible = (blocks: PastedBlock[]) =>
-  blocks.reduce((n, b) => n + (b.rows ? b.rows.flat().join('') : b.text).replace(/[\s*_`~#>|[\]()-]/g, '').length, 0);
+  blocks.reduce((n, b) => n + (b.rows ? b.rows.flat().join('') : b.text).replace(/[\s*_`~=#>|[\]()-]/g, '').length, 0);
 
 export type PasteChoice =
   | { kind: 'native' } // let the text field take the plain text

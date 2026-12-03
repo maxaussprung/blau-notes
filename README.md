@@ -87,6 +87,13 @@ accept both names) and the blocks clipboard MIME type.
   red when overdue, grey otherwise. Stored as a plain `YYYY-MM-DD` date (`due` cell, no time zone). To-dos lists open
   ones by due date (overdue, today, later, then undated) and pages with the most urgent to-do first. Copying a to-do
   gives `- [ ] text (due 2026-12-08)`.
+- **Formatting** – block text and table cells store inline Markdown: `**bold**`, `*italic*`, `~~strike~~`,
+  `` `code` ``, links and **highlight** `==text==` (soft yellow; `<mark>` in copied HTML, and pasted `<mark>` / Google
+  Docs highlight colours become `==…==`). Selecting text shows a small toolbar above it on web/desktop (Bold, Italic,
+  Strikethrough, Code, Highlight, Link…) – after the mouse is released, never mid-drag; Esc closes it. On a phone the
+  same buttons appear in the keyboard toolbar while text is selected. Keys: ⌘/Ctrl+B · I · E · Shift+X · Shift+H. A
+  button or key turns the format off when the selection already has it (also for part of a formatted run, which is
+  split); each change is one undo step. Pure logic in `src/lib/inlineFormat.ts` (`npm run test:markdown`).
 - **Links** – ⌘/Ctrl+K (phone: 🔗 in the toolbar, or block menu → Link…) links the selected text, or inserts a link:
   paste a URL or search pages. Pasting a URL over selected text links it; bare `https://…` / `www.…` addresses show
   as links without changing the text. **Page links** – type `[[` or `@` to pick any page in any space (arrows / Enter /
@@ -125,7 +132,7 @@ it whenever a key handler or Markdown shortcut changes. Highlights:
 | `> ` | quote |
 | ```` ``` ```` | code block (⌘/Ctrl+Enter to leave) |
 | `---` | divider |
-| `**bold**` `*italic*` `` `code` `` `~~strike~~` `[link](url)` | inline formatting |
+| `**bold**` `*italic*` `` `code` `` `~~strike~~` `==highlight==` `[link](url)` | inline formatting (or select text: toolbar, ⌘/Ctrl+B · I · E · Shift+X · Shift+H) |
 | ⌘/Ctrl+K · `[[` · `@` | link the selection to a URL or page · link to a page |
 | Tab / Shift+Tab | indent / outdent |
 | Shift+Enter | line break inside a block |

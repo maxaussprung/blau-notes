@@ -16,9 +16,13 @@ const light = {
   onSpace: '#ffffff', // letter and ✓ on space-colour fills
   codeBg: '#f4f4f2',
   danger: '#c63f3b', // 4.6:1 on codeBg (inline code)
+  highlight: '#fff3a3', // ==text== background: text 10.9:1, muted 4.7:1, links 4.2:1 (underlined)
   warning: '#b45500',
   overlay: 'rgba(15,15,15,0.4)',
   card: '#ffffff',
+  popover: '#ffffff', // floating toolbars (selection format toolbar)
+  popoverBorder: '#e3e3e0',
+  popoverHover: '#efefed',
   syncSynced: '#2e9d5b',
   syncConnecting: '#be8400',
   syncOff: '#8f8f8b',
@@ -41,9 +45,13 @@ const dark: typeof light = {
   onSpace: '#191919',
   codeBg: '#262626',
   danger: '#ff6b66',
+  highlight: '#4f4316', // muted dark yellow: text 7.8:1, muted 3.5:1, links 3.3:1 (underlined); stands out on bg
   warning: '#d97706',
   overlay: 'rgba(0,0,0,0.6)',
   card: '#252525',
+  popover: '#303030', // lighter than code blocks and cards it may cover
+  popoverBorder: '#424242',
+  popoverHover: '#3c3c3c',
   syncSynced: '#2e9d5b',
   syncConnecting: '#e0a526',
   syncOff: '#a3a3a0',

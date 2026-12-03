@@ -9,7 +9,8 @@ import { createMergeableStore } from 'tinybase';
 import * as M from '@/data/model';
 import { store } from '@/data/store';
 import { applyShortcut } from '@/editor/editor';
-import { redo, startUndo, undo } from '@/editor/undo';
+import { breakUndoStep, redo, startUndo, undo } from '@/editor/undo';
+import { toggleFormat } from '@/lib/inlineFormat';
 
 let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -133,6 +134,28 @@ async function main() {
   eq('"---" undo: text "---" back', block(d), { type: 'text', text: '---' });
   undo();
   eq('"---" second undo removes it', block(d), { type: 'text', text: '' });
+
+  // Formatting the selection (toolbar / ⌘B, like BlockRow.runFormat) is one step of its own, even right after typing.
+  await pause();
+  const g = M.addBlock(P, null, { text: '' });
+  await tick();
+  for (const s of ['h', 'hi', 'hi ', 'hi y', 'hi yo']) {
+    M.updateBlock(g, { text: s });
+    await tick();
+  }
+  const fmt = toggleFormat('hi yo', 3, 5, 'highlight');
+  breakUndoStep();
+  M.updateBlock(g, { text: fmt.text });
+  await tick();
+  M.updateBlock(g, { text: fmt.text + '!' });
+  await tick();
+  eq('formatted, then typed', block(g).text, 'hi ==yo==!');
+  undo();
+  eq('format: undo the typing after it', block(g).text, 'hi ==yo==');
+  undo();
+  eq('format: one undo removes the highlight only', block(g).text, 'hi yo');
+  redo();
+  eq('format: redo', block(g).text, 'hi ==yo==');
 
   // Tree repair (after sync/import) is housekeeping, never an undo step.
   await pause();
