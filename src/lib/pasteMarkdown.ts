@@ -135,8 +135,31 @@ export function parseMarkdown(input: string): PastedBlock[] {
     } else {
       b = { type: 'text', text: line, indent };
     }
-    out.push(b);
     i++;
+    // A hard line break (two spaces or `\` at the end of the line – how blocks with a line break
+    // are copied) continues the block on the next line, unless that line starts a block of its own.
+    if (b.type !== 'divider' && b.type !== 'image') {
+      while (hardBreak(lines[i - 1]) && i < lines.length && lines[i].trim() && !startsBlock(lines, i, b.type)) {
+        const next = lines[i].trim();
+        b.text = (b.text.endsWith('\\') ? b.text.slice(0, -1) : b.text.trimEnd()) + '\n' + (b.type === 'quote' ? next.replace(/^>\s?/, '') : next);
+        i++;
+      }
+      // A to-do copied with a due date has it at the end of its last line.
+      const due = b.type === 'todo' && b.text.includes('\n') ? b.text.match(/\s+\(due (\d{4}-\d{2}-\d{2})\)\s*$/) : null;
+      if (due) b = { ...b, type: 'task', text: b.text.slice(0, due.index), due: due[1] };
+    }
+    out.push(b);
   }
   return out;
+}
+
+/** Ends with a hard line break (no regex: long runs of spaces would make one slow). */
+const hardBreak = (line: string) => line.endsWith('  ') || line.endsWith('\\');
+
+/** Does line `i` start a new block, rather than continue the one before (`> ` continues a quote)? */
+function startsBlock(lines: string[], i: number, prevType: PastedBlock['type']): boolean {
+  const line = lines[i].trim();
+  if (/^>/.test(line)) return prevType !== 'quote';
+  if (line.includes('|') && i + 1 < lines.length && lines[i + 1].includes('|') && isSeparatorRow(lines[i + 1])) return true;
+  return /^(#{1,6}\s|[-*+]\s|\d+[.)]\s|```|~~~|(-{3,}|\*{3,}|_{3,})\s*$|!\[[^\]]*\]\()/.test(line);
 }

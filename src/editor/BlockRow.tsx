@@ -23,6 +23,7 @@ import { mono, Theme, useTheme } from '@/ui/theme';
 import {
   applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, linkAt, nextTextBlock, prevTextBlock, splitLines,
 } from './editor';
+import { enterAction, splitOnInput, textChange } from './keys';
 import { spaceKey } from '@/ui/primitives';
 import { tabbables } from './focus';
 import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
@@ -361,7 +362,7 @@ export const BlockRow = memo(function BlockRow({
     if (!target) return true;
     if (extraText) updateBlock(owner, { text: target.text + extraText });
     if (submit) {
-      const f = splitLines(owner, target.text + (extraText ?? '') + '\n');
+      const f = splitLines(owner, [target.text + (extraText ?? ''), '']);
       if (f) editor.setFocus(f);
     }
     return true;
@@ -446,20 +447,22 @@ export const BlockRow = memo(function BlockRow({
       }
       // Native paste: find the inserted chunk; multi-line or Markdown-at-start → blocks.
       if (type !== 'code' && value.length - prev.length > 1) {
-        let p = 0;
-        while (p < prev.length && p < value.length && prev[p] === value[p]) p++;
-        let q = 0;
-        while (q < prev.length - p && q < value.length - p && prev[prev.length - 1 - q] === value[value.length - 1 - q]) q++;
-        const inserted = value.slice(p, value.length - q);
-        const before = prev.slice(0, p);
+        const { before, inserted, after } = textChange(prev, value);
         if (inserted.includes('\n') || (before.trim() === '' && looksLikeMarkdown(inserted))) {
-          return pasteMarkdown(inserted, before, prev.slice(prev.length - q));
+          return pasteMarkdown(inserted, before, after);
         }
       }
     }
-    if (type !== 'code' && value.includes('\n')) {
+    const el = inputRef.current;
+    // Shift+Enter (onKeyPress) puts a line break into the block; only line breaks typed now
+    // (Enter, a paste) split it – soft line breaks already in the text stay.
+    const soft = softBreak.current;
+    softBreak.current = false;
+    const webCaret = Platform.OS === 'web' && typeof el?.selectionStart === 'number' ? (el.selectionStart as number) : undefined;
+    const lines = type !== 'code' ? splitOnInput(draftRef.current, value, { caret: webCaret, soft }) : null;
+    if (lines) {
       // Enter (a single new line) while the page picker is open picks the highlighted page.
-      if (pickerOpen && !softBreak.current && value.length === draftRef.current.length + 1) {
+      if (pickerOpen && value.length === draftRef.current.length + 1) {
         return pickPage(pickOptions[pickIndex]);
       }
       if (slashOpen) {
@@ -467,17 +470,11 @@ export const BlockRow = memo(function BlockRow({
         if (options[slashIndex]) pick(options[slashIndex].type);
         return;
       }
-      if (softBreak.current) {
-        softBreak.current = false;
-        writeText(value);
-        return;
-      }
-      const f = splitLines(id, value);
+      const f = splitLines(id, lines);
       if (f) editor.setFocus(f);
       return;
     }
     // Web: the caret after this change (the page picker reads it on this render).
-    const el = inputRef.current;
     const caretNow =
       Platform.OS === 'web' && typeof el?.selectionStart === 'number' ? el.selectionStart : sel.current.start + value.length - draftRef.current.length;
     const f = applyShortcut(id, draftRef.current, value, caretNow);
@@ -498,7 +495,7 @@ export const BlockRow = memo(function BlockRow({
     }
     const { start, end } = sel.current;
     const cur = draftRef.current;
-    const f = splitLines(id, cur.slice(0, start) + '\n' + cur.slice(end));
+    const f = splitLines(id, [cur.slice(0, start), cur.slice(end)]);
     if (f) editor.setFocus(f);
   }
 
@@ -571,6 +568,8 @@ export const BlockRow = memo(function BlockRow({
     const key: string = e.nativeEvent.key;
     const ne = e.nativeEvent;
     const { start, end } = sel.current;
+    const enter = key === 'Enter' ? enterAction(type, { shift: ne.shiftKey, mod: ne.metaKey || ne.ctrlKey, alt: ne.altKey }) : null;
+    softBreak.current = enter === 'newline' && type !== 'code';
     // ⌘/Ctrl+B · I · E · Shift+X · Shift+H: bold, italic, code, strikethrough, highlight.
     const fmt = type !== 'code' ? formatForKey(ne, isApple) : null;
     if (fmt) {
@@ -582,7 +581,7 @@ export const BlockRow = memo(function BlockRow({
       return openLinkMenu();
     }
     // ⌘/Ctrl+Enter with the caret inside a link opens it (code: leaves the block, below).
-    if (key === 'Enter' && (ne.metaKey || ne.ctrlKey) && !ne.shiftKey && !ne.altKey && type !== 'code') {
+    if (enter === 'openLink') {
       const el = inputRef.current;
       const caret = typeof el?.selectionStart === 'number' ? el.selectionStart : start;
       const href = linkAt(draftRef.current, caret);
@@ -633,14 +632,14 @@ export const BlockRow = memo(function BlockRow({
         return;
       }
     }
-    if (key === 'Enter') {
-      if (type === 'code' && (ne.metaKey || ne.ctrlKey)) {
+    if (enter) {
+      // Shift+Enter: the field inserts the line break, onChangeText keeps it in the block (softBreak).
+      if (enter === 'leaveCode') {
         e.preventDefault?.();
         const b = getBlock(id)!;
         const next = addBlock(b.pageId, id, { indent: b.indent });
         return editor.setFocus(focusReq(next, 0));
       }
-      if (type !== 'code' && ne.shiftKey) softBreak.current = true;
       return;
     }
     if (key === 'Backspace' && start === 0 && end === 0) {
