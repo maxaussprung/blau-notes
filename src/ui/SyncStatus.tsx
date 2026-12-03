@@ -14,8 +14,9 @@ export const SYNC_LABEL: Record<string, string> = {
 
 const COLOR: Record<string, keyof Theme> = {
   off: 'syncOff',
-  connecting: 'syncConnecting',
-  syncing: 'syncConnecting',
+  // Green only while actually connected; grey until then (and while offline).
+  connecting: 'syncOff',
+  syncing: 'syncSynced',
   synced: 'syncSynced',
   offline: 'syncOff',
   refused: 'syncRefused',

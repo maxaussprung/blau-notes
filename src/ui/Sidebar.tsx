@@ -1,17 +1,17 @@
 import { router, usePathname } from 'expo-router';
 import React, { createContext, useContext, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
 import { useCell, useRowIds, useSliceRowIds, useTable, useValue } from 'tinybase/ui-react';
 import { STATUS } from '@/data/local';
-import { SyncDot } from './SyncStatus';
+import { SyncDot, SYNC_LABEL } from './SyncStatus';
 import { createSpace, isPageAlive, liveSpaceIds, pagePath, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
-import { comboText } from '@/lib/shortcuts';
+import { comboText, SHORTCUTS_PATH } from '@/lib/shortcuts';
 import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
-import { FeedbackIcon, SettingsIcon, TodoIcon, TrashIcon } from './icons';
+import { FeedbackIcon, KeyboardIcon, SettingsIcon, TodoIcon, TrashIcon } from './icons';
 import { useTheme } from './theme';
 
 function go(path: string, close: () => void) {
@@ -364,15 +364,15 @@ export function Sidebar() {
           </View>
         </View>
         <Row
-          active={path === '/settings' || path === '/shortcuts'}
-          aria-current={path === '/settings' ? 'page' : undefined}
-          onPress={() => go('/settings', close)}
+          active={path === SHORTCUTS_PATH}
+          aria-current={path === SHORTCUTS_PATH ? 'page' : undefined}
+          onPress={() => go(SHORTCUTS_PATH, close)}
         >
-          <SettingsIcon size={16} color={t.muted} />
-          <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Settings</Text>
-          <BackupDueBadge />
-          <SidebarSyncDot />
+          <KeyboardIcon size={16} color={t.muted} />
+          <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Keyboard shortcuts</Text>
+          {isWide && Platform.OS === 'web' && <Text style={{ color: t.faint, fontSize: 12 }}>{comboText(['Mod', '/'])}</Text>}
         </Row>
+        <SettingsRow active={path === '/settings'} onPress={() => go('/settings', close)} />
       </View>
     </View>
   );
@@ -384,7 +384,18 @@ function BackupDueBadge() {
   return due ? <Text style={{ color: t.warning, fontSize: 12 }}>Backup due</Text> : null;
 }
 
-function SidebarSyncDot() {
+/** Settings, followed by the sync dot when a server is set up: green while connected, grey while not. */
+function SettingsRow({ active, onPress }: { active: boolean; onPress: () => void }) {
+  const t = useTheme();
   const status = String(useValue('status', STATUS) ?? 'off');
-  return status === 'off' ? null : <SyncDot status={status} />;
+  const label = SYNC_LABEL[status] ?? status;
+  return (
+    <Row active={active} aria-current={active ? 'page' : undefined} accessibilityLabel={status === 'off' ? 'Settings' : `Settings. ${label}`} onPress={onPress}>
+      <SettingsIcon size={16} color={t.muted} />
+      <Text style={{ color: t.text, fontSize: 14 }}>Settings</Text>
+      {status !== 'off' && <SyncDot status={status} />}
+      <View style={{ flex: 1 }} />
+      <BackupDueBadge />
+    </Row>
+  );
 }

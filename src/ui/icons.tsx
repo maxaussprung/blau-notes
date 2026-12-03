@@ -131,6 +131,38 @@ export function SettingsIcon({ size = 16, color }: IconProps) {
   );
 }
 
+/** Keyboard: a rounded outline with two rows of keys and a space bar. */
+export function KeyboardIcon({ size = 16, color }: IconProps) {
+  const s = strokeOf(size);
+  const key = Math.max(1.5, size * 0.12);
+  const row = (top: number) => (
+    <View style={{ position: 'absolute', top, left: 0, right: 0, flexDirection: 'row', justifyContent: 'center', gap: key * 0.9 }}>
+      {[0, 1, 2, 3].map((i) => (
+        <View key={i} style={{ width: key, height: key, borderRadius: key / 4, backgroundColor: color }} />
+      ))}
+    </View>
+  );
+  return (
+    <Box size={size}>
+      <View style={{ width: size, height: size * 0.72, borderRadius: size * 0.14, borderWidth: s, borderColor: color }}>
+        {row(size * 0.08)}
+        {row(size * 0.08 + key * 1.5)}
+        <View
+          style={{
+            position: 'absolute',
+            bottom: size * 0.07,
+            left: size * 0.3 - s,
+            right: size * 0.3 - s,
+            height: key * 0.8,
+            borderRadius: key / 4,
+            backgroundColor: color,
+          }}
+        />
+      </View>
+    </Box>
+  );
+}
+
 /** Speech bubble with a tail at the bottom left. */
 export function FeedbackIcon({ size = 16, color }: IconProps) {
   const s = strokeOf(size);
