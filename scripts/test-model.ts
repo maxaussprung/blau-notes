@@ -459,6 +459,19 @@ async function assertions() {
     eq('soft break: to-do with due date round-trips', parseMarkdown(blocksToMarkdown([task])), [task]);
     eq('soft break: text keeps it in the store', M.getBlock(a)?.text, 'one\ntwo'); // the backup round trip below covers it too
   }
+  // Enter at the very start of a to-do with a due date: the date stays with the text, not with the new empty to-do above
+  {
+    const { rootPageId: Q } = M.createSpace('due split');
+    const dues = () => M.liveBlockIds(Q).map((id) => [cell('blocks', id, 'type'), cell('blocks', id, 'text'), cell('blocks', id, 'due') ?? '']);
+    const a = M.addBlock(Q, undefined, { type: 'task', text: 'pay rent', due: '2026-12-08' });
+    const f = E.splitLines(a, splitOnInput('pay rent', '\npay rent', { caret: 1 })!)!;
+    eq('Enter at the start of a dated to-do: the date stays with the text', dues(), [['task', '', ''], ['task', 'pay rent', '2026-12-08']]);
+    eq('Enter at the start of a dated to-do: caret at the start of the text', [f.id === M.liveBlockIds(Q)[1], f.caret], [true, 0]);
+    E.splitLines(f.id, splitOnInput('pay rent', 'pay\n rent', { caret: 4 })!);
+    eq('Enter in the middle of a dated to-do: the date stays on the first part', dues(), [['task', '', ''], ['task', 'pay', '2026-12-08'], ['task', ' rent', '']]);
+    E.splitLines(f.id, splitOnInput('pay', 'pay\n', { caret: 4 })!);
+    eq('Enter at the end of a dated to-do: the date stays, the new to-do has none', dues(), [['task', '', ''], ['task', 'pay', '2026-12-08'], ['task', '', ''], ['task', ' rent', '']]);
+  }
   // backup round trip keeps everything (incl. page links)
   {
     const before = JSON.stringify(store.getTables());

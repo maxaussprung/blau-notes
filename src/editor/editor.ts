@@ -76,11 +76,14 @@ export function splitLines(id: string, lines: string | string[]): FocusRequest |
   }
 
   const nextType: BlockType = CONTINUING.includes(b.type) ? b.type : 'text';
+  // Enter at the very start of a to-do with a due date: the date stays with the text (the block
+  // below); the new empty to-do above has none.
+  const dueMoves = parts.length === 2 && first === '' && b.type === 'task' && !!b.due;
   let last = id;
   store.transaction(() => {
-    updateBlock(id, { text: first });
+    updateBlock(id, dueMoves ? { text: first, due: '' } : { text: first });
     for (const line of rest) {
-      last = addBlock(b.pageId, last, { type: nextType, indent: b.indent, text: line });
+      last = addBlock(b.pageId, last, { type: nextType, indent: b.indent, text: line, ...(dueMoves ? { due: b.due } : {}) });
     }
   });
   return focusReq(last, parts.length === 2 ? 0 : 'end');

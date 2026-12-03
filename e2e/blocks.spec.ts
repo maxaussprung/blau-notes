@@ -52,3 +52,42 @@ test('the first edit after a reload can be undone', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => blockTexts(page)).toEqual(original);
 });
+
+test('Enter at the start of a dated to-do keeps the date with the text; ⌘/Ctrl+Z undoes it in one step', async ({ page }) => {
+  /** [text, due] of the to-dos on the open page, in order (from the store). */
+  const todos = () =>
+    page.evaluate(() => {
+      const pageId = decodeURIComponent(location.pathname.split('/').pop() ?? '');
+      const store = (globalThis as any).__notesDev.store;
+      const rows = Object.values(store.getTable('blocks')) as { pageId: string; trashedAt: number; order: number; type: string; text: string; due?: string }[];
+      return rows
+        .filter((b) => b.pageId === pageId && !b.trashedAt && b.type === 'task')
+        .sort((a, b) => a.order - b.order)
+        .map((b) => [b.text, b.due ?? '']);
+    });
+  // The welcome page's to-do is due today.
+  const [[text, due]] = await todos();
+  expect(due).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+  await page.getByText('Try a to-do').click();
+  const field = page.locator('textarea:focus');
+  await expect(field).toHaveValue(text);
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0));
+  await page.keyboard.press('Enter');
+  // The new empty to-do above has no date; the text keeps its date (and the caret, at its start).
+  await expect.poll(todos).toEqual([['', ''], [text, due]]);
+  await expect(page.locator('textarea:focus')).toHaveValue(text);
+  await page.keyboard.type('x');
+  await expect.poll(todos).toEqual([['', ''], ['x' + text, due]]);
+
+  // Undo: the typed letter, then the split – one step.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(todos).toEqual([['', ''], [text, due]]);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(todos).toEqual([[text, due]]);
+
+  // Enter at the end: the date stays where it is, the new to-do has none.
+  await page.locator('textarea:focus').evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+  await page.keyboard.press('Enter');
+  await expect.poll(todos).toEqual([[text, due], ['', '']]);
+});
