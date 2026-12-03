@@ -10,6 +10,7 @@
     "core:window:allow-start-dragging",
     "core:window:allow-destroy",
     "opener:allow-open-url",
+    "opener:allow-default-urls",
     "dialog:allow-open",
     "dialog:allow-save",
     {
