@@ -1,6 +1,6 @@
 import { Link } from 'expo-router';
 import React, { ReactNode } from 'react';
-import { Text, View } from 'react-native';
+import { Keyboard, Platform, Text, View } from 'react-native';
 import { useCell } from 'tinybase/ui-react';
 import { chrome, dragRegion, isMacDesktopApp, TRAFFIC_LIGHTS_WIDTH, webData } from '@/lib/desktop';
 import { IconButton } from './primitives';
@@ -45,7 +45,18 @@ export function Header({ path, title, right }: { path?: string[]; title?: string
       }}
       {...webData(chrome && { ...chrome, ...dragRegion })}
     >
-      {!isWide && <IconButton label="☰" size={20} title="Open sidebar" onPress={() => setSidebarOpen(true)} />}
+      {!isWide && (
+        <IconButton
+          label="☰"
+          size={20}
+          title="Open sidebar"
+          onPress={() => {
+            // Phone: the keyboard would cover the lower half of the drawer.
+            if (Platform.OS !== 'web') Keyboard.dismiss();
+            setSidebarOpen(true);
+          }}
+        />
+      )}
       <View
         role={path ? 'navigation' : undefined}
         aria-label={path ? 'Breadcrumb' : undefined}
