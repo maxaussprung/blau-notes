@@ -10,7 +10,7 @@
  *  ⌘/Ctrl+Alt+↑/↓    add a row above / below;  ⌘/Ctrl+Alt+←/→ add a column left / right
  *  ⌘/Ctrl+(Shift+)Enter  add a row below (above);  Alt+(Shift+)Enter  add a column right (left) –
  *                    the same without Ctrl+Alt, which Windows / Linux may take (AltGr, screen rotation)
- *  `[[` / `@`        page picker (as in blocks): ↑/↓, Enter / Tab, Esc; ⌘/Ctrl+K link dialog
+ *  `[[` / `@`        page picker (as in blocks): ↑/↓, Enter / Tab, Esc; ⌘/Ctrl+K link dropdown
  *  ⌘/Ctrl+B · I · E · Shift+X · Shift+H  bold, italic, code, strikethrough, highlight (also the selection toolbar)
  *  ⌘/Ctrl+.          table menu (add / delete row or column, header row) – also the ContextMenu key
  * Paste: a spreadsheet range (TSV), a Markdown/HTML table or a table block fills cells from the
@@ -219,7 +219,7 @@ const Cell = memo(function Cell({
     sel.current = p;
     lastSel[blockId] = { r, c, ...p };
   });
-  /** Bold / italic / … on the selection (one undo step); Link… is ⌘/Ctrl+K's dialog. */
+  /** Bold / italic / … on the selection (one undo step); Link… is ⌘/Ctrl+K's dropdown. */
   const runFormat = (action: FormatAction) => {
     const s = liveSelection();
     if (action === 'link') {
@@ -571,7 +571,10 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
         afterBlockId: id,
         apply: (value, caret) => {
           setCellText(id, r, c, value);
-          go(r, c, caret);
+          // A fresh focus request: by now the table has lost the editor focus to the link field
+          // (`go` from this render would only update a stale one).
+          lastCell[id] = { r, c };
+          editor.setFocus(focusReq(id, caret, { r, c }));
         },
       });
       return true;

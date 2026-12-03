@@ -117,7 +117,7 @@ export function asUrl(s: string): string | null {
   return null;
 }
 
-/** Like asUrl, but also takes a bare domain ("example.com/x") – for the link dialog, where a URL is expected. */
+/** Like asUrl, but also takes a bare domain ("example.com/x") – for the ⌘K link field, where a URL is expected. */
 export function asLooseUrl(s: string): string | null {
   const strict = asUrl(s);
   if (strict) return strict;

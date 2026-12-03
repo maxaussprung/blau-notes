@@ -102,7 +102,8 @@ accept both names) and the blocks clipboard MIME type.
   button or key turns the format off when the selection already has it (also for part of a formatted run, which is
   split); each change is one undo step. Pure logic in `src/lib/inlineFormat.ts` (`npm run test:markdown`).
 - **Links** – ⌘/Ctrl+K (phone: 🔗 in the toolbar, or block menu → Link…) links the selected text, or inserts a link:
-  paste a URL or search pages. Pasting a URL over selected text links it; bare `https://…` / `www.…` addresses show
+  paste a URL or search pages in the dropdown under the block (the `[[` / `@` picker with a field on top; Esc puts
+  the selection back). Pasting a URL over selected text links it; bare `https://…` / `www.…` addresses show
   as links without changing the text. **Page links** – type `[[` or `@` to pick any page in any space (arrows / Enter /
   Esc, or tap). "New page …" from `[[` creates a sub-page here and links it; from `@` it only creates the page (on a
   line of its own the block becomes the page, in a sentence the name stays as text and the page goes below). Stored as `[Title](page:<pageId>)` (kept in

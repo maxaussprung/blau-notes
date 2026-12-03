@@ -33,7 +33,7 @@ import { DragHandle } from './DragHandle';
 import { ImageBlock } from './ImageBlock';
 import { TableBlock } from './TableBlock';
 
-const INDENT = 26;
+export const INDENT = 26;
 /** dataSet of the hover gutter left of a block: a press on its empty part may start a marquee. */
 const GUTTER = { gutter: '' };
 
@@ -284,7 +284,7 @@ export const BlockRow = memo(function BlockRow({
   }
 
   /** ⌘/Ctrl+K: link the selection (or insert a link at the caret). */
-  function openLinkDialog() {
+  function openLinkMenu() {
     const el = inputRef.current;
     // Web: read the live selection (onSelectionChange can lag behind a keyboard/mouse selection).
     const { start, end } = typeof el?.selectionStart === 'number' ? { start: el.selectionStart, end: el.selectionEnd } : sel.current;
@@ -524,7 +524,7 @@ export const BlockRow = memo(function BlockRow({
   /** Bold / italic / … on the selection (one undo step), or Link…; the selection stays on the same words. */
   function runFormat(action: FormatAction) {
     if (type === 'code') return;
-    if (action === 'link') return openLinkDialog();
+    if (action === 'link') return openLinkMenu();
     const { text: cur, start, end } = liveSelection();
     const r = toggleFormat(cur, start, end, action);
     if (r.text !== cur) {
@@ -579,7 +579,7 @@ export const BlockRow = memo(function BlockRow({
     }
     if ((key === 'k' || key === 'K') && (ne.metaKey || ne.ctrlKey) && !ne.altKey && type !== 'code') {
       e.preventDefault?.();
-      return openLinkDialog();
+      return openLinkMenu();
     }
     // ⌘/Ctrl+Enter with the caret inside a link opens it (code: leaves the block, below).
     if (key === 'Enter' && (ne.metaKey || ne.ctrlKey) && !ne.shiftKey && !ne.altKey && type !== 'code') {

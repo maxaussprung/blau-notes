@@ -2,7 +2,7 @@
  * Keyboard focus helpers for the editor's dialogs and menus (web; no-ops elsewhere).
  * react-native-web's Modal returns focus to whatever was focused when its trap mounted – with an
  * autoFocus field inside that is the field itself, so focus fell to <body> on close: the editor
- * puts it back itself (PageEditor's restoreFocus, LinkDialog's cancel, SelectionBar's onRefocus).
+ * puts it back itself (PageEditor's restoreFocus, SelectionBar's onRefocus).
  */
 import { useEffect } from 'react';
 import { Platform } from 'react-native';

@@ -1,14 +1,15 @@
 /**
- * Link UI: the page picker shown while typing `[[` / `@`, and the ⌘/Ctrl+K dialog (also "Link…" in the
- * block menu and the phone toolbar) that takes a URL or a page search. Both insert Markdown through
- * the model: `[text](https://…)` or `[Title](page:<id>)`.
+ * Link UI – one dropdown under the block: while typing `[[` / `@` it picks a page; for ⌘/Ctrl+K (also
+ * "Link…" in the block menu, the selection toolbar and the phone toolbar) it has a field on top that
+ * takes a URL or a page search. Both insert Markdown through the model: `[text](https://…)` or
+ * `[Title](page:<id>)`.
  */
-import React, { useRef, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import React, { ReactNode, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { addSubpage, getBlock, pageHref, searchPages, wrapLink } from '@/data/model';
 import { asLooseUrl } from '@/lib/links';
 import { Theme, useTheme } from '@/ui/theme';
-import { useFocusOnOpen } from './focus';
+import { afterModalsClose } from './focus';
 
 export type LinkOption =
   | { kind: 'url'; href: string }
@@ -93,11 +94,27 @@ function OptionIcon({ o, t }: { o: LinkOption; t: Theme }) {
   );
 }
 
-/** Dropdown under a block while typing `[[query` or `@query`. */
-export function PagePicker({ options, active, onPick, onHover }: { options: LinkOption[]; active: number; onPick: (o: LinkOption) => void; onHover: (i: number) => void }) {
+/**
+ * The dropdown's one look (for `[[` / `@` and for ⌘K): a header, an optional field, the options.
+ * Web: a click in it must not move keyboard focus (out of the block's text, or the field) before the pick.
+ */
+export function LinkMenu({
+  header, options, active, onPick, onHover, empty, input, rootRef,
+}: {
+  header: string;
+  options: LinkOption[];
+  active: number;
+  onPick: (o: LinkOption) => void;
+  onHover: (i: number) => void;
+  empty: string;
+  input?: ReactNode;
+  rootRef?: React.Ref<View>;
+}) {
   const t = useTheme();
   return (
     <View
+      ref={rootRef}
+      {...({ onMouseDown: (e: any) => e.target?.tagName !== 'INPUT' && e.preventDefault() } as any)}
       style={{
         marginTop: 4,
         backgroundColor: t.card,
@@ -112,10 +129,16 @@ export function PagePicker({ options, active, onPick, onHover }: { options: Link
         elevation: 3,
       }}
     >
-      <Text style={{ color: t.muted, fontSize: 11, fontWeight: '600', paddingHorizontal: 10, paddingTop: 2, paddingBottom: 4 }}>LINK TO PAGE</Text>
-      <LinkOptionsList options={options} active={active} onPick={onPick} onHover={onHover} empty="Type to search pages" />
+      <Text style={{ color: t.muted, fontSize: 11, fontWeight: '600', paddingHorizontal: 10, paddingTop: 2, paddingBottom: 4 }}>{header}</Text>
+      {input}
+      <LinkOptionsList options={options} active={active} onPick={onPick} onHover={onHover} empty={empty} />
     </View>
   );
+}
+
+/** Dropdown under a block while typing `[[query` or `@query`. */
+export function PagePicker(p: { options: LinkOption[]; active: number; onPick: (o: LinkOption) => void; onHover: (i: number) => void }) {
+  return <LinkMenu header="LINK TO PAGE" empty="Type to search pages" {...p} />;
 }
 
 /** What ⌘K edits: a text (block or table cell), the selection, and how to write the result back. */
@@ -123,108 +146,150 @@ export type LinkTarget = {
   text: string;
   start: number;
   end: number;
-  /** Where "New page" puts the sub-page block: after this block, on its page. */
+  /** Where "New page" puts the sub-page block: after this block, on its page. The menu shows under it. */
   afterBlockId: string;
   apply: (text: string, caret: number) => void;
 };
 
-/** ⌘/Ctrl+K: paste a URL or search pages; wraps the selection (or inserts the link at the caret). */
-export function LinkDialog({ target, onClose }: { target: LinkTarget | null; onClose: () => void }) {
+const web = Platform.OS === 'web' && typeof document !== 'undefined';
+
+/**
+ * ⌘/Ctrl+K: the link dropdown with a field on top – paste a URL or search pages; wraps the selection
+ * (or inserts the link at the caret). Esc puts the caret and selection back; a press outside just closes.
+ */
+export function LinkPrompt({ target, onClose }: { target: LinkTarget; onClose: () => void }) {
   const t = useTheme();
   const [query, setQueryState] = useState('');
   const [active, setActive] = useState(0);
-  const [seen, setSeen] = useState<LinkTarget | null>(null);
-  if (target !== seen) {
-    // A new ⌘K starts empty (state reset during render, no effect).
-    setSeen(target);
-    setQueryState('');
-    setActive(0);
-  }
   const setQuery = (q: string) => {
     setQueryState(q);
     setActive(0);
   };
-  const options = target ? linkOptions(query, { url: true, create: true }) : [];
-  const selected = target ? target.text.slice(Math.min(target.start, target.end), Math.max(target.start, target.end)) : '';
-
+  const options = linkOptions(query, { url: true, create: true });
   const inputRef = useRef<any>(null);
-  // Focus the field once the dialog is up (autoFocus alone lost the race with the block's blur).
-  useFocusOnOpen(!!target, () => inputRef.current, [target]);
-
-  /** Esc / tap outside: close and put the caret (and selection) back where ⌘K was pressed. */
-  const cancelled = useRef<LinkTarget | null>(null);
-  const cancel = () => {
-    const tg = target;
-    if (tg && cancelled.current === tg) return; // Esc keydown, then the Modal's own Esc keyup
-    cancelled.current = tg;
+  const rootRef = useRef<any>(null);
+  /** Closed already (pick, Esc, press outside): later blurs and keys do nothing. */
+  const done = useRef(false);
+  const close = () => {
+    if (done.current) return false;
+    done.current = true;
     onClose();
-    if (tg) setTimeout(() => tg.apply(tg.text, tg.end), 30);
+    return true;
+  };
+
+  useEffect(() => {
+    if (!web) return;
+    // Focus the field once it's up – from the block menu only after that modal is gone (it traps focus).
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    afterModalsClose(() => {
+      for (const ms of [0, 60, 200]) {
+        timers.push(
+          setTimeout(() => {
+            const el = inputRef.current as HTMLElement | null;
+            if (done.current || !el) return;
+            if (document.activeElement !== el) el.focus({ preventScroll: true });
+            if (!ms) (rootRef.current as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' });
+          }, ms),
+        );
+      }
+    });
+    // A press outside the menu closes it; focus goes wherever that press puts it.
+    const onDown = (e: PointerEvent) => {
+      const root = rootRef.current as HTMLElement | null;
+      if (root && !root.contains(e.target as Node)) close();
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => {
+      timers.forEach(clearTimeout);
+      window.removeEventListener('pointerdown', onDown, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Esc: close and put the caret and selection back where ⌘K was pressed. */
+  const cancel = () => {
+    if (!close()) return;
+    const tg = target;
+    const [a, b] = [Math.min(tg.start, tg.end), Math.max(tg.start, tg.end)];
+    setTimeout(() => {
+      tg.apply(tg.text, tg.end);
+      if (!web || a === b) return;
+      setTimeout(() => {
+        const el = document.activeElement as HTMLTextAreaElement | null;
+        if (el?.setSelectionRange && el.value === tg.text) el.setSelectionRange(a, b);
+      }, 60);
+    }, 30);
   };
 
   const choose = (o: LinkOption | undefined) => {
-    if (!target || !o) return;
+    if (!o || done.current) return;
     const link = optionHref(o, target.afterBlockId);
-    onClose();
+    close();
     if (!link) return;
     const r = wrapLink(target.text, target.start, target.end, link.href, link.label);
-    // After the dialog is gone: closing it hands focus back, which would undo our refocus.
+    // After the menu (and its focused field) is gone, so the block / cell keeps the focus.
     setTimeout(() => target.apply(r.text, r.caret), 30);
   };
 
+  const input = (
+    <TextInput
+      ref={inputRef}
+      autoFocus
+      value={query}
+      onChangeText={setQuery}
+      placeholder="Search pages or paste a link"
+      accessibilityLabel="Search pages or paste a link"
+      accessibilityHint="Arrow keys choose, Enter or Tab links, Escape cancels"
+      placeholderTextColor={t.faint}
+      autoCapitalize="none"
+      autoCorrect={false}
+      keyboardType={Platform.OS === 'ios' ? 'web-search' : 'default'}
+      returnKeyType="go"
+      submitBehavior="submit"
+      onSubmitEditing={() => choose(options[active])}
+      // Native: a tap elsewhere on the page ends it (taps on the options keep the field focused).
+      onBlur={web ? undefined : () => close()}
+      onKeyPress={(e: any) => {
+        const key = e.nativeEvent.key;
+        if (key === 'ArrowDown' || key === 'ArrowUp') {
+          e.preventDefault?.();
+          const n = Math.max(1, options.length);
+          setActive((i) => (i + (key === 'ArrowDown' ? 1 : n - 1)) % n);
+        } else if (key === 'Tab' && !e.nativeEvent.shiftKey) {
+          e.preventDefault?.();
+          choose(options[active]);
+        } else if (key === 'Escape') {
+          e.preventDefault?.();
+          cancel();
+        }
+      }}
+      style={[
+        {
+          color: t.text,
+          fontSize: 15,
+          marginHorizontal: 6,
+          marginBottom: 4,
+          paddingVertical: 6,
+          paddingHorizontal: 8,
+          borderWidth: 1,
+          borderColor: t.border,
+          borderRadius: 6,
+        },
+        web ? ({ outlineStyle: 'none' } as any) : null,
+      ]}
+    />
+  );
+
   return (
-    <Modal visible={!!target} transparent animationType="none" onRequestClose={cancel}>
-      <Pressable onPress={cancel} tabIndex={-1} style={{ flex: 1, backgroundColor: t.overlay, padding: 16, paddingTop: Platform.OS === 'web' ? '12%' : 80 } as any}>
-        <Pressable
-          onPress={() => {}}
-          tabIndex={-1}
-          accessibilityRole="dialog"
-          accessibilityLabel="Link"
-          style={{ backgroundColor: t.card, borderRadius: 12, width: '100%', maxWidth: 440, maxHeight: '80%', alignSelf: 'center', overflow: 'hidden' }}
-        >
-          <View style={{ padding: 12, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: t.border }}>
-            <Text style={{ color: t.muted, fontSize: 12, marginBottom: 6 }} numberOfLines={1}>
-              {selected.trim() ? `Link “${selected.replace(/\s+/g, ' ').trim()}” to…` : 'Insert link'}
-            </Text>
-            <TextInput
-              ref={inputRef}
-              autoFocus
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Paste a link or search pages"
-              placeholderTextColor={t.faint}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType={Platform.OS === 'ios' ? 'web-search' : 'default'}
-              returnKeyType="go"
-              onSubmitEditing={() => choose(options[active])}
-              onKeyPress={(e: any) => {
-                const key = e.nativeEvent.key;
-                if (key === 'ArrowDown' || key === 'ArrowUp') {
-                  e.preventDefault?.();
-                  const n = Math.max(1, options.length);
-                  setActive((i) => (i + (key === 'ArrowDown' ? 1 : n - 1)) % n);
-                } else if (key === 'Escape') {
-                  e.preventDefault?.();
-                  cancel();
-                }
-              }}
-              style={[
-                { color: t.text, fontSize: 16, paddingVertical: 8, paddingHorizontal: 10, borderWidth: 1, borderColor: t.border, borderRadius: 8 },
-                Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null,
-              ]}
-            />
-          </View>
-          <ScrollView keyboardShouldPersistTaps="handled" style={{ paddingVertical: 4 }}>
-            <LinkOptionsList
-              options={options}
-              active={active}
-              onPick={choose}
-              onHover={setActive}
-              empty={query.trim() ? 'No matching pages' : 'Type to search pages'}
-            />
-          </ScrollView>
-        </Pressable>
-      </Pressable>
-    </Modal>
+    <LinkMenu
+      rootRef={rootRef}
+      header="LINK"
+      input={input}
+      options={options}
+      active={active}
+      onPick={choose}
+      onHover={setActive}
+      empty={query.trim() ? 'No matching pages' : 'Type to search pages'}
+    />
   );
 }

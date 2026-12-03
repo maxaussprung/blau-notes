@@ -10,16 +10,16 @@ import {
 import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
 import { SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
-import { setHistoryMenuHandler } from '@/lib/desktop';
+import { setHistoryMenuHandler, webData } from '@/lib/desktop';
 import { useShell } from '@/ui/shell';
 import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
-import { BlockRow } from './BlockRow';
+import { BlockRow, INDENT } from './BlockRow';
 import { FocusRequest, focusReq, indent, lastSelection, moveBlocksBy } from './editor';
 import { afterModalsClose, tabbables, tabFrom } from './focus';
 import { tableCell, tableLinkTarget } from './TableBlock';
 import { EditorApi, EditorContext } from './EditorContext';
-import { LinkDialog, LinkTarget } from './LinkPicker';
+import { LinkPrompt, LinkTarget } from './LinkPicker';
 import { FORMAT_BUTTONS, type FormatAction, formatTarget, useFormatSelection } from './formatting';
 import { SelectionToolbar } from './SelectionToolbar';
 import { redo, setUndoFocusSource, startUndo, undo } from './undo';
@@ -169,7 +169,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   //  - with a selection: ↑/↓ move it, Shift+↑/↓ extend it, Enter edits, Backspace/Delete → Trash, Esc clears
   useEffect(() => {
     if (Platform.OS !== 'web') return;
-    const modalOpen = () => !!document.querySelector('[aria-modal="true"]');
+    // The ⌘K link dropdown counts too: its field keeps its own keys (undo, Esc, ⌘.).
+    const modalOpen = () => !!document.querySelector('[aria-modal="true"], [data-linkmenu]');
     const typing = () => {
       const a = document.activeElement as HTMLElement | null;
       if (a === catcher.current) return false;
@@ -981,7 +982,15 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
             </View>
             <View ref={rowsRef}>
               {blockIds.map((id) => (
-                <BlockRow key={id} id={id} number={numbers[id] ?? 0} containerWidth={contentWidth} />
+                <React.Fragment key={id}>
+                  <BlockRow id={id} number={numbers[id] ?? 0} containerWidth={contentWidth} />
+                  {linkTarget?.afterBlockId === id && (
+                    // ⌘/Ctrl+K / "Link…": the link dropdown, in the page right under its block (or table).
+                    <View {...webData({ linkmenu: '' })} style={{ paddingLeft: (getBlock(id)?.indent ?? 0) * INDENT, marginBottom: 4 }}>
+                      <LinkPrompt target={linkTarget} onClose={() => setLinkTarget(null)} />
+                    </View>
+                  )}
+                </React.Fragment>
               ))}
               {ghost && <DragGhost id={ghost.id} top={ghost.top} count={ghost.count} />}
               {dropLineY !== null && (
@@ -1070,7 +1079,6 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
           selectBlock(id, 'only');
         }}
       />
-      <LinkDialog target={linkTarget} onClose={() => setLinkTarget(null)} />
       {Platform.OS === 'web' && isWide && <SelectionToolbar />}
     </EditorContext.Provider>
   );

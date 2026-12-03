@@ -9,7 +9,7 @@ export type EditorApi = {
   getFocusId: () => string | undefined;
   setFocus: (f: FocusRequest | null) => void;
   openMenu: (blockId: string) => void;
-  /** ⌘/Ctrl+K dialog: link the target's selection to a URL or a page. */
+  /** ⌘/Ctrl+K link dropdown (under the target block): link the target's selection to a URL or a page. */
   openLink: (target: LinkTarget) => void;
   /** "Link…" from the block menu / phone toolbar: the block's last selection. */
   openBlockLink: (blockId: string) => void;
