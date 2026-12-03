@@ -38,6 +38,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "tauri": "tauri",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
     "test:paste": "node --experimental-strip-types --no-warnings scripts/check-paste-markdown.ts && node --experimental-strip-types --no-warnings scripts/check-paste-html.ts",
