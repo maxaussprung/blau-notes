@@ -173,7 +173,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       },
       { keys: [k('Mod', '.')], does: 'Table menu: add / delete row or column, header row, link' },
       { keys: [k('Mod', 'K')], does: 'Link the selected text in a cell', note: 'Also table menu → Link… (phone: 🔗 in the toolbar).' },
-      { type: ['[[', '@'], does: 'In a cell: link to a page', note: 'Same picker as in blocks: ↑ ↓, Enter or Tab, Esc; “New page …” creates a sub-page here.' },
+      { type: ['[[', '@'], does: 'In a cell: link to a page', note: 'Same picker as in blocks: ↑ ↓, Enter or Tab, Esc. “New page …” creates a sub-page below the table – linked with [[, just the page with @.' },
     ],
   },
   {
@@ -181,7 +181,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'Links',
     items: [
       { keys: [k('Mod', 'K')], does: 'Link the selected text, or insert a link', note: 'Paste a URL or search pages. Not in code blocks. Phone: 🔗 in the toolbar.' },
-      { type: ['[[', '@'], does: 'Link to a page: pick with ↑ ↓ and Enter or Tab, Esc to dismiss', note: '“New page …” creates a sub-page here and links it.' },
+      { type: ['[[', '@'], does: 'Link to a page: pick with ↑ ↓ and Enter or Tab, Esc to dismiss', note: '“New page …”: with [[ creates a sub-page and links it; with @ just creates the page (alone on a line, this block becomes it).' },
       { action: 'Paste a URL over selected text', does: 'Turns the text into a link' },
       { type: ['https://…', 'www.…'], does: 'Shown as a link, text unchanged' },
       { keys: [k('Enter'), k('Space')], does: 'Open the focused link' },

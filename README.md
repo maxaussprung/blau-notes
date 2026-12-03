@@ -90,7 +90,8 @@ accept both names) and the blocks clipboard MIME type.
 - **Links** – ⌘/Ctrl+K (phone: 🔗 in the toolbar, or block menu → Link…) links the selected text, or inserts a link:
   paste a URL or search pages. Pasting a URL over selected text links it; bare `https://…` / `www.…` addresses show
   as links without changing the text. **Page links** – type `[[` or `@` to pick any page in any space (arrows / Enter /
-  Esc, or tap), or "New page …" to create a sub-page here and link it. Stored as `[Title](page:<pageId>)` (kept in
+  Esc, or tap). "New page …" from `[[` creates a sub-page here and links it; from `@` it only creates the page (on a
+  line of its own the block becomes the page, in a sentence the name stays as text and the page goes below). Stored as `[Title](page:<pageId>)` (kept in
   copy, export and backups); a link never owns its page – only a sub-page block does. It shows the page's current
   title with 📄, struck through when the page is in the Trash, "Deleted page" once it's gone. The bottom of a page
   lists the live pages **linked from** it (backlinks). Parsing lives in `src/lib/links.ts` (`npm run test:links`).
