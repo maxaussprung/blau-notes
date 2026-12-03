@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useCallback, useSyncExternalStore } from 'react';
-import { Text, TextStyle } from 'react-native';
+import { Platform, Text, TextStyle } from 'react-native';
 import { pageLinkState } from '@/data/model';
 import { store } from '@/data/store';
 import { openUrl } from './openUrl';
@@ -55,8 +55,11 @@ function PageLink({ pageId, theme }: { pageId: string; theme: Theme }) {
       style={{
         color: trashed ? theme.muted : theme.text,
         fontWeight: '500',
+        // Like a web link, but quieter: the page's title in text colour with a light blue underline.
+        // (A sub-page block in the tree is the page itself; this is only a reference to it.)
         textDecorationLine: trashed ? 'line-through' : 'underline',
-        textDecorationColor: theme.border,
+        textDecorationColor: trashed ? theme.border : theme.linkUnderline,
+        ...(Platform.OS === 'web' ? ({ textUnderlineOffset: '3px', textDecorationThickness: '1.5px' } as object) : null),
       } as TextStyle}
     >
       <Text style={{ fontSize: 13, textDecorationLine: 'none' }}>{'📄 '}</Text>

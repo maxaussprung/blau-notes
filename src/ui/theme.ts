@@ -11,6 +11,7 @@ const light = {
   active: '#e8e8e5',
   accent: '#2073d2', // 4.7:1 with white text / as text on bg
   accentSoft: '#e7f1fb',
+  linkUnderline: '#9fc4ec', // light blue underline of links to pages
   onAccent: '#ffffff', // text and ✓ on accent fills
   onSpace: '#ffffff', // letter and ✓ on space-colour fills
   codeBg: '#f4f4f2',
@@ -35,6 +36,7 @@ const dark: typeof light = {
   active: '#333333',
   accent: '#529cca',
   accentSoft: '#1f3445',
+  linkUnderline: '#3f6f93',
   onAccent: '#191919', // dark text on the light dark-mode blue (5.8:1)
   onSpace: '#191919',
   codeBg: '#262626',
