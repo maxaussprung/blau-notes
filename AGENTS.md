@@ -68,7 +68,7 @@ Max reports through GitHub Issues (the in-app Feedback form) and reads a digest 
   must be verified.
 - Every batch ends with a digest: **Shipped** · **Decided on my own** · **Needs you**.
 
-### Non-goals (draft – Max corrects)
+### Non-goals (confirmed by Max, 2026-12-03)
 
 Refuse or ask, even when an issue requests it:
 
