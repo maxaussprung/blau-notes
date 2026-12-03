@@ -15,6 +15,7 @@ import { store } from '@/data/store';
 import { liveRepair } from '@/data/sync';
 import { blocksToMarkdown, readBlocks } from '@/editor/clipboard';
 import * as E from '@/editor/editor';
+import { splitOnInput } from '@/editor/keys';
 import * as D from '@/lib/dueDate';
 import { looksLikeMarkdownTable, parseMarkdownTable } from '@/lib/markdownTable';
 import { parseMarkdown } from '@/lib/pasteMarkdown';
@@ -437,6 +438,26 @@ async function assertions() {
     M.moveBlockToPage(b, s2.rootPageId);
     ok('moveBlockToPage: trashed target rejected', M.getBlock(b)!.pageId === P);
     ok('moveBlocksToPage: trashed target rejected', !M.moveBlocksToPage([b], s2.rootPageId));
+  }
+  // #11 soft line breaks (Shift+Enter): kept in the block; Enter splits only where it's typed
+  {
+    const { rootPageId: Q } = M.createSpace('soft');
+    const a = M.addBlock(Q, undefined, { type: 'bullet', text: 'one\ntwo' });
+    const enter = (id: string, prev: string, value: string, caret: number) => E.splitLines(id, splitOnInput(prev, value, { caret })!);
+    const f = enter(a, 'one\ntwo', 'one\ntwo\n', 8)!;
+    eq('soft break: Enter at the end keeps it, new item below', [texts(Q), M.getBlock(f.id)?.type, f.caret], [['one\ntwo', ''], 'bullet', 0]);
+    M.updateBlock(f.id, { text: 'x\ny' });
+    enter(f.id, 'x\ny', 'x\n\ny', 2);
+    eq('soft break: Enter right before it moves it to the new block', texts(Q), ['one\ntwo', 'x', '\ny']);
+    const e = M.addBlock(Q, undefined, { type: 'bullet', text: '' });
+    E.splitLines(e, splitOnInput('', '\n', { caret: 1 })!);
+    eq('Enter on an empty item still ends the list', [M.getBlock(e)?.type, M.getBlock(e)?.text, M.liveBlockIds(Q).length], ['text', '', 4]);
+    const types = ['text', 'h2', 'bullet', 'numbered', 'todo', 'quote'] as const;
+    const blocks = types.map((type, i) => ({ type, text: `${type} a\n${type} b`, indent: i % 2, ...(type === 'todo' ? { checked: true } : {}) }));
+    eq('soft break: Markdown copy → paste round-trips', parseMarkdown(blocksToMarkdown(blocks)), blocks);
+    const task = { type: 'task' as const, text: 'pay\nrent', indent: 0, checked: false, due: '2026-12-08' };
+    eq('soft break: to-do with due date round-trips', parseMarkdown(blocksToMarkdown([task])), [task]);
+    eq('soft break: text keeps it in the store', M.getBlock(a)?.text, 'one\ntwo'); // the backup round trip below covers it too
   }
   // backup round trip keeps everything (incl. page links)
   {

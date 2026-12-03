@@ -56,11 +56,16 @@ export function linkAt(text: string, caret: number): string | null {
   return null;
 }
 
-/** Called when the text of a block contains line breaks (Enter or a multi-line paste). */
-export function splitLines(id: string, value: string): FocusRequest | null {
+/**
+ * Enter or a multi-line paste: the block keeps the first text, each further one becomes a block below.
+ * `lines` as an array (see splitOnInput in ./keys) keeps soft line breaks (Shift+Enter) inside a text;
+ * a string is split at every line break.
+ */
+export function splitLines(id: string, lines: string | string[]): FocusRequest | null {
   const b = getBlock(id);
   if (!b) return null;
-  const parts = value.split('\n');
+  const parts = typeof lines === 'string' ? lines.split('\n') : lines;
+  if (!parts.length) return null;
   const [first, ...rest] = parts;
 
   // Enter on an empty list item ends the list instead of creating another item.
