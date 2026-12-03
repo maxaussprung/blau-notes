@@ -1,12 +1,13 @@
 /**
- * Backups: a single self-contained JSON file with all notes (spaces, pages, blocks, table cells)
- * and – on iOS/Android – the image files, embedded as base64.
+ * Backups: a zip file (src/lib/backupZip.ts) holding one self-contained JSON document with all notes (spaces, pages,
+ * blocks, table cells) and – on iOS/Android – the image files, embedded as base64. Older plain .json backups still import.
  *
  * Import can MERGE (add missing rows, keep whichever version of a row is newer) or REPLACE
  * everything (after automatically backing up the current data first).
  */
 import { Platform } from 'react-native';
 import * as io from '@/lib/backupIO';
+import { readBackupFile, zipBackup } from '@/lib/backupZip';
 import { isDateKey } from '@/lib/dueDate';
 import { localStore } from './local';
 import { BlockType, MAX_INDENT, repairTree } from './model';
@@ -51,7 +52,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 export function backupFileName(kind: 'auto' | 'manual' | 'before-import', d = new Date()) {
-  return `blau-notes-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
+  return `blau-notes-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
 }
 
 export async function createBackup(): Promise<Backup> {
@@ -202,7 +203,7 @@ export async function importBackup(b: Backup, mode: 'merge' | 'replace'): Promis
   let safetyBackup: string | undefined;
   if (mode === 'replace') {
     const current = await createBackup();
-    const res = await io.saveSafetyBackup(JSON.stringify(current), backupFileName('before-import'));
+    const res = await io.saveSafetyBackup(zipBackup(JSON.stringify(current)), backupFileName('before-import'));
     if (!res.ok) throw new Error(`Could not save a backup of the current notes first (${res.reason}). Nothing was changed.`);
     safetyBackup = res.location;
   }
@@ -237,7 +238,7 @@ export async function importBackup(b: Backup, mode: 'merge' | 'replace'): Promis
 
 export async function exportBackup() {
   const b = await createBackup();
-  return io.exportFile(JSON.stringify(b, null, 1), backupFileName('manual'));
+  return io.exportFile(zipBackup(JSON.stringify(b, null, 1)), backupFileName('manual'));
 }
 
 function recordBackup(location: string) {
@@ -253,7 +254,7 @@ function recordBackup(location: string) {
 /** Write a backup into the backup folder now. */
 export async function backUpNow(): Promise<{ ok: true; location: string } | { ok: false; reason: string }> {
   const b = await createBackup();
-  const res = await io.writeToBackupFolder(JSON.stringify(b), backupFileName('auto'), KEEP_AUTO_BACKUPS);
+  const res = await io.writeToBackupFolder(zipBackup(JSON.stringify(b)), backupFileName('auto'), KEEP_AUTO_BACKUPS);
   if (res.ok) recordBackup(res.location);
   else localStore.setValue('backupDue', true);
   return res;
@@ -277,6 +278,10 @@ export async function runDailyBackup() {
 export const backupFolderKind = io.folderKind;
 export const chooseBackupFolder = io.chooseFolder;
 export const allowBackupFolder = io.requestFolderPermission;
-export const pickBackupText = io.pickFile;
+/** Let the user pick a backup file (.zip, or an older .json) and return its JSON text; null if cancelled. */
+export async function pickBackupText(): Promise<string | null> {
+  const bytes = await io.pickFile();
+  return bytes === null ? null : readBackupFile(bytes);
+}
 export const isNative = Platform.OS !== 'web';
 export const backupFolderLabel = io.currentFolderLabel;

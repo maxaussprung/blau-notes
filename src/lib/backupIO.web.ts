@@ -4,7 +4,7 @@
 //  - Other browsers: no folder access – backups are downloaded instead.
 import * as DocumentPicker from 'expo-document-picker';
 import type { Backup } from '@/data/backup';
-import { isAutoBackupName } from './backupNames';
+import { autoBackupsToPrune } from './backupNames';
 import { APP_NAME } from '@/config';
 import { localStore } from '@/data/local';
 import { isDesktopApp } from './openUrl';
@@ -47,8 +47,8 @@ async function setHandle(handle: any) {
 
 // ---------- helpers ----------
 
-function download(json: string, name: string) {
-  const blob = new Blob([json], { type: 'application/json' });
+function download(data: Uint8Array, name: string) {
+  const blob = new Blob([data as Uint8Array<ArrayBuffer>], { type: 'application/zip' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = name;
@@ -61,21 +61,16 @@ const join = (dir: string, name: string) => `${dir.replace(/[\\/]+$/, '')}/${nam
 
 async function pruneDesktop(dir: string, keep: number) {
   const entries: { name: string; isFile: boolean }[] = await tauri().fs.readDir(dir);
-  const autos = entries
-    .filter((e) => e.isFile && isAutoBackupName(e.name))
-    .map((e) => e.name)
-    .sort()
-    .reverse();
-  for (const name of autos.slice(keep)) await tauri().fs.remove(join(dir, name));
+  const names = entries.filter((e) => e.isFile).map((e) => e.name);
+  for (const name of autoBackupsToPrune(names, keep)) await tauri().fs.remove(join(dir, name));
 }
 
 async function pruneBrowser(handle: any, keep: number) {
   const names: string[] = [];
   for await (const [name, entry] of handle.entries()) {
-    if (entry.kind === 'file' && isAutoBackupName(name)) names.push(name);
+    if (entry.kind === 'file') names.push(name);
   }
-  names.sort().reverse();
-  for (const name of names.slice(keep)) await handle.removeEntry(name);
+  for (const name of autoBackupsToPrune(names, keep)) await handle.removeEntry(name);
 }
 
 // ---------- API (same shape as backupIO.ts) ----------
@@ -145,11 +140,11 @@ export async function chooseFolder(): Promise<string | null> {
   return null;
 }
 
-export async function writeToBackupFolder(json: string, name: string, keep: number): Promise<Result> {
+export async function writeToBackupFolder(data: Uint8Array, name: string, keep: number): Promise<Result> {
   if (folderKind === 'desktop') {
     const dir = desktopDir();
     if (!dir) return { ok: false, reason: 'no backup folder chosen' };
-    await tauri().fs.writeTextFile(join(dir, name), json);
+    await tauri().fs.writeFile(join(dir, name), data);
     await pruneDesktop(dir, keep).catch(() => {});
     return { ok: true, location: dir };
   }
@@ -159,7 +154,7 @@ export async function writeToBackupFolder(json: string, name: string, keep: numb
     if ((await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') return { ok: false, reason: 'folder permission needed' };
     const file = await handle.getFileHandle(name, { create: true });
     const w = await file.createWritable();
-    await w.write(json);
+    await w.write(data);
     await w.close();
     await pruneBrowser(handle, keep).catch(() => {});
     return { ok: true, location: handle.name };
@@ -167,36 +162,39 @@ export async function writeToBackupFolder(json: string, name: string, keep: numb
   return { ok: false, reason: 'this browser cannot write to folders' };
 }
 
-export async function exportFile(json: string, name: string): Promise<Result> {
+export async function exportFile(data: Uint8Array, name: string): Promise<Result> {
   if (folderKind === 'desktop') {
     const path = await tauri().dialog.save({
       title: 'Save backup',
       defaultPath: desktopDir() ? join(desktopDir(), name) : name,
-      filters: [{ name: `${APP_NAME} backup`, extensions: ['json'] }],
+      filters: [{ name: `${APP_NAME} backup`, extensions: ['zip'] }],
     });
     if (!path) return { ok: false, reason: 'cancelled' };
-    await tauri().fs.writeTextFile(String(path), json);
+    await tauri().fs.writeFile(String(path), data);
     return { ok: true, location: String(path) };
   }
-  download(json, name);
+  download(data, name);
   return { ok: true, location: 'Downloads' };
 }
 
 /** Before "Replace": keep the current notes somewhere safe. */
-export async function saveSafetyBackup(json: string, name: string): Promise<Result> {
+export async function saveSafetyBackup(data: Uint8Array, name: string): Promise<Result> {
   if (await backupFolderReady()) {
-    const res = await writeToBackupFolder(json, name, Number.MAX_SAFE_INTEGER);
+    const res = await writeToBackupFolder(data, name, Number.MAX_SAFE_INTEGER);
     if (res.ok) return { ok: true, location: `${res.location}/${name}` };
   }
-  if (folderKind === 'desktop') return exportFile(json, name);
-  download(json, name);
+  if (folderKind === 'desktop') return exportFile(data, name);
+  download(data, name);
   return { ok: true, location: `Downloads/${name}` };
 }
 
-export async function pickFile(): Promise<string | null> {
-  const res = await DocumentPicker.getDocumentAsync({ type: ['application/json', '.json'] });
+/** The picked backup file's bytes (.zip, or an older .json); null if cancelled. */
+export async function pickFile(): Promise<Uint8Array | null> {
+  const res = await DocumentPicker.getDocumentAsync({
+    type: ['.zip', 'application/zip', 'application/x-zip-compressed', '.json', 'application/json'],
+  });
   if (res.canceled || !res.assets?.length) return null;
   const asset: any = res.assets[0];
-  if (asset.file?.text) return asset.file.text();
-  return (await fetch(asset.uri)).text();
+  const buf: ArrayBuffer = asset.file?.arrayBuffer ? await asset.file.arrayBuffer() : await (await fetch(asset.uri)).arrayBuffer();
+  return new Uint8Array(buf);
 }
