@@ -989,7 +989,12 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
                 />
               )}
             </View>
-            <Pressable onPress={clickBelow} style={{ flexGrow: 1, minHeight: 160 }} accessibilityLabel="Add a block" />
+            <Pressable
+              onPress={clickBelow}
+              // A click here starts typing in a block below: an I-beam, not a hand.
+              style={[{ flexGrow: 1, minHeight: 160 }, Platform.OS === 'web' ? ({ cursor: 'text' } as any) : null]}
+              accessibilityLabel="Add a block"
+            />
             <Backlinks pageId={pageId} />
           </View>
           {marquee && (

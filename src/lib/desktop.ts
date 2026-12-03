@@ -1,8 +1,9 @@
+import { Platform } from 'react-native';
 import { isDesktopApp } from './openUrl';
 
 /**
- * Desktop app (Tauri) only: native window chrome and feel. The browser web version and phones
- * never run any of this.
+ * Desktop app (Tauri): native window chrome and feel. Phones never run any of this; the browser web
+ * version only shares the mouse pointer rules (installCursorStyles).
  */
 
 /** macOS desktop app: the title bar is an overlay, the traffic lights sit in the sidebar. */
@@ -19,23 +20,40 @@ export const webData = (dataSet: Record<string, string> | undefined) => (dataSet
 /** dataSet for a View that drags the window (only clicks on the View itself, not its children). */
 export const dragRegion = isMacDesktopApp ? { tauriDragRegion: '' } : undefined;
 
-/** dataSet for block text: stays selectable, with a text cursor. */
-export const selectableText = isDesktopApp ? { selectable: '' } : undefined;
+/** dataSet for block text: a text cursor (web and desktop), and stays selectable in the desktop app. */
+export const selectableText = Platform.OS === 'web' ? { selectable: '' } : undefined;
 
 /** dataSet for UI chrome (sidebar, header): no text selection. */
 export const chrome = isDesktopApp ? { chrome: '' } : undefined;
 
+/**
+ * Mouse pointers, web and desktop app alike: a hand over buttons and links, an I-beam over block
+ * text and fields, the arrow everywhere else (not an I-beam over every label, as a browser shows).
+ * Everything inherits its parent's pointer at zero specificity, so react-native-web's
+ * `cursor: pointer` on Pressables wins and reaches their children, and inline cursors (drag
+ * handle, image resize) win too. Block text sits inside a Pressable (tap to edit), hence the doubled
+ * attribute: it beats that Pressable's class; links inside it set their own pointer.
+ */
+const CURSOR_CSS = `
+body { cursor: default; }
+:where(body *:not(input, textarea, [contenteditable]:not([contenteditable="false"]))) { cursor: inherit; }
+[data-selectable][data-selectable] { cursor: text; }
+`;
+
 const CSS = `
 html, body { overscroll-behavior: none; }
-/* Arrow cursor like native apps; inline cursors (drag handle, resize) still win. */
-body *:not(input, textarea, [contenteditable], [style*="cursor"], [data-selectable], [data-selectable] *) {
-  cursor: default !important;
-}
-[data-selectable], [data-selectable] * { cursor: text !important; }
 /* No text selection on chrome; block text and fields stay selectable. */
 [data-chrome], [role="button"] { -webkit-user-select: none; user-select: none; }
 [data-selectable], input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
 `;
+
+/** Mouse pointer rules (web and desktop app). Call once at startup. */
+export function installCursorStyles() {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+  const style = document.createElement('style');
+  style.textContent = CURSOR_CSS;
+  document.head.appendChild(style);
+}
 
 const TEXT_TARGET = 'input, textarea, [contenteditable]:not([contenteditable="false"]), [data-selectable]';
 

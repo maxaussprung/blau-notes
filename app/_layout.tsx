@@ -10,7 +10,7 @@ import { indexes, store } from '@/data/store';
 import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
 import { getSyncConfig, startSync } from '@/data/sync';
 import * as backup from '@/data/backup';
-import { installDesktopFeel, onMenuAction } from '@/lib/desktop';
+import { installCursorStyles, installDesktopFeel, onMenuAction } from '@/lib/desktop';
 import { isDesktopApp } from '@/lib/openUrl';
 import { isApple, toggleShortcuts } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
@@ -26,6 +26,7 @@ const { runDailyBackup } = backup;
 // Development builds only: handles for manual testing from the browser console.
 if (__DEV__) (globalThis as any).__notesDev = { backup, store, localStore };
 
+installCursorStyles();
 installDesktopFeel();
 // Last few errors (in memory only) for "Include app info" in feedback.
 installErrorBuffer();
