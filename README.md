@@ -95,7 +95,8 @@ accept both names) and the blocks clipboard MIME type.
   title with 📄, struck through when the page is in the Trash, "Deleted page" once it's gone. The bottom of a page
   lists the live pages **linked from** it (backlinks). Parsing lives in `src/lib/links.ts` (`npm run test:links`).
 - **Backups** – Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder
-  (iOS: Files app → Blau Notes → Backups; desktop/Chromium: a folder you choose). Keeps the last 30.
+  (iOS: Files app → Blau Notes → Backups; desktop/Chromium: a folder you choose). Keeps the last 30. A backup is a
+  `.zip` holding one `blau-notes-backup.json` (the same JSON format as before); older plain `.json` backups still import.
 - **Trash** – deleting a block, sub-page or space moves it to the Trash; restoring brings it back in place with
   everything inside.
 - **Feedback** – a form for [GitHub Issues](https://github.com/maxaussprung/blau-notes/issues) (Feedback in the

@@ -3,7 +3,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { Backup } from '@/data/backup';
-import { isAutoBackupName } from './backupNames';
+import { autoBackupsToPrune } from './backupNames';
 
 type Rows = Record<string, Record<string, string | number | boolean>>;
 type Result = { ok: true; location: string } | { ok: false; reason: string };
@@ -42,35 +42,33 @@ export async function prepareImport(b: Backup): Promise<Backup['tables']> {
   return b.tables;
 }
 
-function writeFile(dir: Directory, name: string, json: string) {
+function writeFile(dir: Directory, name: string, data: Uint8Array) {
   const f = new File(dir, name);
   if (f.exists) f.delete();
   f.create();
-  f.writeSync(json);
+  f.writeSync(data);
   return f;
 }
 
-export async function exportFile(json: string, name: string): Promise<Result> {
-  const f = writeFile(backupDir(), name, json);
+export async function exportFile(data: Uint8Array, name: string): Promise<Result> {
+  const f = writeFile(backupDir(), name, data);
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(f.uri, { mimeType: 'application/json', dialogTitle: 'Save backup', UTI: 'public.json' });
+    await Sharing.shareAsync(f.uri, { mimeType: 'application/zip', dialogTitle: 'Save backup', UTI: 'public.zip-archive' });
   }
   return { ok: true, location: `${FOLDER_LABEL}/${name}` };
 }
 
-export async function saveSafetyBackup(json: string, name: string): Promise<Result> {
-  writeFile(backupDir(), name, json);
+export async function saveSafetyBackup(data: Uint8Array, name: string): Promise<Result> {
+  writeFile(backupDir(), name, data);
   return { ok: true, location: `${FOLDER_LABEL}/${name}` };
 }
 
-export async function writeToBackupFolder(json: string, name: string, keep: number): Promise<Result> {
+export async function writeToBackupFolder(data: Uint8Array, name: string, keep: number): Promise<Result> {
   const dir = backupDir();
-  writeFile(dir, name, json);
-  const autos = dir
-    .list()
-    .filter((e): e is File => e instanceof File && isAutoBackupName(e.name))
-    .sort((a, b) => b.name.localeCompare(a.name));
-  for (const old of autos.slice(keep)) old.delete();
+  writeFile(dir, name, data);
+  const files = dir.list().filter((e): e is File => e instanceof File);
+  const prune = new Set(autoBackupsToPrune(files.map((f) => f.name), keep));
+  for (const old of files) if (prune.has(old.name)) old.delete();
   return { ok: true, location: FOLDER_LABEL };
 }
 
@@ -89,8 +87,12 @@ export function currentFolderLabel() {
   return FOLDER_LABEL;
 }
 
-export async function pickFile(): Promise<string | null> {
-  const res = await DocumentPicker.getDocumentAsync({ type: ['application/json', 'public.json', '*/*'], copyToCacheDirectory: true });
+/** The picked backup file's bytes (.zip, or an older .json); null if cancelled. */
+export async function pickFile(): Promise<Uint8Array | null> {
+  const res = await DocumentPicker.getDocumentAsync({
+    type: ['application/zip', 'public.zip-archive', 'application/json', 'public.json', '*/*'],
+    copyToCacheDirectory: true,
+  });
   if (res.canceled || !res.assets?.length) return null;
-  return new File(res.assets[0].uri).text();
+  return new File(res.assets[0].uri).bytes();
 }
