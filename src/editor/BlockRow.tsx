@@ -19,6 +19,7 @@ import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
 import { isApple } from '@/lib/shortcuts';
 import { DueButton, DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
+import { BlockTypeIcon } from '@/ui/icons';
 import { mono, Theme, useTheme } from '@/ui/theme';
 import {
   applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, linkAt, nextTextBlock, prevTextBlock, splitLines,
@@ -147,7 +148,7 @@ function SlashMenu({ query, active, onPick, t }: { query: string; active: number
           }}
         >
           <View style={{ width: 30, height: 30, borderRadius: 5, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: t.text, fontSize: 13 }}>{o.icon}</Text>
+            <BlockTypeIcon type={o.type} size={16} color={t.text} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ color: t.text, fontSize: 14 }}>{o.label}</Text>

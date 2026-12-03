@@ -5,7 +5,7 @@ import { updateBlock } from '@/data/model';
 import {
   addDays, dateKey, describeDue, DueStatus, dueStatus, formatDue, fromKey, isDateKey, MONTH_NAMES, todayKey,
 } from '@/lib/dueDate';
-import { CalendarIcon } from './icons';
+import { CalendarIcon, ChevronIcon } from './icons';
 import { DialogFrame, spaceKey } from './primitives';
 import { usePageSpaceColor } from './spaceColors';
 import { Theme, useTheme } from './theme';
@@ -85,7 +85,7 @@ export function DueButton({
 
 const WEEK = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 
-function Arrow({ label, a11y, onPress }: { label: string; a11y: string; onPress: () => void }) {
+function Arrow({ dir, a11y, onPress }: { dir: 'left' | 'right'; a11y: string; onPress: () => void }) {
   const t = useTheme();
   return (
     <Pressable
@@ -98,7 +98,7 @@ function Arrow({ label, a11y, onPress }: { label: string; a11y: string; onPress:
         backgroundColor: pressed || hovered ? t.hover : 'transparent',
       })}
     >
-      <Text style={{ color: t.muted, fontSize: 18 }}>{label}</Text>
+      <ChevronIcon size={16} color={t.muted} dir={dir} />
     </Pressable>
   );
 }
@@ -180,9 +180,9 @@ function Calendar({ value, today, color, onPick }: { value: string; today: strin
   return (
     <View style={{ paddingHorizontal: 10, paddingBottom: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}>
-        <Arrow label="‹" a11y="Previous month" onPress={() => shift(-1)} />
+        <Arrow dir="left" a11y="Previous month" onPress={() => shift(-1)} />
         <Text aria-live="polite" style={{ color: t.text, fontSize: 14, fontWeight: '600' }}>{`${MONTH_NAMES[month.m]} ${month.y}`}</Text>
-        <Arrow label="›" a11y="Next month" onPress={() => shift(1)} />
+        <Arrow dir="right" a11y="Next month" onPress={() => shift(1)} />
       </View>
       <View role="grid" aria-label={`${MONTH_NAMES[month.m]} ${month.y}`}>
         <View role="row" style={{ flexDirection: 'row' }}>

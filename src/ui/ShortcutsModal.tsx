@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, use
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Combo, combosFor, filterShortcuts, isApple, keyLabel, Shortcut } from '@/lib/shortcuts';
 import { useFocusOnOpen } from '@/editor/focus';
+import { CloseIcon } from './icons';
 import { DialogFrame, IconButton } from './primitives';
 import { mono, Theme, useTheme } from './theme';
 
@@ -54,7 +55,7 @@ export function ShortcutsModal({
               <Text style={{ flex: 1, color: t.text, fontSize: columns ? 22 : 19, fontWeight: '700' }} accessibilityRole="header">
                 Keyboard shortcuts & Markdown
               </Text>
-              <IconButton label="✕" title="Close (Esc)" onPress={close} target={36} />
+              <IconButton icon={<CloseIcon size={16} color={t.muted} />} title="Close (Esc)" onPress={close} target={36} />
             </View>
             {Platform.OS === 'web' && columns && (
               <Text style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>Open and close this list from anywhere with {isApple ? '⌘/' : 'Ctrl+/'}.</Text>
@@ -86,8 +87,7 @@ export function ShortcutsModal({
               {!!query && (
                 <View style={{ position: 'absolute', right: 4 }}>
                   <IconButton
-                    label="✕"
-                    size={14}
+                    icon={<CloseIcon size={14} color={t.muted} />}
                     title="Clear search"
                     onPress={() => {
                       setQuery('');

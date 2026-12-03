@@ -12,7 +12,7 @@ import { comboText } from '@/lib/shortcuts';
 import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
-import { FeedbackIcon, KeyboardIcon, SettingsIcon, TodoIcon, TrashIcon } from './icons';
+import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, PageIcon, PlusIcon, SettingsIcon, TaskIcon, TrashIcon } from './icons';
 import { useTheme } from './theme';
 
 function go(path: string, close: () => void) {
@@ -101,14 +101,18 @@ function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; clo
         onPress={() => go(`/page/${pageId}`, close)}
         style={{ paddingLeft: 6 + depth * 14, paddingVertical: 4 }}
       >
-        <Text
+        <Pressable
           aria-hidden
+          tabIndex={-1}
           onPress={() => setOpen(!open)}
-          style={{ width: 16, textAlign: 'center', color: hasChildren ? t.muted : t.faint, fontSize: 10 }}
+          style={{ width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}
         >
-          {hasChildren ? (open ? '▼' : '▶') : '•'}
-        </Text>
-        <Text aria-hidden style={{ fontSize: 14 }}>{depth === 0 ? '🏠' : '📄'}</Text>
+          {hasChildren && <ChevronIcon size={12} color={t.muted} dir={open ? 'down' : 'right'} />}
+        </Pressable>
+        {/* 22 high like the title's line, so rows keep their height. */}
+        <View style={{ height: 22, justifyContent: 'center' }}>
+          {depth === 0 ? <HomeIcon size={16} color={t.muted} /> : <PageIcon size={16} color={t.muted} />}
+        </View>
         <PageTitle pageId={pageId} />
       </Row>
       {open && hasChildren && (
@@ -176,7 +180,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
       >
         <SpaceBadge spaceId={currentSpaceId} />
         <PageTitle pageId={rootPageOf(currentSpaceId)} style={{ fontWeight: '600' }} />
-        <Text aria-hidden style={{ color: t.muted, fontSize: 11 }}>{open ? '▲' : '▼'}</Text>
+        <ChevronIcon size={14} color={t.muted} dir={open ? 'up' : 'down'} />
       </Row>
       {open && (
         <View
@@ -236,7 +240,8 @@ function SpaceSwitcher({ close }: { close: () => void }) {
               go(`/page/${rootPageId}?focusTitle=1`, close);
             }}
           >
-            <Text style={{ color: t.muted, fontSize: 14 }}>＋ New space</Text>
+            <PlusIcon size={14} color={t.muted} />
+            <Text style={{ color: t.muted, fontSize: 14 }}>New space</Text>
           </Row>
         </View>
       )}
@@ -326,7 +331,7 @@ export function Sidebar() {
 
         <View style={{ marginTop: 4 }}>
           <Row active={path === '/todos'} aria-current={path === '/todos' ? 'page' : undefined} onPress={() => go('/todos', close)}>
-            <TodoIcon size={16} color={t.muted} />
+            <TaskIcon size={16} color={t.muted} />
             <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>To-dos</Text>
             <OpenTaskCount />
           </Row>
@@ -354,8 +359,7 @@ export function Sidebar() {
           </Row>
           <View style={{ position: 'absolute', right: 6, top: 0, bottom: 0, justifyContent: 'center' }}>
             <IconButton
-              label="＋"
-              size={16}
+              icon={<PlusIcon size={16} color={t.muted} />}
               title={isWide ? `Send feedback (${comboText(['Mod', 'Shift', 'I'])})` : 'Send feedback'}
               onPress={() => {
                 close();

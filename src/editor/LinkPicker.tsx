@@ -8,6 +8,7 @@ import React, { ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { addSubpage, getBlock, pageHref, searchPages, wrapLink } from '@/data/model';
 import { asLooseUrl } from '@/lib/links';
+import { LinkIcon, PageIcon, PlusIcon } from '@/ui/icons';
 import { Theme, useTheme } from '@/ui/theme';
 import { afterModalsClose } from './focus';
 
@@ -90,7 +91,7 @@ export function LinkOptionsList({
 function OptionIcon({ o, t }: { o: LinkOption; t: Theme }) {
   return (
     <View style={{ width: 26, height: 26, borderRadius: 5, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: t.text, fontSize: 12 }}>{o.kind === 'url' ? '🔗' : o.kind === 'page' ? '📄' : '＋'}</Text>
+      {o.kind === 'url' ? <LinkIcon size={14} color={t.text} /> : o.kind === 'page' ? <PageIcon size={14} color={t.text} /> : <PlusIcon size={14} color={t.text} />}
     </View>
   );
 }

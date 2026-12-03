@@ -8,6 +8,7 @@ import { normalizeServer, USER_NAME } from '@/data/sync';
 import { BackupSection } from '@/ui/BackupSection';
 import { Header } from '@/ui/Header';
 import { comboText } from '@/lib/shortcuts';
+import { KeyboardIcon } from '@/ui/icons';
 import { Button, Row } from '@/ui/primitives';
 import { useShell } from '@/ui/shell';
 import { SyncDot, SYNC_LABEL } from '@/ui/SyncStatus';
@@ -193,9 +194,7 @@ export default function SettingsScreen() {
           onPress={openShortcuts}
           style={{ marginTop: 10, borderWidth: 1, borderColor: t.border, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, gap: 12 }}
         >
-          <Text style={{ fontSize: 18, color: t.muted }} accessibilityElementsHidden importantForAccessibility="no">
-            ⌨
-          </Text>
+          <KeyboardIcon size={18} color={t.muted} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ color: t.text, fontSize: 15, fontWeight: '500' }}>Keyboard shortcuts & Markdown</Text>
             <Text style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>
