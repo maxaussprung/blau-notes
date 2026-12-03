@@ -30,7 +30,13 @@ function set(next: UpdateState) {
 
 const tauri = () => (window as any).__TAURI__;
 const invoke = <T,>(cmd: string): Promise<T> => tauri().core.invoke(cmd);
-const message = (e: unknown) => (typeof e === 'string' ? e : e instanceof Error ? e.message : String(e));
+function message(e: unknown): string {
+  const raw = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e);
+  // reqwest's "error sending request for url (…)" and friends: offline, DNS, server down.
+  if (/sending request|connect|dns|timed? ?out|network/i.test(raw)) return 'Couldn’t reach the update server. Check your internet connection and try again.';
+  if (/signature/i.test(raw)) return 'The download couldn’t be verified, so it wasn’t installed.';
+  return raw;
+}
 
 /** Manual checks report "up to date" and errors; automatic ones stay quiet unless there's an update. */
 export async function checkForUpdate(manual: boolean) {
