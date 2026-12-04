@@ -1,14 +1,17 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
-import { PanResponder, Platform, Text, View } from 'react-native';
+import { PanResponder, Platform, View } from 'react-native';
+import { GripIcon } from '@/ui/icons';
 import { useTheme } from '@/ui/theme';
 import { useEditor } from './EditorContext';
 import { mouseReleased, moveMayClaim } from './mouseButtons';
 
 /**
- * ⋮⋮ handle: drag to move the block (and the blocks indented under it).
+ * Drag handle (a grip of six dots): drag to move the block (and the blocks indented under it).
  * A tap without movement calls onTap (opens the block menu on desktop).
+ * `drawn = false` leaves the grip out while the handle is invisible (the desktop gutter of a row that
+ * isn't hovered): every block row has a handle, so its target stays, but its dots aren't mounted.
  */
-export function DragHandle({ id, onTap, size = 24 }: { id: string; onTap?: () => void; size?: number }) {
+export function DragHandle({ id, onTap, size = 24, drawn = true }: { id: string; onTap?: () => void; size?: number; drawn?: boolean }) {
   const t = useTheme();
   const editor = useEditor();
   const editorRef = useRef(editor);
@@ -74,7 +77,7 @@ export function DragHandle({ id, onTap, size = 24 }: { id: string; onTap?: () =>
         Platform.OS === 'web' ? ({ cursor: 'grab', userSelect: 'none', touchAction: 'none' } as any) : null,
       ]}
     >
-      <Text style={{ color: t.faint, fontSize: 14, letterSpacing: -2 }}>⋮⋮</Text>
+      {drawn && <GripIcon size={size >= 30 ? 20 : 16} color={t.faint} />}
     </View>
   );
 }

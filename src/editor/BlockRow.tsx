@@ -19,7 +19,7 @@ import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
 import { isApple } from '@/lib/shortcuts';
 import { DueButton, DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
-import { BlockTypeIcon } from '@/ui/icons';
+import { BlockTypeIcon, PageIcon, PlusIcon } from '@/ui/icons';
 import { mono, Theme, useTheme } from '@/ui/theme';
 import {
   applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, linkAt, nextTextBlock, prevTextBlock, splitLines,
@@ -109,7 +109,7 @@ function SubpageLink({ pageId, t, onLongPress }: { pageId: string; t: Theme; onL
       onLongPress={onLongPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 3 }}
     >
-      <Text style={{ fontSize: 16 }}>📄</Text>
+      <PageIcon size={18} color={t.muted} />
       <Text style={{ color: t.text, fontSize: 16, fontWeight: '500', textDecorationLine: 'underline', textDecorationColor: t.border } as any}>
         {title}
       </Text>
@@ -983,9 +983,9 @@ export const BlockRow = memo(function BlockRow({
             }}
             style={{ width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 4 }}
           >
-            <Text style={{ color: t.faint, fontSize: 18 }}>＋</Text>
+            {(showGutter || dragging) && <PlusIcon size={16} color={t.faint} />}
           </Pressable>
-          <DragHandle id={id} onTap={() => editor.handleTap(id)} />
+          <DragHandle id={id} onTap={() => editor.handleTap(id)} drawn={showGutter || dragging} />
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>{body}</View>

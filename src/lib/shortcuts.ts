@@ -27,7 +27,7 @@ export type Shortcut = {
   keys?: Combo[];
   /** Alternative things to type (Markdown, `/command`, …), shown in mono. */
   type?: string[];
-  /** A gesture or action that isn't a key or text (e.g. "Shift-click ⋮⋮"). */
+  /** A gesture or action that isn't a key or text (e.g. "Shift-click the drag handle"). */
   action?: string;
   /** What it does. */
   does: string;
@@ -185,8 +185,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     intro: 'Desktop and web. On a phone: block menu → Select.',
     items: [
       { keys: [k('Esc')], does: 'While typing: select the block you are editing' },
-      { action: 'Shift-click', does: 'Select a range of blocks', note: 'On the ⋮⋮ handle or the block.' },
-      { action: '⌘/Ctrl-click', does: 'Add or remove a block from the selection', note: 'On the ⋮⋮ handle or the block.' },
+      { action: 'Shift-click', does: 'Select a range of blocks', note: 'On the drag handle or the block.' },
+      { action: '⌘/Ctrl-click', does: 'Add or remove a block from the selection', note: 'On the drag handle or the block.' },
       { action: 'Drag from empty space', does: 'Select the blocks the rectangle crosses', note: 'Hold Shift to add to the selection.' },
       { keys: [k('↑'), k('↓')], does: 'Select the previous / next block' },
       { keys: [k('Shift', '↑'), k('Shift', '↓')], does: 'Extend the selection' },

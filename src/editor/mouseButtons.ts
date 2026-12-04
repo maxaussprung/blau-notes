@@ -22,7 +22,7 @@ export const mouseReleased = () => lastMouseButtons === 0;
 /**
  * Whether the current press started inside `node` (a handle's own view). On web the responder
  * system asks "should move set responder" of whatever is under the mouse, so a drag that began
- * elsewhere (marquee, text selection) would otherwise grab a ⋮⋮ or resize handle it passes over.
+ * elsewhere (marquee, text selection) would otherwise grab a drag or resize handle it passes over.
  * Native: move events always target the view the touch started on, so this always holds.
  */
 export const pressStartedIn = (node: unknown): boolean => {

@@ -11,7 +11,7 @@ import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
 import { MovePrompt, SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { setHistoryMenuHandler, webData } from '@/lib/desktop';
-import { CheckboxIcon, CodeIcon, IndentIcon, ItalicIcon, LinkIcon, MoreIcon, OutdentIcon, RedoIcon, ReturnIcon, TaskIcon, UndoIcon } from '@/ui/icons';
+import { BlockTypeIcon, CheckboxIcon, CodeIcon, GripIcon, IndentIcon, ItalicIcon, LinkIcon, MoreIcon, OutdentIcon, PageIcon, RedoIcon, ReturnIcon, TaskIcon, UndoIcon } from '@/ui/icons';
 import { useShell } from '@/ui/shell';
 import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
@@ -371,7 +371,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     };
     const bodySelectable = (on: boolean) => (document.body.style.userSelect = on ? '' : 'none');
     // While a marquee is drawn the page content ignores the pointer: nothing under it gets
-    // hover affordances, grabs the move (⋮⋮ / resize handles) or the release (buttons, links).
+    // hover affordances, grabs the move (drag / resize handles) or the release (buttons, links).
     let inert: HTMLElement | null = null;
     const contentInert = (on: boolean) => {
       if (inert) inert.style.pointerEvents = '';
@@ -428,7 +428,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     let swallow = false;
     // After a marquee drag only the click is swallowed: its mousedown reached react-native-web's
     // responder system, so the mouseup must too, or RNW keeps thinking the button is held and
-    // the next hover over a ⋮⋮ handle or image resize handle starts a drag (#7).
+    // the next hover over a drag handle or image resize handle starts a drag (#7).
     let swallowClick = false;
     const rowAt = (target: EventTarget | null) => {
       const el = target as Element | null;
@@ -444,7 +444,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       if (e.button === 0 && (e as PointerEvent).pointerType === 'mouse' && !modalOpen() && marqueeStart(e as PointerEvent)) return;
       if (e.button !== 0 || !(e.shiftKey || e.metaKey || e.ctrlKey) || modalOpen()) return;
       const el = e.target as Element;
-      // The ⋮⋮ handle and buttons (＋, checkboxes) keep their own behaviour.
+      // The drag handle and buttons (＋, checkboxes) keep their own behaviour.
       if (el.closest?.('[aria-label="Drag to move block"], [aria-label="Add block below"], [role="button"], [role="checkbox"]')) return;
       const id = rowAt(el);
       if (!id) return;
@@ -1043,7 +1043,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
               borderBottomColor: t.border,
             }}
           >
-            <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Drag ⋮⋮ to reorder blocks</Text>
+            <GripIcon size={16} color={t.muted} />
+            <Text style={{ color: t.text, fontSize: 14, flex: 1, marginLeft: 6 }}>Drag the handles to reorder blocks</Text>
             <Pressable onPress={() => setReorderMode(false)} hitSlop={8}>
               <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>
             </Pressable>
@@ -1318,12 +1319,13 @@ function DragGhost({ id, top, count }: { id: string; top: number; count: number 
   const b = getBlock(id);
   const childTitle = (useCell('pages', b?.childPageId ?? '__none__', 'title') as string | undefined) || 'Untitled';
   if (!b) return null;
+  // Blocks that have a mark of their own in the page show their type's icon in front.
+  const marked = b.type === 'page' || b.type === 'image' || b.type === 'table' || b.type === 'todo' || b.type === 'task';
   const label =
-    b.type === 'page' ? `📄 ${childTitle}` :
-    b.type === 'image' ? '🖼 Image' :
+    b.type === 'page' ? childTitle :
+    b.type === 'image' ? 'Image' :
     b.type === 'divider' ? '———' :
-    b.type === 'table' ? '▦ Table' :
-    b.type === 'todo' || b.type === 'task' ? `${b.checked ? '☑' : '☐'} ${b.text}` :
+    b.type === 'table' ? 'Table' :
     b.type === 'bullet' ? `• ${b.text}` :
     b.text || ' ';
   return (
@@ -1351,6 +1353,7 @@ function DragGhost({ id, top, count }: { id: string; top: number; count: number 
         gap: 8,
       }}
     >
+      {marked && <BlockTypeIcon type={b.type} size={16} color={t.muted} />}
       <Text numberOfLines={1} style={{ color: t.text, fontSize: 15, flex: 1, fontFamily: b.type === 'code' ? mono : undefined }}>
         {label}
       </Text>
@@ -1390,7 +1393,7 @@ function Backlinks({ pageId }: { pageId: string }) {
             backgroundColor: hovered || pressed ? t.hover : 'transparent',
           })}
         >
-          <Text style={{ fontSize: 13 }}>📄</Text>
+          <PageIcon size={14} color={t.muted} />
           <Text numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
             <Text style={{ color: t.text, fontWeight: '500' }}>{p.path[p.path.length - 1]}</Text>
             {p.path.length > 1 && <Text style={{ color: t.muted }}>{'  ' + p.path.slice(0, -1).join(' / ')}</Text>}

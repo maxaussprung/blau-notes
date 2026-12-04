@@ -276,6 +276,17 @@ export function MoreIcon({ size = 20, color }: IconProps) {
   );
 }
 
+/** Two columns of three dots: the drag handle of a block. */
+export function GripIcon({ size = 20, color }: IconProps) {
+  const g = size / 20;
+  const d = strokeOf(size) * 1.5;
+  return (
+    <Canvas size={size} color={color}>
+      {[7, 13].map((x) => [5, 10, 15].map((y) => <Dot key={`${x}:${y}`} x={x * g} y={y * g} d={d} color={color} />))}
+    </Canvas>
+  );
+}
+
 /** A U-turn arrow pointing back to the left: undo. `flip` mirrors it into redo. */
 function TurnIcon({ size = 20, color, flip }: IconProps & { flip?: boolean }) {
   const s = strokeOf(size);

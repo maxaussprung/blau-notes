@@ -9,6 +9,7 @@ import { dueStatus, isDateKey } from '@/lib/dueDate';
 import { InlineMarkdown } from '@/lib/markdown';
 import { DueButton, DueDateModal, DueLabel, useToday } from '@/ui/DueDate';
 import { Header } from '@/ui/Header';
+import { PageIcon } from '@/ui/icons';
 import { focusLater, spaceKey } from '@/ui/primitives';
 import { Toggle } from '@/ui/Toggle';
 import { resolveSpaceColor } from '@/ui/spaceColors';
@@ -129,9 +130,14 @@ export default function TodosScreen() {
                 </View>
                 {pagesOf(spaceId).map(([pageId, items]) => (
                   <View key={pageId} style={{ marginBottom: 10 }}>
-                    <Pressable role="button" onPress={() => router.push(`/page/${pageId}` as any)}>
-                      <Text style={{ color: t.muted, fontSize: 13, marginBottom: 2 }}>
-                        📄 {pagePath(pageId).slice(1).map(title).join(' / ') || title(pageId)}
+                    <Pressable
+                      role="button"
+                      onPress={() => router.push(`/page/${pageId}` as any)}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 2 }}
+                    >
+                      <PageIcon size={13} color={t.muted} />
+                      <Text style={{ color: t.muted, fontSize: 13, flexShrink: 1 }}>
+                        {pagePath(pageId).slice(1).map(title).join(' / ') || title(pageId)}
                       </Text>
                     </Pressable>
                     {items.map((it) => (

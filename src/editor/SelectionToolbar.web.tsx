@@ -9,7 +9,8 @@
 import React, { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { activeFormats, type FormatKind } from '@/lib/inlineFormat';
 import { comboText } from '@/lib/shortcuts';
-import { mono, type Theme, useTheme } from '@/ui/theme';
+import { CodeIcon, ItalicIcon, LinkIcon } from '@/ui/icons';
+import { type Theme, useTheme } from '@/ui/theme';
 import { FORMAT_BUTTONS, type FormatAction, formatTarget } from './formatting';
 import { WebPortal } from './WebPortal';
 
@@ -226,22 +227,22 @@ export function SelectionToolbar() {
   );
 }
 
-/** The button face of an action (also used for its look in the phone toolbar). */
+/** The button face of an action: B, S and the highlight A stay letters, the rest are drawn icons (as in the phone toolbar). */
 function Glyph({ action, t, color }: { action: FormatAction; t: Theme; color: string }) {
   const base: CSSProperties = { color, fontSize: 15, lineHeight: '20px' };
   switch (action) {
     case 'bold':
       return <span style={{ ...base, fontWeight: 700 }}>B</span>;
     case 'italic':
-      return <span style={{ ...base, fontStyle: 'italic', fontFamily: 'Georgia, "Times New Roman", serif', fontSize: 16 }}>I</span>;
+      return <ItalicIcon size={16} color={color} />;
     case 'strike':
       return <span style={{ ...base, textDecoration: 'line-through' }}>S</span>;
     case 'code':
-      return <span style={{ ...base, fontFamily: mono, fontSize: 12 }}>{'</>'}</span>;
+      return <CodeIcon size={16} color={color} />;
     case 'highlight':
       return <span style={{ ...base, background: t.highlight, color: t.text, borderRadius: 3, padding: '0 4px' }}>A</span>;
     case 'link':
-      return <span style={{ ...base, fontSize: 13 }}>🔗</span>;
+      return <LinkIcon size={16} color={color} />;
   }
 }
 

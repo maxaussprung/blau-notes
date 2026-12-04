@@ -3,9 +3,10 @@ import React, { useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useTable } from 'tinybase/ui-react';
 import {
-  deleteBlockForever, deleteSpaceForever, emptyTrash, isPageAlive, restoreBlock, restoreSpace,
+  type BlockType, deleteBlockForever, deleteSpaceForever, emptyTrash, isPageAlive, restoreBlock, restoreSpace,
 } from '@/data/model';
 import { Header } from '@/ui/Header';
+import { BlockTypeIcon, HomeIcon } from '@/ui/icons';
 import { Confirm, ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Button } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -14,6 +15,8 @@ type Entry = {
   kind: 'block' | 'space';
   id: string;
   label: string;
+  /** Block type, shown as its icon in front of the label (a space shows the house). */
+  type?: BlockType;
   where: string;
   at: number;
   pageId?: string;
@@ -21,9 +24,8 @@ type Entry = {
   title?: string;
 };
 
-const TYPE_LABEL: Record<string, string> = {
-  page: '📄', image: '🖼 Image', table: '▦ Table', divider: '— Divider', code: '</> Code', task: '◎', todo: '☐',
-};
+/** Blocks without text of their own are named by their type (the icon in front shows the type of every row). */
+const TYPE_LABEL: Record<string, string> = { image: 'Image', table: 'Table', divider: 'Divider', code: 'Code' };
 
 export default function TrashScreen() {
   const t = useTheme();
@@ -51,12 +53,13 @@ export default function TrashScreen() {
     if (!isPageAlive(pageId)) continue;
     const label =
       b.type === 'page'
-        ? `📄 ${title(String(b.childPageId))}`
-        : `${TYPE_LABEL[String(b.type)] ? TYPE_LABEL[String(b.type)] + ' ' : ''}${String(b.text ?? '').slice(0, 80)}`;
+        ? title(String(b.childPageId))
+        : String(b.text ?? '').slice(0, 80).trim() || TYPE_LABEL[String(b.type)] || '';
     entries.push({
       kind: 'block',
       id,
       label: label.trim() || 'Empty block',
+      type: String(b.type) as BlockType,
       where: title(pageId),
       at: Number(b.trashedAt),
       pageId,
@@ -100,12 +103,18 @@ export default function TrashScreen() {
             key={e.kind + e.id}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.border, flexWrap: 'wrap' }}
           >
-            <View style={{ flex: 1, minWidth: 180 }}>
-              <Text numberOfLines={1} style={{ color: t.text, fontSize: 15 }}>{e.label}</Text>
-              <Text style={{ color: t.muted, fontSize: 12 }}>
-                {e.kind === 'block' ? `in ${e.where} · ` : ''}
-                {new Date(e.at).toLocaleString()}
-              </Text>
+            <View style={{ flex: 1, minWidth: 180, flexDirection: 'row', gap: 8 }}>
+              {/* Fixed-width column, centred on the label's line. */}
+              <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
+                {e.kind === 'space' ? <HomeIcon size={16} color={t.muted} /> : <BlockTypeIcon type={e.type ?? 'text'} size={16} color={t.muted} />}
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ color: t.text, fontSize: 15 }}>{e.label}</Text>
+                <Text style={{ color: t.muted, fontSize: 12 }}>
+                  {e.kind === 'block' ? `in ${e.where} · ` : ''}
+                  {new Date(e.at).toLocaleString()}
+                </Text>
+              </View>
             </View>
             <Button
               label="Restore"

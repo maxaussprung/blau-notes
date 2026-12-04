@@ -31,7 +31,7 @@ test('@New name alone on a line creates a sub-page', async ({ page }) => {
   await page.keyboard.press('Enter');
 
   // The block itself became the sub-page (no "@" text left), shown on the page and in the sidebar.
-  await expect(page.getByRole('link', { name: '📄 Recipes' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Recipes' })).toBeVisible();
   await expect(page.getByRole('treeitem', { name: 'Recipes' })).toBeVisible();
   await expect(page.getByText('@Recipes')).toHaveCount(0);
 });

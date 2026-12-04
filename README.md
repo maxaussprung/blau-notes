@@ -124,7 +124,7 @@ accept both names) and the blocks clipboard MIME type.
   Esc, or tap). "New page …" from `[[` creates a sub-page here and links it; from `@` it only creates the page (on a
   line of its own the block becomes the page, in a sentence the name stays as text and the page goes below). Stored as `[Title](page:<pageId>)` (kept in
   copy, export and backups); a link never owns its page – only a sub-page block does. It shows the page's current
-  title with 📄, struck through when the page is in the Trash, "Deleted page" once it's gone. The bottom of a page
+  title with a small page icon, struck through when the page is in the Trash, "Deleted page" once it's gone. The bottom of a page
   lists the live pages **linked from** it (backlinks). Parsing lives in `src/lib/links.ts` (`npm run test:links`).
 - **Backups** – Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder
   (iOS: Files app → Blau Notes → Backups, on by default; desktop/Chromium: switch it on, then choose a folder). Keeps
@@ -164,7 +164,7 @@ Markdown shortcut changes. Highlights:
 | Tab / Shift+Tab | indent / outdent |
 | Shift+Enter | line break inside a block |
 | Paste Markdown or rich text | headings, lists (nested), checkboxes, quotes, code, dividers, images and links become blocks – from Markdown (Claude's copy button, `.md`) or HTML (Jira, Confluence, Google Docs, a selection in Claude chat or a web page; whichever kept more structure). Tables become table blocks (`tableToBlocks` in `src/lib/pasteMarkdown.ts`) |
-| Shift / Cmd-click ⋮⋮ | select a range / toggle blocks → Move to… (or a new page) · Delete (phone: block menu → Select) |
+| Shift / Cmd-click the drag handle | select a range / toggle blocks → Move to… (or a new page) · Delete (phone: block menu → Select) |
 | Drag from the empty area around the text | select the blocks the rectangle crosses (Shift adds) – desktop/web |
 | ⌘/Ctrl+C · X · V with blocks selected | copy / cut (to the Trash) / paste blocks after the selection or the focused block, in any page. The clipboard gets Markdown + HTML for other apps and the exact blocks for this one; a sub-page is pasted as a link to it, or moved when it was cut |
 

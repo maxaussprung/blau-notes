@@ -26,7 +26,7 @@ export type EditorApi = {
   selectBlock: (id: string, how: 'only' | 'toggle' | 'range') => void;
   /** Esc while typing: stop editing and select that block. */
   selectEditingBlock: (id: string) => void;
-  /** Click on a ⋮⋮ handle: Shift = range, Cmd/Ctrl = toggle, plain = block menu. */
+  /** Click on a drag handle: Shift = range, Cmd/Ctrl = toggle, plain = block menu. */
   handleTap: (id: string) => void;
 
   // ---- drag & drop ----
