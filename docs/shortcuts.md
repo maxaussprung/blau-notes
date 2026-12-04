@@ -4,11 +4,12 @@ The full, searchable list opens as a dialog over the current page: **Keyboard sh
 **Settings → Help → Keyboard shortcuts & Markdown**, ⌘/Ctrl+/ from anywhere (again to close), Help → Keyboard
 Shortcuts in the desktop app's menu (macOS, Linux), or a `/shortcuts` link (`src/ui/ShortcutsModal.tsx`). Its data
 lives in `src/lib/shortcuts.ts`, most used first; "Block types" shows each block's Markdown and its /command side by
-side. Update it whenever a key handler or Markdown shortcut changes.
+side. One row per outcome: every way to get a result (keys, Markdown, a gesture) is in that row, e.g. Bold shows ⌘/Ctrl+B
+and `**bold**` together. Update it whenever a key handler or Markdown shortcut changes.
 
 Highlights:
 
-| Type | Result |
+| Type or press | Result |
 | --- | --- |
 | `/` | block menu (filter by typing, Enter to pick) |
 | `# ` `## ` `### ` | headings |
@@ -19,8 +20,13 @@ Highlights:
 | `> ` | quote |
 | ```` ``` ```` | code block (⌘/Ctrl+Enter to leave) |
 | `---` | divider |
-| `**bold**` `*italic*` `` `code` `` `~~strike~~` `==highlight==` `[link](url)` | inline formatting (or select text: toolbar, ⌘/Ctrl+B · I · E · Shift+X · Shift+H) |
-| ⌘/Ctrl+K · `[[` · `@` | link the selection to a URL or page · link to a page |
+| ⌘/Ctrl+B · `**bold**` | bold (inline formats also on the toolbar over selected text) |
+| ⌘/Ctrl+I · `*italic*` | italic |
+| ⌘/Ctrl+Shift+X · `~~strike~~` | strikethrough |
+| ⌘/Ctrl+E · `` `code` `` | inline code |
+| ⌘/Ctrl+Shift+H · `==highlight==` | highlight |
+| ⌘/Ctrl+K · `[text](url)` | link with your own text (the keys link the selection to a URL or page) |
+| `[[` · `@` | link to a page |
 | Tab / Shift+Tab | indent / outdent |
 | Shift+Enter | line break inside a block |
 | Paste Markdown or rich text | headings, lists (nested), checkboxes, quotes, code, dividers, images and links become blocks – from Markdown (Claude's copy button, `.md`) or HTML (Jira, Confluence, Google Docs, a selection in Claude chat or a web page; whichever kept more structure). Tables become table blocks (`tableToBlocks` in `src/lib/pasteMarkdown.ts`) |

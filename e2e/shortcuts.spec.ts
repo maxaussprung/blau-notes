@@ -16,3 +16,16 @@ test('⌘/Ctrl+/ opens the keyboard shortcuts dialog, Esc closes it', async ({ p
   }).toPass();
   await expect(page.getByText('Welcome 👋')).toBeVisible();
 });
+
+test('one row per outcome: searching "bold" shows a single row with the key and the Markdown', async ({ page }) => {
+  await openWelcomePage(page);
+  await page.keyboard.press('ControlOrMeta+/');
+  await page.getByLabel('Search shortcuts').fill('bold');
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts & Markdown' });
+  await expect(dialog.getByText('Bold', { exact: true })).toHaveCount(1);
+  // The dialog's title and one group: Inline formatting.
+  await expect(dialog.getByRole('heading')).toHaveText(['Keyboard shortcuts & Markdown', 'Inline formatting']);
+  await expect(dialog.getByLabel(/^(⌘ B|Ctrl \+ B)$/)).toBeVisible();
+  await expect(dialog.getByLabel('**bold**', { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel('__bold__', { exact: true })).toBeVisible();
+});

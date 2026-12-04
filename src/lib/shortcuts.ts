@@ -23,6 +23,10 @@ export type Key = string;
  */
 export type Combo = { keys: Key[]; only?: 'apple' | 'other'; app?: 'desktop' | 'web' };
 
+/**
+ * One row per outcome: every way to get the result sits in the same row – keys, Markdown, a gesture – shown side by
+ * side with "or" between them (e.g. Bold: ⌘B or **bold** or __bold__). Don't add a second row for the same result.
+ */
 export type Shortcut = {
   /** Alternative key combos ("or"). */
   keys?: Combo[];
@@ -30,7 +34,7 @@ export type Shortcut = {
   type?: string[];
   /** A gesture or action that isn't a key or text (e.g. "Shift-click the drag handle"). */
   action?: string;
-  /** What it does. */
+  /** What it does: the outcome, in plain words. */
   does: string;
   /** Extra detail: where it works, conditions. */
   note?: string;
@@ -74,7 +78,6 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: [k('Space'), k('Enter')], does: 'On a focused checkbox or to-do circle: check / uncheck' },
       { keys: [k('Esc')], does: 'Stop editing and select the block' },
       { keys: [k('Enter')], does: 'In the page title: go to the first block' },
-      { keys: [k('Mod', 'Enter')], does: 'Open the link the caret is in' },
       { keys: [k('Tab'), k('Shift', 'Tab')], does: 'Not editing: next / previous block', note: 'Enter starts editing it; on a divider or image Enter selects it.' },
       { keys: [k('Tab'), k('Shift', 'Tab')], does: 'Code block: indent / outdent the selected lines' },
       { keys: [k('Mod', 'Enter')], does: 'Code block: leave it (new block below)', note: 'Enter adds a line inside the code block.' },
@@ -84,21 +87,15 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     id: 'inline',
     title: 'Inline formatting',
     intro:
-      'Shown formatted when you leave the block; the Markdown stays editable. Select text for a toolbar with these formats ' +
-      '(phone: the buttons above the keyboard). The keys and buttons turn a format on, or off when the selection already has it.',
+      'Select text and press the keys, or type the Markdown around it. Shown formatted when you leave the block; the ' +
+      'Markdown stays editable. Selected text also gets a toolbar with these formats (phone: the buttons above the ' +
+      'keyboard). The keys and buttons turn a format on, or off when the selection already has it. Links: see Links.',
     items: [
-      { keys: [k('Mod', 'B')], does: 'Bold the selected text' },
-      { keys: [k('Mod', 'I')], does: 'Italic' },
-      { keys: [k('Mod', 'Shift', 'X')], does: 'Strikethrough' },
-      { keys: [k('Mod', 'E')], does: 'Inline code' },
-      { keys: [k('Mod', 'Shift', 'H')], does: 'Highlight' },
-      { type: ['**bold**', '__bold__'], does: 'Bold' },
-      { type: ['*italic*', '_italic_'], does: 'Italic' },
-      { type: ['~~strike~~'], does: 'Strikethrough' },
-      { type: ['`code`'], does: 'Inline code' },
-      { type: ['==highlight=='], does: 'Highlight (yellow background)' },
-      { type: ['[text](https://…)'], does: 'Link with your own text' },
-      { type: ['<https://…>'], does: 'Link showing the address' },
+      { keys: [k('Mod', 'B')], type: ['**bold**', '__bold__'], does: 'Bold' },
+      { keys: [k('Mod', 'I')], type: ['*italic*', '_italic_'], does: 'Italic' },
+      { keys: [k('Mod', 'Shift', 'X')], type: ['~~strike~~'], does: 'Strikethrough' },
+      { keys: [k('Mod', 'E')], type: ['`code`'], does: 'Inline code' },
+      { keys: [k('Mod', 'Shift', 'H')], type: ['==highlight=='], does: 'Highlight', note: 'Yellow background.' },
       {
         action: 'Paste Markdown or rich text',
         does: 'Becomes blocks: headings, lists, checkboxes, quotes, code, dividers, images, links and tables',
@@ -136,12 +133,20 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     id: 'links',
     title: 'Links',
     items: [
-      { keys: [k('Mod', 'K')], does: 'Link the selected text, or insert a link', note: 'Paste a URL or search pages. Not in code blocks. Phone: the link button in the toolbar.' },
+      {
+        keys: [k('Mod', 'K')],
+        type: ['[text](https://…)'],
+        action: 'Paste a URL over selected text',
+        does: 'Link with your own text',
+        note: 'The keys link the selected text or insert a link: paste a URL or search pages. Not in code blocks. Phone: the link button in the toolbar.',
+      },
       { type: ['[[', '@'], does: 'Link to a page: pick with ↑ ↓ and Enter or Tab, Esc to dismiss', note: '“New page …”: with [[ creates a sub-page and links it; with @ just creates the page (alone on a line, this block becomes it).' },
-      { action: 'Paste a URL over selected text', does: 'Turns the text into a link' },
-      { type: ['https://…', 'www.…'], does: 'Shown as a link, text unchanged' },
-      { keys: [k('Mod', 'Enter')], does: 'While editing: open the link the caret is in', note: 'In a table cell it adds a row below.' },
-      { keys: [k('Enter'), k('Space')], does: 'Open the focused link' },
+      { type: ['https://…', 'www.…', '<https://…>'], does: 'Link showing the address', note: 'A typed address becomes a link, the text stays as it is.' },
+      {
+        keys: [k('Mod', 'Enter'), k('Enter'), k('Space')],
+        does: 'Open a link',
+        note: 'While editing: ⌘/Ctrl+Enter opens the link the caret is in (in a table cell it adds a row below). On a focused link: Enter or Space.',
+      },
     ],
   },
   {
@@ -211,26 +216,20 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: [k('Shift', 'Enter')], does: 'Line break inside the cell' },
       { keys: [k('↑'), k('↓'), k('←'), k('→')], does: 'Move between cells', note: 'With the caret at the edge of the text.' },
       { keys: [k('Mod', '.')], does: 'Table menu: add / delete row or column, header row, link' },
-      { keys: [k('Mod', 'Alt', '↑'), k('Mod', 'Alt', '↓')], does: 'Add a row above / below' },
-      { keys: [k('Mod', 'Alt', '←'), k('Mod', 'Alt', '→')], does: 'Add a column to the left / right' },
       {
-        keys: [k('Mod', 'B'), k('Mod', 'I'), k('Mod', 'Shift', 'X'), k('Mod', 'E'), k('Mod', 'Shift', 'H')],
-        does: 'Bold, italic, strikethrough, code, highlight the selected text in a cell',
-        note: 'Also the toolbar over selected text, as in blocks.',
+        keys: [k('Mod', 'Alt', '↑'), k('Mod', 'Alt', '↓'), k('Mod', 'Shift', 'Enter'), k('Mod', 'Enter')],
+        does: 'Add a row above / below',
+        note: 'Windows / Linux: use Ctrl+Shift+Enter / Ctrl+Enter when Ctrl+Alt+arrows is taken by the system (AltGr layouts, screen rotation).',
       },
+      {
+        keys: [k('Mod', 'Alt', '←'), k('Mod', 'Alt', '→'), k('Alt', 'Shift', 'Enter'), k('Alt', 'Enter')],
+        does: 'Add a column to the left / right',
+        note: 'Alt+Shift+Enter / Alt+Enter: the alternative to Ctrl+Alt+← / → on Windows / Linux.',
+      },
+      { action: 'As in blocks', does: 'Inline formatting in a cell', note: 'The same keys, Markdown and toolbar – see Inline formatting.' },
       { keys: [k('Mod', 'K')], does: 'Link the selected text in a cell', note: 'Also table menu → Link… (phone: the link button in the toolbar).' },
       { type: ['[[', '@'], does: 'In a cell: link to a page', note: 'Same picker as in blocks: ↑ ↓, Enter or Tab, Esc. “New page …” creates a sub-page below the table – linked with [[, just the page with @.' },
       { keys: [k('Esc')], does: 'Stop editing and select the table' },
-      {
-        keys: [k('Mod', 'Shift', 'Enter'), k('Mod', 'Enter')],
-        does: 'Add a row above / below',
-        note: 'Windows / Linux: use these when Ctrl+Alt+arrows is taken by the system (AltGr layouts, screen rotation). Works on every platform.',
-      },
-      {
-        keys: [k('Alt', 'Shift', 'Enter'), k('Alt', 'Enter')],
-        does: 'Add a column to the left / right',
-        note: 'The alternative to Ctrl+Alt+← / → on Windows / Linux. Works on every platform.',
-      },
     ],
   },
   {

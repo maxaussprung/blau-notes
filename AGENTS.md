@@ -89,6 +89,7 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-04 – Reference lists and option lists are grouped by outcome: one row per result showing every way to get it (key and Markdown side by side), not separate rows or sections per input method. (Max, chat)
 - 2026-12-04 – Feedback opens as a dialog over the page like Keyboard shortcuts (one at a time, ⌘/Ctrl+Shift+I toggles it); its sidebar row shows the shortcut instead of a ＋. (Max, chat)
 - 2026-12-04 – Windows shows no menu bar (File / Help …) under the title bar; the native title bar stays. Every menu action must stay reachable in the app (shortcut or Settings). macOS keeps its system menu; Linux unchanged until asked. (Max, chat)
 - 2026-12-04 – Icons in the app's chrome are Lucide line icons (ISC) rendered as SVG (`react-native-svg`) through `src/ui/icons.tsx` – the one place icons come from; no glyphs, emoji or View-drawn shapes as icons. One meaning = one icon everywhere, in one stroke weight; only the size differs (a page is Lucide `file` in the sidebar, page blocks, inline links, pickers and Trash; the space root keeps its own `house`). Replaces the hand-drawn icons (they rendered thin and uneven on Windows). B and S format buttons and `Aa` / `H1`–`H3` / `1.` stay letters; to-dos use the round tick everywhere. (Max, chat)

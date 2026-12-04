@@ -139,7 +139,12 @@ function Item({ s, first, columns, t }: { s: Shortcut; first: boolean; columns: 
             <Typed text={x} t={t} />
           </React.Fragment>
         ))}
-        {!!s.action && <Text style={{ color: t.text, fontSize: 14, fontWeight: '500' }}>{s.action}</Text>}
+        {!!s.action && (
+          <>
+            {(combos.length > 0 || !!s.type?.length) && <Or t={t} />}
+            <Text style={{ color: t.text, fontSize: 14, fontWeight: '500' }}>{s.action}</Text>
+          </>
+        )}
       </View>
       <View style={{ flex: columns ? 1 : undefined, minWidth: 0 }}>
         <Text style={{ color: t.text, fontSize: 14, lineHeight: 20 }}>

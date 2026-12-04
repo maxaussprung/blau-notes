@@ -1,6 +1,11 @@
-/** Checks Enter / Shift+Enter in block text fields (src/editor/keys.ts) and the app-wide keys (src/lib/globalKeys.ts): `npm run test:keys`. */
+/**
+ * Checks Enter / Shift+Enter in block text fields (src/editor/keys.ts), the app-wide keys (src/lib/globalKeys.ts) and
+ * the shortcuts list (src/lib/shortcuts.ts): `npm run test:keys` (runs through scripts/model-test's loader, which stubs
+ * react-native).
+ */
 import { enterAction, forwardChange, splitOnInput, textChange } from '../src/editor/keys.ts';
 import { globalKeyAction } from '../src/lib/globalKeys.ts';
+import { combosFor, comboText, filterShortcuts, SHORTCUT_GROUPS } from '../src/lib/shortcuts.ts';
 
 let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -114,6 +119,27 @@ eq('forward: Backspace with nothing forwarded yet stays out of the new block', f
 eq('forward: tap on another block – appended at its end', forwardChange(['one', 'one'], 'oneZ', 'two', 3), { text: 'twoZ', at: 4 });
 eq('forward: caret beyond the text is clamped', forwardChange(['a'], 'ab', 'xy', 9), { text: 'xyb', at: 3 });
 eq('forward: no change', forwardChange(['a', 'a'], 'a', 'xy', 0), null);
+
+// ---------- shortcuts list: one row per outcome (keys and Markdown side by side) ----------
+{
+  const rows = (q: string, apple: boolean) => filterShortcuts(q, apple).flatMap((g) => g.items.map((s) => `${g.id}: ${s.does}`));
+  eq('list: "bold" finds exactly one row', rows('bold', true), ['inline: Bold']);
+  eq('list: "**bold**" finds the same row', rows('**bold**', true), ['inline: Bold']);
+  eq('list: "⌘B" finds Bold (Apple)', rows('⌘B', true), ['inline: Bold']);
+  eq('list: "ctrl+b" finds Bold (others)', rows('ctrl+b', false), ['inline: Bold']);
+  const bold = SHORTCUT_GROUPS.find((g) => g.id === 'inline')!.items.find((s) => s.does === 'Bold')!;
+  eq('list: the Bold row shows the key and the Markdown', [combosFor(bold, true, false).map((c) => comboText(c.keys, true)), bold.type], [['⌘B'], ['**bold**', '__bold__']]);
+  for (const [md, does] of [['*italic*', 'Italic'], ['~~strike~~', 'Strikethrough'], ['`code`', 'Inline code'], ['==highlight==', 'Highlight']] as const) {
+    const row = SHORTCUT_GROUPS.flatMap((g) => g.items).filter((s) => s.type?.includes(md));
+    eq(`list: ${does} is one row with keys and ${md}`, row.map((s) => [s.does, (s.keys ?? []).length > 0]), [[does, true]]);
+  }
+  eq('list: "[text](" is the ⌘K row', rows('[text](', true), ['links: Link with your own text']);
+  // No group lists the same outcome twice.
+  for (const g of SHORTCUT_GROUPS) {
+    const seen = g.items.map((s) => s.does.toLowerCase());
+    eq(`list: ${g.id} has one row per outcome`, seen.filter((d, i) => seen.indexOf(d) !== i), []);
+  }
+}
 
 if (fails) {
   console.log(`\n${fails} failed`);
