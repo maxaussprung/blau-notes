@@ -140,7 +140,7 @@ function blockMarkdown(b: Block, n: number, id: string): string {
     case 'todo': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}`;
     case 'task': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}${b.due ? ` (due ${b.due})` : ''}`;
     case 'quote': return `${pad}> ${text}`;
-    case 'code': return codeFence(b.text, pad);
+    case 'code': return codeFence(b.text, pad, b.lang);
     case 'divider': return '---';
     case 'table': return '\n' + tableMarkdown(id) + '\n'; // blank lines around, so it parses as a table
     case 'image': return `${pad}[image]`; // never the image data

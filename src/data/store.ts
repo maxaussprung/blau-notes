@@ -11,7 +11,7 @@
  *  pages    – { spaceId, parentBlockId, title, createdAt, updatedAt }
  *             parentBlockId is '' for a space's root page; every other page is
  *             owned by exactly one block of type 'page'. Nothing exists loose.
- *  blocks   – { pageId, type, text, checked, due, indent, order, childPageId,
+ *  blocks   – { pageId, type, text, checked, due, lang, indent, order, childPageId,
  *               image, imageWidth, imageAspect, tableHeader, trashedAt, createdAt, updatedAt }
  *  tableRows  – { blockId, order, createdAt }   rows of a 'table' block
  *  tableCols  – { blockId, order, createdAt }   columns of a 'table' block

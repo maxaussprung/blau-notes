@@ -1,6 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
-import { Theme, useTheme } from './theme';
+import { useTheme } from './theme';
 
 export const SYNC_LABEL: Record<string, string> = {
   off: 'Sync off – notes stay on this device',
@@ -12,7 +12,7 @@ export const SYNC_LABEL: Record<string, string> = {
   error: 'Sync settings need fixing',
 };
 
-const COLOR: Record<string, keyof Theme> = {
+const COLOR: Record<string, 'syncOff' | 'syncSynced' | 'syncRefused'> = {
   off: 'syncOff',
   // Green only while actually connected; grey until then (and while offline).
   connecting: 'syncOff',

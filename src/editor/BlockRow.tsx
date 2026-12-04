@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { CheckBox } from '@/ui/CheckBox';
 import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, Text, TextInput, TextStyle, View, ViewStyle } from 'react-native';
+import { Keyboard, Platform, Pressable, Text, TextInput, TextStyle, useColorScheme, View, ViewStyle } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
 import {
   addBlock, addSubpage, Block, BlockType, ClipBlock, convertToSubpage, convertToTable, getBlock, insertPasted, isTextType, pasteClipBlocks, PasteBlock, removeBlock,
@@ -32,6 +32,9 @@ import { useEditor } from './EditorContext';
 import { recheckVisible, useKeepVisible } from './keepVisible';
 import { clearFormatTarget, type FormatAction, formatSelectionChanged, type FormatTarget, setFormatTarget } from './formatting';
 import { breakUndoStep } from './undo';
+import { tokenizeCode } from '@/lib/codeHighlight';
+import { typedFenceLang } from '@/lib/codeLangs';
+import { CodeText, codeOverlay, LABEL_BAND, LanguageDropdown, LanguageLabel, overlayInputProps, useLanguageMenu } from './CodeBlock';
 import { DragHandle } from './DragHandle';
 import { ImageBlock } from './ImageBlock';
 import { TableBlock } from './TableBlock';
@@ -240,6 +243,11 @@ export const BlockRow = memo(function BlockRow({
     };
   }, []);
   const [slashIndex, setSlashIndex] = useState(0);
+  const lang = String(row.lang ?? '');
+  const langMenu = useLanguageMenu(id, lang, focused, () => editor.setFocus(focusReq(id, lastSelection[id]?.end ?? 'end')));
+  /** The block just became code by typing ```: a language name and a space or Enter sets its language (```ts ). */
+  const fenceFresh = useRef(false);
+  const dark = useColorScheme() === 'dark';
 
   // No matching block type: the menu closes, so Enter etc. act as usual (`/etc` is just text).
   const slashOpen =
@@ -541,8 +549,21 @@ export const BlockRow = memo(function BlockRow({
     // Web: the caret after this change (the page picker reads it on this render).
     const caretNow =
       Platform.OS === 'web' && typeof el?.selectionStart === 'number' ? el.selectionStart : sel.current.start + value.length - draftRef.current.length;
+    if (type === 'code' && fenceFresh.current) {
+      const fenced = typedFenceLang(value);
+      fenceFresh.current = /^[A-Za-z]*$/.test(value);
+      if (fenced) {
+        writeText('');
+        updateBlock(id, { lang: fenced });
+        return editor.setFocus(focusReq(id, 0));
+      }
+    }
+    if (langMenu.open && type === 'code') langMenu.close();
     const f = applyShortcut(id, draftRef.current, value, caretNow);
-    if (f) return editor.setFocus(f);
+    if (f) {
+      fenceFresh.current = getBlock(id)?.type === 'code' && /^[A-Za-z]*$/.test(getBlock(id)?.text ?? '');
+      return editor.setFocus(f);
+    }
     if (Platform.OS === 'web' && typeof el?.selectionStart === 'number') setCaretPos(el.selectionStart);
     writeText(value);
   }
@@ -635,6 +656,11 @@ export const BlockRow = memo(function BlockRow({
     const key: string = e.nativeEvent.key;
     const ne = e.nativeEvent;
     const { start, end } = sel.current;
+    // The language dropdown is open: ↑/↓, Enter / Tab and Esc are its keys.
+    if (type === 'code' && langMenu.onKey(key, !!ne.shiftKey)) {
+      e.preventDefault?.();
+      return;
+    }
     const enter = key === 'Enter' ? enterAction(type, { shift: ne.shiftKey, mod: ne.metaKey || ne.ctrlKey, alt: ne.altKey }) : null;
     softBreak.current = enter === 'newline' && type !== 'code';
     // ⌘/Ctrl+B · I · E · Shift+X · Shift+H: bold, italic, code, strikethrough, highlight.
@@ -766,14 +792,23 @@ export const BlockRow = memo(function BlockRow({
   const doneStyle: TextStyle = (type === 'todo' || type === 'task') && checked ? { color: t.muted, textDecorationLine: 'line-through' } : {};
   const placeholder = PLACEHOLDER[type] ?? (focused ? "Type '/' for commands" : '');
 
+  // Code with a language, edited on web: the mirror under the field shows the colours (CodeBlock.tsx).
+  const overlay = editing && type === 'code' && codeOverlay && !!text && !!tokenizeCode(text, lang);
+  const overlayProps = overlay ? overlayInputProps(t, dark) : null;
+
   const renderText = (footer: React.ReactNode) => {
     // The hidden mirror gives the input its height on every platform.
     return (
       <View ref={textBox} style={{ flex: 1, minWidth: 0 }}>
         {editing ? (
           <View>
-            <Text style={[style, { opacity: 0 }]}>{(text || placeholder || ' ') + (text.endsWith('\n') ? ' ' : '')}</Text>
+            {overlay ? (
+              <CodeText text={text} lang={lang} style={style} suffix={text.endsWith('\n') ? ' ' : ''} />
+            ) : (
+              <Text style={[style, { opacity: 0 }]}>{(text || placeholder || ' ') + (text.endsWith('\n') ? ' ' : '')}</Text>
+            )}
             <TextInput
+              {...(overlayProps?.extra ?? {})}
               ref={inputRef}
               autoFocus
               value={text}
@@ -781,6 +816,7 @@ export const BlockRow = memo(function BlockRow({
               onKeyPress={onKeyPress}
               onSelectionChange={(e) => {
                 const s = e.nativeEvent.selection;
+                if (type === 'code') langMenu.onSelection();
                 sel.current = s;
                 lastSelection[id] = s;
                 formatSelectionChanged();
@@ -789,6 +825,7 @@ export const BlockRow = memo(function BlockRow({
               onBlur={() => {
                 // Native: the new field has the keyboard now; keys typed before were forwarded already.
                 setHandover(false);
+                fenceFresh.current = false;
                 setTimeout(() => {
                   // The due-date dialog opened from this block's date button: the block stays the one being edited.
                   if (dueFromEdit.current) return;
@@ -821,6 +858,7 @@ export const BlockRow = memo(function BlockRow({
                   includeFontPadding: false,
                 },
                 Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none', overflow: 'hidden' } as any) : null,
+                overlayProps?.style,
               ]}
             />
           </View>
@@ -833,7 +871,7 @@ export const BlockRow = memo(function BlockRow({
           >
             {text ? (
               type === 'code' ? (
-                <Text style={style}>{text}</Text>
+                <CodeText text={text} lang={lang} style={style} />
               ) : (
                 <InlineMarkdown text={text} theme={t} style={{ ...style, ...doneStyle }} />
               )
@@ -926,7 +964,9 @@ export const BlockRow = memo(function BlockRow({
       wrap = { flexDirection: 'row', borderLeftWidth: 3, borderLeftColor: t.text, paddingLeft: 12 };
       break;
     case 'code':
-      wrap = { flexDirection: 'row', backgroundColor: t.codeBg, borderRadius: 6, padding: 14 };
+      // The top band holds the language label, so it never covers the first line.
+      wrap = { flexDirection: 'row', backgroundColor: t.codeBg, borderRadius: 6, padding: 14, paddingTop: LABEL_BAND };
+      extra = <LanguageLabel lang={lang} menu={langMenu} shown={focused || (editor.isWide && hover)} wide={editor.isWide} />;
       footer = focused && (
         <Text style={{ color: t.muted, fontSize: 11, marginTop: 6 }}>
           {Platform.OS === 'web' ? 'Tab indents · ⌘/Ctrl + Enter to leave the code block' : 'Use the toolbar to add a block below'}
@@ -968,11 +1008,14 @@ export const BlockRow = memo(function BlockRow({
       break;
     default:
       body = (
-        <View style={wrap}>
-          {marker}
-          {renderText(footer)}
-          {extra}
-        </View>
+        <>
+          <View style={wrap}>
+            {marker}
+            {renderText(footer)}
+            {extra}
+          </View>
+          {type === 'code' && langMenu.open && <LanguageDropdown lang={lang} menu={langMenu} wide={editor.isWide} />}
+        </>
       );
   }
 

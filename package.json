@@ -17,6 +17,7 @@
     "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.5",
     "fflate": "^0.8.3",
+    "prismjs": "^1.30.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@tauri-apps/cli": "^2.12.6",
+    "@types/prismjs": "^1.26.6",
     "@types/react": "~19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-expo": "~58.0.4",
@@ -45,6 +47,7 @@
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
     "test:paste": "node --experimental-strip-types --no-warnings scripts/check-paste-markdown.ts && node --experimental-strip-types --no-warnings scripts/check-paste-html.ts",
+    "test:code": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-code.ts",
     "test:tables": "node --experimental-strip-types --no-warnings scripts/check-markdown-table.ts",
     "test:links": "node --experimental-strip-types --no-warnings scripts/check-links.ts",
     "test:markdown": "node --experimental-strip-types --no-warnings scripts/check-markdown.ts",

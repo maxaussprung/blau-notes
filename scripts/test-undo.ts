@@ -205,6 +205,30 @@ async function main() {
   undo();
   eq('undo after a repair undoes the last edit, not the repair', store.getCell('blocks', e, 'text'), 'kept');
 
+  // ---------- a code block's language (the dropdown: its own step, apart from the typing around it) ----------
+  {
+    const c = M.addBlock(P, null, { type: 'code', text: '' });
+    await tick();
+    await pause();
+    M.updateBlock(c, { text: 'let a' });
+    breakUndoStep();
+    M.updateBlock(c, { lang: 'ts' });
+    breakUndoStep();
+    M.updateBlock(c, { text: 'let a = 1' });
+    await tick();
+    const lang = () => store.getCell('blocks', c, 'lang') ?? '';
+    undo();
+    eq('language: undo takes back the typing after it first', [store.getCell('blocks', c, 'text'), lang()], ['let a', 'ts']);
+    undo();
+    eq('language: then the language change', [store.getCell('blocks', c, 'text'), lang()], ['let a', '']);
+    redo();
+    eq('language: redo sets it again', lang(), 'ts');
+    M.updateBlock(c, { lang: 'java' });
+    await tick();
+    undo();
+    eq('language: undo a change back to the previous language', lang(), 'ts');
+  }
+
   console.log(fails ? `\n${fails} failed` : '\nall passed');
   process.exit(fails ? 1 : 0);
 }

@@ -3,6 +3,7 @@
  * The converter only needs a tiny DOM subset (see DomNode), so it runs on a DOMParser document
  * in the browser and on a minimal parsed tree in the node check script. No app imports.
  */
+import { codeLang } from './codeLangs.ts';
 import { pageHref, pageIdFromUrl, safeHref } from './links.ts';
 import { looksLikeMarkdown, parseMarkdown, type PastedBlock, tableToBlocks } from './pasteMarkdown.ts';
 
@@ -270,7 +271,10 @@ class Converter {
         };
         find(el);
         const text = rawText(code ?? el).replace(/^\n+|\s+$/g, '');
-        if (text) this.out.push({ type: 'code', text, indent: ctx.indent });
+        // `<code class="language-ts">` (Markdown renderers, highlight.js, this app) or the same on the <pre>.
+        const cls = [code as DomNode | null, el].map((n) => (n ? `${attr(n, 'class') ?? ''} ` : '')).join('');
+        const lang = codeLang(cls.match(/(?:^|\s)(?:language|lang)-([\w+#-]+)/i)?.[1]);
+        if (text) this.out.push(lang ? { type: 'code', text, indent: ctx.indent, lang } : { type: 'code', text, indent: ctx.indent });
         return;
       }
       case 'BLOCKQUOTE':

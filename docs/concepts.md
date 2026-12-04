@@ -24,6 +24,11 @@ How Blau Notes is organised and what each feature does. Keys are listed in full 
 Text, H1–H3, bulleted/numbered lists, checkbox, **to-do**, quote, code, divider, image (drag the right edge to
 resize), table, sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile toolbar).
 
+A code block can have a **language** – Plain text, HTML, CSS, JavaScript, TypeScript, XML or Java – picked from the
+label in its top-right corner (desktop: on hover or while editing; phone: while editing, faint otherwise), from the
+block menu (Language…) or by typing ```` ```ts ````. Its code is then syntax-highlighted (light and dark colours). No
+auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts ````) or `class="language-ts"`.
+
 ## Tables
 
 - `/table` inserts 3×3 with a header row. Cells hold inline Markdown (Shift+Enter for a line break).

@@ -18,7 +18,7 @@ Highlights:
 | `[] ` | checkbox |
 | `() ` | to-do (also `/todo`) |
 | `> ` | quote |
-| ```` ``` ```` | code block (⌘/Ctrl+Enter to leave) |
+| ```` ``` ```` | code block (⌘/Ctrl+Enter to leave); ```` ```ts ```` / ```` ```java ```` + space or Enter sets its language (html, css, js, ts, xml, java). The label in the block's corner, or the block menu (⌘/Ctrl+.) → Language…, changes it |
 | `---` | divider |
 | ⌘/Ctrl+B · `**bold**` | bold (inline formats also on the toolbar over selected text) |
 | ⌘/Ctrl+I · `*italic*` | italic |
