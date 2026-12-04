@@ -970,6 +970,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       pageId,
       focus,
       getFocusId: () => focusRef.current?.id,
+      getFocus: () => focusRef.current,
       setFocus,
       openMenu: (id) => setMenuFor(id),
       openLink: setLinkTarget,

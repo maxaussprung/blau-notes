@@ -24,7 +24,7 @@ import { mono, Theme, useTheme } from '@/ui/theme';
 import {
   applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, linkAt, nextTextBlock, prevTextBlock, splitLines,
 } from './editor';
-import { enterAction, splitOnInput, textChange } from './keys';
+import { enterAction, forwardChange, splitOnInput, textChange } from './keys';
 import { spaceKey } from '@/ui/primitives';
 import { tabbables } from './focus';
 import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
@@ -181,6 +181,16 @@ export const BlockRow = memo(function BlockRow({
   const storeText = (row.text as string) ?? '';
   const indentLevel = Number(row.indent ?? 0);
   const focused = editor.focus?.id === id;
+  // Phone: when focus moves to another block, this field keeps the keyboard until the new field has
+  // taken it over (this field's blur). Keys typed in between still arrive here and are forwarded to the
+  // new block (forwardIfStale) instead of getting lost with an unmounted field.
+  const [handover, setHandover] = useState(false);
+  const [wasFocused, setWasFocused] = useState(focused);
+  if (wasFocused !== focused) {
+    setWasFocused(focused);
+    setHandover(!focused && Platform.OS !== 'web' && !!editor.focus);
+  } else if (handover && !editor.focus) setHandover(false); // editing ended (Done): nothing to hand over
+  const editing = focused || handover;
   const spaceColor = usePageSpaceColor(row.pageId as string | undefined);
   const [dueOpen, setDueOpen] = useState(false);
   /** The due-date dialog was opened with the date button while editing: the caret returns to the text. */
@@ -197,10 +207,15 @@ export const BlockRow = memo(function BlockRow({
     lastWritten.current = storeText;
     draftRef.current = storeText;
   }
-  const text = focused ? draftRef.current : storeText;
+  const text = editing ? draftRef.current : storeText;
+  /** Native: the text the field last reported (or was given by us). */
+  const nativeRef = useRef(storeText);
+  /** Keys forwarded to the newly focused block: for which focus request (`n`), and the caret there. */
+  const forwarded = useRef<{ n: number; at: number } | null>(null);
   const writeText = (value: string) => {
     lastWritten.current = value;
     draftRef.current = value;
+    nativeRef.current = value;
     rerender((n) => n + 1);
     updateBlock(id, { text: value });
     formatSelectionChanged();
@@ -312,13 +327,27 @@ export const BlockRow = memo(function BlockRow({
     });
   }
 
+  useEffect(() => {
+    if (!handover) return;
+    // The new field never took the keyboard (it went to something else): let go anyway.
+    const h = setTimeout(() => setHandover(false), 1000);
+    return () => {
+      clearTimeout(h);
+      forwarded.current = null;
+    };
+  }, [handover]);
+
   // Focus + caret placement whenever this block is asked to take focus.
   useEffect(() => {
     if (!focused || !editor.focus) return;
-    const len = draftRef.current.length;
-    const caret = editor.focus.caret === 'end' ? len : Math.min(editor.focus.caret, len);
+    nativeRef.current = draftRef.current;
+    forwarded.current = null;
+    const req = editor.focus;
     const tryFocus = (retry: boolean) => {
       const el = inputRef.current;
+      // Read late: keys forwarded from the previous field (forwardIfStale) move the caret on.
+      const len = draftRef.current.length;
+      const caret = req.caret === 'end' ? len : Math.min(req.caret, len);
       if (!el) return;
       if (retry && hasFocus(el)) return; // user is already typing – don't move the caret
       el.focus();
@@ -370,16 +399,33 @@ export const BlockRow = memo(function BlockRow({
     }
   }
 
-  /** Focus already moved to another block but the OS still delivers keys here (iOS focus handoff lag). */
-  function forwardIfStale(extraText: string | null, submit: boolean): boolean {
-    const owner = editor.getFocusId();
-    if (!owner || owner === id) return false;
-    const target = getBlock(owner);
+  /**
+   * Focus already moved to another block but the OS still delivers keys here (iOS focus handoff lag):
+   * `value` (a change of this field) or a Return (`submit`) goes to the focused block, at its caret.
+   */
+  function forwardIfStale(value: string | null, submit: boolean): boolean {
+    const f = editor.getFocus();
+    if (!f || f.id === id) return false;
+    const target = getBlock(f.id);
     if (!target) return true;
-    if (extraText) updateBlock(owner, { text: target.text + extraText });
+    if (forwarded.current?.n !== f.n) {
+      const start = f.caret === 'end' ? target.text.length : f.caret;
+      forwarded.current = { n: f.n, at: start };
+    }
+    const fw = forwarded.current;
+    if (value !== null) {
+      const r = forwardChange([nativeRef.current, draftRef.current], value, target.text, fw.at);
+      nativeRef.current = value;
+      if (r) {
+        updateBlock(f.id, { text: r.text });
+        fw.at = r.at;
+        f.caret = r.at; // the new field puts its caret after the forwarded keys (if it hasn't yet)
+      }
+    }
     if (submit) {
-      const f = splitLines(owner, [target.text + (extraText ?? ''), '']);
-      if (f) editor.setFocus(f);
+      const t = getBlock(f.id)?.text ?? '';
+      const next = splitLines(f.id, [t.slice(0, fw.at), t.slice(fw.at)]);
+      if (next) editor.setFocus(next);
     }
     return true;
   }
@@ -447,9 +493,9 @@ export const BlockRow = memo(function BlockRow({
 
   function onChangeText(value: string) {
     if (Platform.OS !== 'web') {
+      if (forwardIfStale(value, false)) return;
+      nativeRef.current = value;
       const prev = draftRef.current;
-      const extra = value.startsWith(prev) ? value.slice(prev.length) : null;
-      if (forwardIfStale(extra, false)) return;
       // A URL pasted over selected text links that text.
       const { start: s0, end: s1 } = sel.current;
       if (type !== 'code' && s1 > s0) {
@@ -581,6 +627,9 @@ export const BlockRow = memo(function BlockRow({
 
   // Keys are listed for users in src/lib/shortcuts.ts (Settings → Keyboard shortcuts) – keep it current.
   function onKeyPress(e: any) {
+    // Focus already moved on (see forwardIfStale): the keys are the new block's, not this one's.
+    const owner = editor.getFocusId();
+    if (Platform.OS !== 'web' && owner && owner !== id) return;
     const key: string = e.nativeEvent.key;
     const ne = e.nativeEvent;
     const { start, end } = sel.current;
@@ -719,7 +768,7 @@ export const BlockRow = memo(function BlockRow({
     // The hidden mirror gives the input its height on every platform.
     return (
       <View ref={textBox} style={{ flex: 1, minWidth: 0 }}>
-        {focused ? (
+        {editing ? (
           <View>
             <Text style={[style, { opacity: 0 }]}>{(text || placeholder || ' ') + (text.endsWith('\n') ? ' ' : '')}</Text>
             <TextInput
@@ -736,6 +785,8 @@ export const BlockRow = memo(function BlockRow({
                 if (s.end !== caretPos && (draftRef.current.includes('[[') || draftRef.current.includes('@'))) setCaretPos(s.end);
               }}
               onBlur={() => {
+                // Native: the new field has the keyboard now; keys typed before were forwarded already.
+                setHandover(false);
                 setTimeout(() => {
                   // The due-date dialog opened from this block's date button: the block stays the one being edited.
                   if (dueFromEdit.current) return;
