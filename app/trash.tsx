@@ -6,7 +6,7 @@ import {
   type BlockType, deleteBlockForever, deleteSpaceForever, emptyTrash, isPageAlive, restoreBlock, restoreSpace,
 } from '@/data/model';
 import { Header } from '@/ui/Header';
-import { BlockTypeIcon, HomeIcon } from '@/ui/icons';
+import { BlockTypeIcon, HomeIcon, useIconScale } from '@/ui/icons';
 import { Confirm, ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Button } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
@@ -29,6 +29,7 @@ const TYPE_LABEL: Record<string, string> = { image: 'Image', table: 'Table', div
 
 export default function TrashScreen() {
   const t = useTheme();
+  const iconK = useIconScale(); // like the labels
   const blocks = useTable('blocks');
   const pages = useTable('pages');
   const spaces = useTable('spaces');
@@ -105,8 +106,12 @@ export default function TrashScreen() {
           >
             <View style={{ flex: 1, minWidth: 180, flexDirection: 'row', gap: 8 }}>
               {/* Fixed-width column, centred on the label's line. */}
-              <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
-                {e.kind === 'space' ? <HomeIcon size={16} color={t.muted} /> : <BlockTypeIcon type={e.type ?? 'text'} size={16} color={t.muted} />}
+              <View style={{ width: Math.round(20 * iconK), height: Math.round(20 * iconK), alignItems: 'center', justifyContent: 'center' }}>
+                {e.kind === 'space' ? (
+                  <HomeIcon size={Math.round(16 * iconK)} color={t.muted} />
+                ) : (
+                  <BlockTypeIcon type={e.type ?? 'text'} size={Math.round(16 * iconK)} color={t.muted} />
+                )}
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={{ color: t.text, fontSize: 15 }}>{e.label}</Text>

@@ -12,7 +12,7 @@ import { comboText } from '@/lib/shortcuts';
 import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
-import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, PageIcon, PlusIcon, SettingsIcon, TaskIcon, TrashIcon } from './icons';
+import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, PageIcon, PlusIcon, SettingsIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
 import { useTheme } from './theme';
 
 function go(path: string, close: () => void) {
@@ -41,6 +41,7 @@ function treeRows(row: any): any[] {
 
 function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; close: () => void }) {
   const t = useTheme();
+  const k = useIconScale(); // icons follow the system text size like the titles
   const path = usePathname();
   const childBlocks = useSliceRowIds(PAGE_LINKS, pageId, indexes);
   const [open, setOpenState] = useState(depth === 0);
@@ -105,13 +106,13 @@ function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; clo
           aria-hidden
           tabIndex={-1}
           onPress={() => setOpen(!open)}
-          style={{ width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}
+          style={{ width: Math.round(16 * k), height: Math.round(16 * k), alignItems: 'center', justifyContent: 'center' }}
         >
-          {hasChildren && <ChevronIcon size={12} color={t.muted} dir={open ? 'down' : 'right'} />}
+          {hasChildren && <ChevronIcon size={Math.round(12 * k)} color={t.muted} dir={open ? 'down' : 'right'} />}
         </Pressable>
         {/* 22 high like the title's line, so rows keep their height. */}
-        <View style={{ height: 22, justifyContent: 'center' }}>
-          {depth === 0 ? <HomeIcon size={16} color={t.muted} /> : <PageIcon size={16} color={t.muted} />}
+        <View style={{ height: Math.round(22 * k), justifyContent: 'center' }}>
+          {depth === 0 ? <HomeIcon size={Math.round(16 * k)} color={t.muted} /> : <PageIcon size={Math.round(16 * k)} color={t.muted} />}
         </View>
         <PageTitle pageId={pageId} />
       </Row>
@@ -147,6 +148,7 @@ function TreeChild({ blockId, depth, close }: { blockId: string; depth: number; 
 
 function SpaceSwitcher({ close }: { close: () => void }) {
   const t = useTheme();
+  const k = useIconScale();
   const { currentSpaceId, setCurrentSpaceId, isWide } = useShell();
   useTable('spaces'); // re-render on space changes
   const [open, setOpen] = useState(false);
@@ -180,7 +182,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
       >
         <SpaceBadge spaceId={currentSpaceId} />
         <PageTitle pageId={rootPageOf(currentSpaceId)} style={{ fontWeight: '600' }} />
-        <ChevronIcon size={14} color={t.muted} dir={open ? 'up' : 'down'} />
+        <ChevronIcon size={Math.round(14 * k)} color={t.muted} dir={open ? 'up' : 'down'} />
       </Row>
       {open && (
         <View
@@ -211,7 +213,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
                 {spaces.length > 1 && (
                   <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center' }}>
                     <IconButton
-                      icon={<TrashIcon size={16} color={t.muted} />}
+                      icon={<TrashIcon size={Math.round(16 * Math.min(k, 1.5))} color={t.muted} />}
                       // Touch needs a full 44pt target; with a mouse 32px is plenty and keeps the row compact.
                       target={isWide ? 32 : 44}
                       title={`Move space “${String(store.getCell('pages', rootPageOf(sid), 'title') || 'Untitled')}” to trash`}
@@ -240,7 +242,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
               go(`/page/${rootPageId}?focusTitle=1`, close);
             }}
           >
-            <PlusIcon size={14} color={t.muted} />
+            <PlusIcon size={Math.round(14 * k)} color={t.muted} />
             <Text style={{ color: t.muted, fontSize: 14 }}>New space</Text>
           </Row>
         </View>
@@ -254,13 +256,14 @@ function rootPageOf(spaceId: string): string {
 }
 
 /** Rounded square in the space's color with the space's initial. */
-function SpaceBadge({ spaceId, size = 22 }: { spaceId: string; size?: number }) {
+function SpaceBadge({ spaceId, size: base = 22 }: { spaceId: string; size?: number }) {
   const t = useTheme();
+  const size = Math.round(base * useIconScale()); // its letter and the title beside it follow the text size
   const color = useSpaceColor(spaceId);
   const title = (useCell('pages', rootPageOf(spaceId), 'title') as string | undefined) || '?';
   return (
     <View style={{ width: size, height: size, borderRadius: size / 4.5, backgroundColor: color, alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color: t.onSpace, fontSize: size * 0.55, fontWeight: '700' }}>{[...title.trim()][0]?.toUpperCase() ?? '?'}</Text>
+      <Text allowFontScaling={false} style={{ color: t.onSpace, fontSize: size * 0.55, fontWeight: '700' }}>{[...title.trim()][0]?.toUpperCase() ?? '?'}</Text>
     </View>
   );
 }
@@ -317,6 +320,8 @@ function OpenTaskCount() {
 
 export function Sidebar() {
   const t = useTheme();
+  const k = useIconScale();
+  const icon = Math.round(16 * k); // like the labels beside them
   const path = usePathname();
   const { currentSpaceId, setSidebarOpen, isWide, openFeedback, openShortcuts } = useShell();
   useRowIds('spaces');
@@ -331,7 +336,7 @@ export function Sidebar() {
 
         <View style={{ marginTop: 4 }}>
           <Row active={path === '/todos'} aria-current={path === '/todos' ? 'page' : undefined} onPress={() => go('/todos', close)}>
-            <TaskIcon size={16} color={t.muted} />
+            <TaskIcon size={icon} color={t.muted} />
             <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>To-dos</Text>
             <OpenTaskCount />
           </Row>
@@ -342,7 +347,7 @@ export function Sidebar() {
       </ScrollView>
       <View style={{ borderTopWidth: 1, borderTopColor: t.border, padding: 8 }}>
         <Row active={path === '/trash'} aria-current={path === '/trash' ? 'page' : undefined} onPress={() => go('/trash', close)}>
-          <TrashIcon size={16} color={t.muted} />
+          <TrashIcon size={icon} color={t.muted} />
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Trash</Text>
         </Row>
         {/* Feedback: the row opens the Feedback screen, ＋ opens the same form as a quick modal.
@@ -354,12 +359,12 @@ export function Sidebar() {
             onPress={() => go('/feedback', close)}
             style={{ paddingRight: 40 }}
           >
-            <FeedbackIcon size={16} color={t.muted} />
+            <FeedbackIcon size={icon} color={t.muted} />
             <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
           </Row>
           <View style={{ position: 'absolute', right: 6, top: 0, bottom: 0, justifyContent: 'center' }}>
             <IconButton
-              icon={<PlusIcon size={16} color={t.muted} />}
+              icon={<PlusIcon size={Math.round(16 * Math.min(k, 1.5))} color={t.muted} />}
               title={isWide ? `Send feedback (${comboText(['Mod', 'Shift', 'I'])})` : 'Send feedback'}
               onPress={() => {
                 close();
@@ -374,7 +379,7 @@ export function Sidebar() {
             openShortcuts();
           }}
         >
-          <KeyboardIcon size={16} color={t.muted} />
+          <KeyboardIcon size={icon} color={t.muted} />
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Keyboard shortcuts</Text>
           {isWide && Platform.OS === 'web' && <Text style={{ color: t.faint, fontSize: 12 }}>{comboText(['Mod', '/'])}</Text>}
         </Row>
@@ -398,9 +403,10 @@ function SettingsRow({ active, onPress }: { active: boolean; onPress: () => void
   const t = useTheme();
   const status = String(useValue('status', STATUS) ?? 'off');
   const label = SYNC_LABEL[status] ?? status;
+  const icon = Math.round(16 * useIconScale());
   return (
     <Row active={active} aria-current={active ? 'page' : undefined} accessibilityLabel={status === 'off' ? 'Settings' : `Settings. ${label}`} onPress={onPress}>
-      <SettingsIcon size={16} color={t.muted} />
+      <SettingsIcon size={icon} color={t.muted} />
       <Text style={{ color: t.text, fontSize: 14 }}>Settings</Text>
       {status !== 'off' && <SyncDot status={status} />}
       <View style={{ flex: 1 }} />

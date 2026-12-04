@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { PixelRatio, Platform, Text, useWindowDimensions, View } from 'react-native';
 import type { BlockType } from '@/data/model';
 
 /**
@@ -9,7 +9,24 @@ import type { BlockType } from '@/data/model';
  */
 type IconProps = { size?: number; color: string };
 
-const strokeOf = (size: number) => Math.max(1.5, Math.round((size / 10) * 2) / 2);
+/** Device pixels per point: lines and edges are snapped to this grid so they stay crisp (1× desktop screens too). */
+const PX = PixelRatio.get();
+
+/**
+ * Stroke width for an icon of `size`: about 0.09 of the size, in half points (whole pixels on 1× screens) –
+ * 1.5 up to 18, 2 at 20–26. (0.1 made 18 jump to 2 and look bold next to 14–16 pt text.)
+ */
+const strokeOf = (size: number) => (PX >= 2 ? Math.max(1.5, Math.round(size * 0.18) / 2) : Math.max(1, Math.round(size * 0.09)));
+
+/**
+ * Native: icons next to text follow the system text size like the text does (`fontScale`), at most `max` times
+ * their size (and at least `min`) so toolbars and menus keep their layout at the largest accessibility sizes.
+ * Web: 1 (browser zoom scales everything already). Use as `Math.round(16 * k)`.
+ */
+export function useIconScale(max = Infinity, min = 0): number {
+  const { fontScale } = useWindowDimensions();
+  return Platform.OS === 'web' ? 1 : Math.max(min, Math.min(fontScale, max));
+}
 
 function Box({ size, children }: { size: number; children: React.ReactNode }) {
   return <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>{children}</View>;
@@ -181,18 +198,30 @@ export function FeedbackIcon({ size = 16, color }: IconProps) {
 // they share weight, size and centre: toolbar, header, sidebar and menus use them instead of text
 // glyphs (⇥ ↵ ☰ …) and emoji (🔗 📄 🗑), which every platform draws in another font, size and colour.
 
-const snap = (v: number) => Math.round(v * 2) / 2;
+/** Onto the device pixel grid (half points on 2× screens, as before; whole pixels on 1×). */
+const snap = (v: number) => Math.round(v * PX) / PX;
 
 type Seg = [x1: number, y1: number, x2: number, y2: number];
 
-/** A round-capped stroke between two points (px, centre line). Straight ones sit on the half-pixel grid. */
+/**
+ * A round-capped stroke between two points (px, centre line). The edges of a straight one sit on the pixel
+ * grid, so strokes that meet (a sheet's corners) share their edges; a slanted one ends where those would.
+ */
 function Stroke({ seg: [x1, y1, x2, y2], s, color }: { seg: Seg; s: number; color: string }) {
   const base = { position: 'absolute' as const, backgroundColor: color, borderRadius: s / 2 };
-  if (y1 === y2) return <View style={[base, { left: snap(Math.min(x1, x2) - s / 2), top: snap(y1 - s / 2), width: snap(Math.abs(x2 - x1) + s), height: s }]} />;
-  if (x1 === x2) return <View style={[base, { left: snap(x1 - s / 2), top: snap(Math.min(y1, y2) - s / 2), width: s, height: snap(Math.abs(y2 - y1) + s) }]} />;
-  const len = Math.hypot(x2 - x1, y2 - y1) + s;
-  const deg = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-  return <View style={[base, { left: (x1 + x2) / 2 - len / 2, top: (y1 + y2) / 2 - s / 2, width: len, height: s, transform: [{ rotate: `${deg}deg` }] }]} />;
+  const lo = (v: number) => snap(v - s / 2); // near edge of a stroke centred on v
+  if (y1 === y2) {
+    const left = lo(Math.min(x1, x2));
+    return <View style={[base, { left, top: lo(y1), width: lo(Math.max(x1, x2)) + s - left, height: s }]} />;
+  }
+  if (x1 === x2) {
+    const top = lo(Math.min(y1, y2));
+    return <View style={[base, { left: lo(x1), top, width: s, height: lo(Math.max(y1, y2)) + s - top }]} />;
+  }
+  const [a, b, c, d] = [lo(x1) + s / 2, lo(y1) + s / 2, lo(x2) + s / 2, lo(y2) + s / 2];
+  const len = Math.hypot(c - a, d - b) + s;
+  const deg = (Math.atan2(d - b, c - a) * 180) / Math.PI;
+  return <View style={[base, { left: (a + c) / 2 - len / 2, top: (b + d) / 2 - s / 2, width: len, height: s, transform: [{ rotate: `${deg}deg` }] }]} />;
 }
 
 /**
@@ -205,6 +234,7 @@ function Canvas({
   segs = [],
   rotate,
   flip,
+  stroke,
   children,
 }: {
   size: number;
@@ -212,9 +242,11 @@ function Canvas({
   segs?: Seg[];
   rotate?: number;
   flip?: boolean;
+  /** Width of `segs` if not the icon's usual stroke. */
+  stroke?: number;
   children?: React.ReactNode;
 }) {
-  const s = strokeOf(size);
+  const s = stroke ?? strokeOf(size);
   const g = size / 20;
   const transform = [...(rotate ? [{ rotate: `${rotate}deg` }] : []), ...(flip ? [{ scaleX: -1 }] : [])];
   return (
@@ -228,8 +260,9 @@ function Canvas({
 }
 
 /** A filled dot centred on (x, y), in px. */
-function Dot({ x, y, d, color }: { x: number; y: number; d: number; color: string }) {
-  return <View style={{ position: 'absolute', left: x - d / 2, top: y - d / 2, width: d, height: d, borderRadius: d / 2, backgroundColor: color }} />;
+function Dot({ x, y, d: raw, color }: { x: number; y: number; d: number; color: string }) {
+  const d = snap(raw);
+  return <View style={{ position: 'absolute', left: snap(x - d / 2), top: snap(y - d / 2), width: d, height: d, borderRadius: d / 2, backgroundColor: color }} />;
 }
 
 /** An outlined, rounded rectangle (px), centring what it holds. */
@@ -336,11 +369,17 @@ export function LinkIcon({ size = 20, color }: IconProps) {
 /** The ✓ inside the checkbox and to-do icons. */
 const TICK: Seg[] = [[6.5, 10.5, 9, 13], [9, 13, 13.5, 7.5]];
 
+/**
+ * The ✓'s stroke: below 20 px a little lighter than the outline (at 14–18 px a full stroke filled the small
+ * box and read heavy); from 20 px (the phone toolbar) the same as the outline.
+ */
+const tickOf = (size: number) => (size >= 20 ? strokeOf(size) : Math.max(1, snap(strokeOf(size) * 0.75)));
+
 /** Outlined square with a ✓: a checkbox (stays on its page). */
 export function CheckboxIcon({ size = 20, color }: IconProps) {
   const g = size / 20;
   return (
-    <Canvas size={size} color={color} segs={TICK}>
+    <Canvas size={size} color={color} segs={TICK} stroke={tickOf(size)}>
       <Outline x={2.5 * g} y={2.5 * g} w={15 * g} h={15 * g} r={4 * g} s={strokeOf(size)} color={color} />
     </Canvas>
   );
@@ -350,7 +389,7 @@ export function CheckboxIcon({ size = 20, color }: IconProps) {
 export function TaskIcon({ size = 20, color }: IconProps) {
   const g = size / 20;
   return (
-    <Canvas size={size} color={color} segs={TICK}>
+    <Canvas size={size} color={color} segs={TICK} stroke={tickOf(size)}>
       <Outline x={2 * g} y={2 * g} w={16 * g} h={16 * g} r={8 * g} s={strokeOf(size)} color={color} />
     </Canvas>
   );
@@ -404,14 +443,16 @@ export function ReorderIcon({ size = 20, color }: IconProps) {
   );
 }
 
-/** A sheet of paper with two lines of text. */
+/** A sheet with a folded (cut) top-right corner; from 18 px two lines of text on it. */
+const SHEET: Seg[] = [[4, 2.5, 11.5, 2.5], [11.5, 2.5, 16, 7], [16, 7, 16, 17.5], [16, 17.5, 4, 17.5], [4, 17.5, 4, 2.5]];
+const SHEET_TEXT: Seg[] = [[7.5, 10.5, 12.5, 10.5], [7.5, 14, 11, 14]];
+
+/**
+ * A page. Below 18 px only the sheet with its corner: lines inside ran together at 12–16 px (inline links in
+ * small text, the sidebar) – the cut corner alone reads as a page.
+ */
 export function PageIcon({ size = 20, color }: IconProps) {
-  const g = size / 20;
-  return (
-    <Canvas size={size} color={color} segs={[[7, 7.5, 13, 7.5], [7, 11.5, 10.5, 11.5]]}>
-      <Outline x={3 * g} y={2 * g} w={14 * g} h={16 * g} r={2.5 * g} s={strokeOf(size)} color={color} />
-    </Canvas>
-  );
+  return <Canvas size={size} color={color} segs={size >= 18 ? [...SHEET, ...SHEET_TEXT] : SHEET} />;
 }
 
 /** A house: roof and walls (the space's root page). */
@@ -447,11 +488,15 @@ export function TableIcon({ size = 20, color }: IconProps) {
   );
 }
 
-/** A table with a filled top band: the header row. */
+/**
+ * The table grid of `TableIcon` with its top row filled: the header row. The body keeps a column and a row
+ * line so it reads as a table, not as a window with a title bar.
+ */
 export function HeaderRowIcon({ size = 20, color }: IconProps) {
   const g = size / 20;
+  const s = strokeOf(size);
   return (
-    <Canvas size={size} color={color} segs={[[3.5, 12.5, 16.5, 12.5]]}>
+    <Canvas size={size} color={color} segs={[[8.5, 8.5, 8.5, 15.5], [3.5, 12.5, 16.5, 12.5]]}>
       <View
         style={{
           position: 'absolute',
@@ -459,8 +504,8 @@ export function HeaderRowIcon({ size = 20, color }: IconProps) {
           top: snap(3.5 * g),
           width: snap(15 * g),
           height: snap(13 * g),
-          borderWidth: strokeOf(size),
-          borderTopWidth: 5 * g,
+          borderWidth: s,
+          borderTopWidth: snap(5 * g + s / 2),
           borderColor: color,
           borderRadius: 2.5 * g,
         }}
@@ -544,7 +589,10 @@ export function BlockTypeIcon({ type, size = 16, color }: IconProps & { type: Bl
     default:
       return (
         <View style={{ minWidth: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color, fontSize: Math.round(size * 0.8), lineHeight: size, fontWeight: '600' }}>{TYPE_LETTERS[type] ?? ''}</Text>
+          {/* `size` already follows the system text size where it should (useIconScale). */}
+          <Text allowFontScaling={false} style={{ color, fontSize: Math.round(size * 0.8), lineHeight: size, fontWeight: '600' }}>
+            {TYPE_LETTERS[type] ?? ''}
+          </Text>
         </View>
       );
   }

@@ -19,7 +19,7 @@ import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
 import { isApple } from '@/lib/shortcuts';
 import { DueButton, DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
-import { BlockTypeIcon, PageIcon, PlusIcon } from '@/ui/icons';
+import { BlockTypeIcon, PageIcon, PlusIcon, useIconScale } from '@/ui/icons';
 import { mono, Theme, useTheme } from '@/ui/theme';
 import {
   applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, linkAt, nextTextBlock, prevTextBlock, splitLines,
@@ -102,6 +102,7 @@ const BULLETS = ['•', '◦', '▪'];
 
 function SubpageLink({ pageId, t, onLongPress }: { pageId: string; t: Theme; onLongPress: () => void }) {
   const title = (useCell('pages', pageId, 'title') as string | undefined) || 'Untitled';
+  const k = useIconScale(); // the title follows the system text size, so does its mark
   return (
     <Pressable
       accessibilityRole="link"
@@ -109,7 +110,7 @@ function SubpageLink({ pageId, t, onLongPress }: { pageId: string; t: Theme; onL
       onLongPress={onLongPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 3 }}
     >
-      <PageIcon size={18} color={t.muted} />
+      <PageIcon size={Math.round(18 * k)} color={t.muted} />
       <Text style={{ color: t.text, fontSize: 16, fontWeight: '500', textDecorationLine: 'underline', textDecorationColor: t.border } as any}>
         {title}
       </Text>
@@ -119,6 +120,7 @@ function SubpageLink({ pageId, t, onLongPress }: { pageId: string; t: Theme; onL
 
 function SlashMenu({ query, active, onPick, t }: { query: string; active: number; onPick: (type: BlockType) => void; t: Theme }) {
   const options = filterOptions(query);
+  const k = useIconScale(1.5);
   return (
     <View
       // Phone: filtering changes its height – it stays above the keyboard.
@@ -150,8 +152,8 @@ function SlashMenu({ query, active, onPick, t }: { query: string; active: number
             backgroundColor: i === active ? t.hover : 'transparent',
           }}
         >
-          <View style={{ width: 30, height: 30, borderRadius: 5, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' }}>
-            <BlockTypeIcon type={o.type} size={16} color={t.text} />
+          <View style={{ width: Math.round(30 * k), height: Math.round(30 * k), borderRadius: 5, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' }}>
+            <BlockTypeIcon type={o.type} size={Math.round(16 * k)} color={t.text} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ color: t.text, fontSize: 14 }}>{o.label}</Text>
