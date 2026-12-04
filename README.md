@@ -213,3 +213,6 @@ Licensed under the [GNU Affero General Public License v3.0 or later](LICENSE) (A
 You may use, modify and share this software – also commercially – but if you distribute a
 modified version **or run it as a network service** (e.g. a hosted notes or sync server), you must
 make your complete source code available under the same license.
+
+The app's icons are [Lucide](https://lucide.dev) icons (ISC license, see
+[src/ui/LICENSE-lucide.txt](src/ui/LICENSE-lucide.txt)), drawn as SVG through `src/ui/icons.tsx`.
