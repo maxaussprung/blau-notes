@@ -40,7 +40,7 @@ Open `https://notes.example.com` – you should see the app.
 
 > **Currently manual-only.** Run it from the repo's Actions tab → *Build & deploy* → *Run workflow*.
 > To run it on every push to `main`, uncomment the `push:` trigger at the top of
-> [.github/workflows/deploy.yml](.github/workflows/deploy.yml).
+> [.github/workflows/deploy.yml](../.github/workflows/deploy.yml).
 
 When enabled, every push to `main` runs the workflow:
 

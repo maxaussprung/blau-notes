@@ -1,5 +1,5 @@
 # Typecheck → build the server image → publish to GHCR → deploy (manual for now, see trigger below).
-# The deploy step runs only when the DEPLOY_* secrets are set (see DEPLOY.md).
+# The deploy step runs only when the DEPLOY_* secrets are set (see docs/deploy.md).
 name: Build & deploy
 
 on:

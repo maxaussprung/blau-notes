@@ -1,6 +1,6 @@
 # Desktop app (macOS, Windows, Linux)
 
-The desktop app is the web build in a native [Tauri](https://tauri.app) window (~11 MB).
+The desktop app is the web build in a native [Tauri](https://tauri.app) window. The installers are small because the app uses the system's web view: about 4–5 MB on Windows, 11 MB on macOS (universal) and 7 MB as .deb / .rpm on Linux; only the self-contained AppImage is larger (about 80 MB).
 
 ## Menu
 

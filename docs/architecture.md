@@ -19,7 +19,7 @@
 ## Sync
 
 - `server/` – self-hosted sync server (Node, TinyBase WsServer + SQLite). One isolated store per user, access keys,
-  serves the web build. Deploy with Docker + Caddy: see [DEPLOY.md](../DEPLOY.md).
+  serves the web build. Deploy with Docker + Caddy: see [deploy.md](deploy.md).
 - `src/data/sync.ts` – client side of sync; settings live in a device-local store (`src/data/local.ts`).
 
 ## Known limits

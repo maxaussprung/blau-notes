@@ -1,4 +1,4 @@
-# Blau Notes server + automatic HTTPS. See DEPLOY.md.
+# Blau Notes server + automatic HTTPS. See docs/deploy.md.
 services:
   notes:
     # Published by GitHub Actions on every push to main (see .github/workflows/deploy.yml).

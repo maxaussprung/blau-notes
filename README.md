@@ -23,6 +23,9 @@ Desktop installers for macOS, Windows and Linux are on
 [GitHub Releases](https://github.com/maxaussprung/blau-notes/releases); the app updates itself. The builds aren't
 code-signed yet, so macOS asks once on first launch – right-click → Open.
 
+There is no App Store or Play Store release yet. On a phone, open the web app that your own sync server serves
+([docs/deploy.md](docs/deploy.md)), or build the iOS / Android app from source ([docs/development.md](docs/development.md)).
+
 ## Development
 
 Install [mise](https://mise.jdx.dev), then:
@@ -45,7 +48,7 @@ More in [docs/development.md](docs/development.md).
 - [docs/desktop.md](docs/desktop.md) – the Tauri desktop app: menu, prerequisites, releasing, updates and the
   signing key, old-name identifiers.
 - [docs/architecture.md](docs/architecture.md) – code layout, data store, sync, known limits and roadmap hooks.
-- [DEPLOY.md](DEPLOY.md) – running your own sync server with Docker + Caddy.
+- [docs/deploy.md](docs/deploy.md) – running your own sync server with Docker + Caddy.
 
 ## License
 
