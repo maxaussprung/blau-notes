@@ -1,0 +1,38 @@
+# Architecture
+
+## App
+
+- `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `feedback`, `settings`, `shortcuts` (only opens the
+  shortcuts dialog over the home page); `_layout.tsx` is the shell (sidebar on wide screens, drawer on phones).
+- `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks`,
+  `tableRows` / `tableCols` / `tableCells` (table blocks' content, merged per cell – `src/data/tables.ts`) (plus
+  legacy `feedback` rows from older versions, listed on the Feedback screen until sent to GitHub or removed).
+- `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web.
+- `src/data/model.ts` – all data operations (create, move, trash, restore, …). `repairTree()` restores the tree
+  invariants after merges (sync, backup import): orphaned sub-pages get a new owner block, nothing is dropped.
+- `src/data/order.ts` – fractional `order`s (midpoint inserts, renumbered when the gap runs out, ties by id).
+- `npm run test:model` – data-model assertions + seeded fuzz run (`scripts/test-model.ts`).
+- `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.
+  `undo.ts` keeps one undo history of this device's edits (told apart by their HLC stamps; synced and loaded changes
+  are never undone) – `npm run test:undo`.
+
+## Sync
+
+- `server/` – self-hosted sync server (Node, TinyBase WsServer + SQLite). One isolated store per user, access keys,
+  serves the web build. Deploy with Docker + Caddy: see [DEPLOY.md](../DEPLOY.md).
+- `src/data/sync.ts` – client side of sync; settings live in a device-local store (`src/data/local.ts`).
+
+## Known limits
+
+- **Phone, the instant after Return or a tap on another block** (the keyboard is still moving to the new block, well
+  under a tenth of a second): keys typed then are passed on to the new block (`forwardIfStale` in
+  `src/editor/BlockRow.tsx`), with two gaps. A Backspace in that instant is ignored – press it again. And if a key
+  reaches the new block directly while passed-on keys are still on their way, the passed-on keys can be dropped.
+  Both were found by reading the code, not seen in tests. Web and desktop are not affected.
+
+## Roadmap hooks
+
+- **End-to-end encryption** of note contents before they reach the server.
+- **Desktop**: code signing / notarization (auto-updates are in place – see [desktop.md](desktop.md#updates)).
+- **Images on web** are stored as downscaled data URLs in the store (`src/lib/images.web.ts`); move them to blob storage
+  now that sync exists.

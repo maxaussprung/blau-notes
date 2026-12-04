@@ -45,8 +45,9 @@ Docs: https://docs.expo.dev/eas/index.md
 ## This project
 
 This is **Blau Notes** (formerly Simple Notes): small and colourful like the Blaumeise – only the necessary features,
-with a playful touch. Read `README.md` first (concepts, architecture). Old-name identifiers (storage, bundle ids,
-backup magic) are kept on purpose – don't rename them. Key invariants:
+with a playful touch. Read `README.md` first, then `docs/concepts.md` and `docs/architecture.md` (`docs/desktop.md`
+for releases and updates). Old-name identifiers (storage, bundle ids, backup magic) are kept on purpose – don't
+rename them. Key invariants:
 
 - Nothing exists loose: every block belongs to a page; every non-root page is owned by exactly one `page` block; a space is its root page.
 - All data goes through `src/data/model.ts` on the single TinyBase MergeableStore (sync-ready). Don't add a second source of truth.

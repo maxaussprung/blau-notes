@@ -177,7 +177,7 @@ pub fn run() {
     // Backups: folder picker + writing backup files.
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
-    // Updates from GitHub Releases, signed with the key in TAURI_SIGNING_PRIVATE_KEY (see README).
+    // Updates from GitHub Releases, signed with the key in TAURI_SIGNING_PRIVATE_KEY (see docs/desktop.md).
     .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(PendingUpdate::default())
     .invoke_handler(tauri::generate_handler![check_update, install_update])

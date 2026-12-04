@@ -1,0 +1,69 @@
+# Desktop app (macOS, Windows, Linux)
+
+The desktop app is the web build in a native [Tauri](https://tauri.app) window (~11 MB).
+
+## Menu
+
+Its menu (New Page, Send Feedback…, Settings…, Undo/Redo, Keyboard Shortcuts, Check for Updates…) lives in the macOS
+menu bar and in a menu bar inside the window on Linux. Windows shows no menu bar: the app handles the same keys
+itself and Settings → About has **Check for updates** (`NATIVE_MENU` in `src-tauri/src/lib.rs`, `hasNativeMenu` in
+`src/lib/desktop.ts`).
+
+## Prerequisites
+
+mise provides Node and Rust (see [development.md](development.md#dev-setup)); Tauri also needs system pieces mise
+can't install (see [Tauri prerequisites](https://tauri.app/start/prerequisites/)):
+
+- **macOS:** Xcode Command Line Tools (`xcode-select --install`).
+- **Linux (Debian/Ubuntu):** `sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev`.
+- **Windows:** Microsoft C++ Build Tools ("Desktop development with C++") and WebView2 (preinstalled on Windows 10/11).
+
+## Commands
+
+```bash
+mise run web            # terminal 1: dev server on :8081
+mise run desktop        # terminal 2: desktop window with live reload
+mise run desktop:build  # release build → src-tauri/target/release/bundle/
+```
+
+## Releasing a version
+
+Releases happen by themselves (`.github/workflows/desktop.yml`): every night (03:17 UTC) GitHub Actions checks
+whether `main` has new commits since the last version tag. If not, nothing happens. If so, it tags the next patch
+version (`v0.1.3` → `v0.1.4`), builds installers for macOS (universal), Windows and Linux, signs them for the updater
+and publishes the release – at most one per day (free runners: the repo is public). The release stays a draft until
+all three builds succeed, so a failed build never reaches anyone.
+
+- Bigger step: push a tag yourself, e.g. `git tag v0.2.0 && git push origin v0.2.0` – it's built and published the
+  same way, and the nightly versions continue from it (`v0.2.1`, …).
+- Right now: Actions → **Desktop release** → **Run workflow** (the same check as the nightly run: it releases only
+  when there are new commits since the last tag).
+- The version comes from the tag; `package.json` / `app.json` are set from it during the build, so the `version` in
+  the repo is only the starting point.
+
+## Updates
+
+The desktop app updates itself from GitHub Releases (Tauri updater, `src/lib/updater.ts`): it checks shortly after
+start, every 6 hours and from the menu (**Check for Updates…**) or Settings → About (**Check for updates**), and
+shows a card – "Restart to update" saves the notes, downloads, verifies the signature, installs and restarts. Only
+*published* releases count (`releases/latest/download/latest.json`), so a draft is never offered.
+
+### Signing key
+
+Updates are signed with a key of your own, separate from Apple/Windows code signing (the builds aren't code-signed
+yet – see [the README](../README.md#get-it)):
+
+- The public key is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`.
+- The private key and its password are the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a backup of the key file: without it, installed apps can't be updated
+  any more (they'd need a manual reinstall with a new key).
+- Updater bundles are only made in CI (`src-tauri/tauri.updater.conf.json`), so `mise run desktop:build` needs no
+  key.
+
+## Old-name identifiers (Simple Notes)
+
+The app used to be called Simple Notes (and Notes). Identifiers that existing installs and data depend on keep the
+old names on purpose: the Tauri `identifier` (`com.maxaussprung.simplenotes` – it decides where the desktop app
+stores notes), the Windows MSI `upgradeCode` (pinned to the value derived from the old product name so installers
+upgrade in place), the iOS/Android ids, Expo `slug`/`scheme`, IndexedDB names, the backup magic
+`app: "simple-notes"` (imports accept both names) and the blocks clipboard MIME type.

@@ -39,8 +39,8 @@ Small judgment calls (wording, spacing, which icon) are not "unclear": decide, a
 - One worktree subagent per independent issue (`isolation: "worktree"`); issues touching the same files go to one
   agent or run one after another. Brief: the issue text, the files, the behaviour, the relevant Decisions lines.
 - Each agent verifies in the browser at phone width (touch, no hover) and desktop width (keyboard, hover) on its own
-  port (`127.0.0.1:<port>`), runs `mise run check` and the matching `npm run test:*`, and updates README /
-  `src/lib/shortcuts.ts` when behaviour or keys change.
+  port (`127.0.0.1:<port>`), runs `mise run check` and the matching `npm run test:*`, and updates `README.md` /
+  `docs/` / `src/lib/shortcuts.ts` when behaviour or keys change.
 - Review each diff, merge to `main`, smoke-test once, then push `main` (nightly releases ship whatever is on `main`,
   so nothing unverified is pushed). Commit subject: `Area: what changed for the user`, body ends with `Fixes #N`.
 - Comment on the issue with what changed, in user terms, plus a screenshot when it is visual. `Fixes #N` closes it

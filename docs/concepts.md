@@ -1,0 +1,93 @@
+# Concepts
+
+How Blau Notes is organised and what each feature does. Keys are listed in full in [shortcuts.md](shortcuts.md).
+
+## Spaces and pages
+
+- **Space** – a workspace. Each space *is* a root page (the space's name is the root page's title).
+- **Page** – a list of blocks. A **sub-page is a block** inside its parent page; nothing exists loose.
+
+## Blocks
+
+Text, H1–H3, bulleted/numbered lists, checkbox, **to-do**, quote, code, divider, image (drag the right edge to
+resize), table, sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile toolbar).
+
+## Tables
+
+- `/table` inserts 3×3 with a header row. Cells hold inline Markdown (Shift+Enter for a line break).
+- Tab / Shift+Tab move between cells (Tab in the last cell adds a row), Enter goes to the cell below (from the last
+  row: to the block below), arrows at the text edge cross cells.
+- Desktop: hover for ＋ row / column and a toolbar (header row, delete row / column); phone: long-press a cell or the
+  three dots in the toolbar. Wide tables scroll sideways.
+- Pasted Markdown / HTML tables (Jira, Confluence, Claude, Google Docs) become table blocks; copying a table block
+  gives a Markdown table, an HTML table, and the exact cells for pasting back into the app.
+
+## To-dos
+
+- A **to-do** (round, in the space's colour) – unlike a plain **checkbox**, which stays on its page – also appears in
+  the global **To-dos** view (sidebar), grouped by space and page. Completed ones are hidden by default (toggle
+  "Show completed").
+- A to-do can have a **due date** (block menu → Due date…, the calendar button a to-do shows while it is edited, or
+  the date / calendar button in To-dos). It is shown after its text as "Today", "Tomorrow", "Mon 8 Dec" or "3 Dec" –
+  in the space's colour when due today, red when overdue, grey otherwise. Stored as a plain `YYYY-MM-DD` date
+  (`due` cell, no time zone).
+- To-dos lists open ones by due date (overdue, today, later, then undated) and pages with the most urgent to-do
+  first.
+- Copying a to-do gives `- [ ] text (due 2026-12-08)`.
+
+## Formatting
+
+- Block text and table cells store inline Markdown: `**bold**`, `*italic*`, `~~strike~~`, `` `code` ``, links and
+  **highlight** `==text==` (soft yellow; `<mark>` in copied HTML, and pasted `<mark>` / Google Docs highlight colours
+  become `==…==`).
+- Selecting text shows a small toolbar above it on web/desktop (Bold, Italic, Strikethrough, Code, Highlight,
+  Link…) – after the mouse is released, never mid-drag; Esc closes it. On a phone the same buttons appear in the
+  keyboard toolbar while text is selected.
+- Keys: ⌘/Ctrl+B · I · E · Shift+X · Shift+H.
+- A button or key turns the format off when the selection already has it (also for part of a formatted run, which
+  is split); each change is one undo step.
+- Pure logic in `src/lib/inlineFormat.ts` (`npm run test:markdown`).
+
+## Links
+
+- ⌘/Ctrl+K (phone: the link button in the toolbar, or block menu → Link…) links the selected text, or inserts a
+  link: paste a URL or search pages in the dropdown under the block (the `[[` / `@` picker with a field on top; Esc
+  puts the selection back).
+- Pasting a URL over selected text links it; bare `https://…` / `www.…` addresses show as links without changing
+  the text.
+
+### Page links
+
+- Type `[[` or `@` to pick any page in any space (arrows / Enter / Esc, or tap).
+- "New page …" from `[[` creates a sub-page here and links it; from `@` it only creates the page (on a line of its
+  own the block becomes the page, in a sentence the name stays as text and the page goes below).
+- Stored as `[Title](page:<pageId>)` (kept in copy, export and backups); a link never owns its page – only a
+  sub-page block does.
+- A link shows the page's current title with a small page icon, struck through when the page is in the Trash,
+  "Deleted page" once it's gone.
+- The bottom of a page lists the live pages **linked from** it (backlinks).
+- Parsing lives in `src/lib/links.ts` (`npm run test:links`).
+
+## Backups
+
+- Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder (iOS: Files app →
+  Blau Notes → Backups, on by default; desktop/Chromium: switch it on, then choose a folder). Keeps the last 30.
+- "Backup due" (Settings row in the sidebar) only shows while daily backups are switched on.
+- A backup is a `.zip` holding one `blau-notes-backup.json` (the same JSON format as before); older plain `.json`
+  backups still import.
+
+## Trash
+
+Deleting a block, sub-page or space moves it to the Trash; restoring brings it back in place with everything
+inside.
+
+## Feedback
+
+- A form for [GitHub Issues](https://github.com/maxaussprung/blau-notes/issues) (Feedback in the sidebar, its ＋,
+  ⌘/Ctrl+Shift+I, or Send Feedback… in the desktop menu on macOS / Linux).
+- Pick bug, feature, accessibility or question; it opens the matching issue form (`.github/ISSUE_TEMPLATE/`)
+  prefilled in the browser. Nothing is stored in the app.
+- "Include app info" (on for bugs) attaches a technical snapshot – version, platform, window, theme, screen type,
+  data counts, sync on/off and the last few errors, plus the open page's block structure without text.
+- "Include this page's content" (always opt-in) attaches the page as Markdown.
+- The form previews exactly what is sent (`src/lib/appInfo.ts`).

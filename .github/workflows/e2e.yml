@@ -1,4 +1,4 @@
-# Browser end-to-end tests (Playwright, Chromium) against the Expo web dev server – see README.md → "Tests".
+# Browser end-to-end tests (Playwright, Chromium) against the Expo web dev server – see docs/development.md → "Tests".
 name: E2E
 
 on:
