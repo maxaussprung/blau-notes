@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Browser end-to-end tests: the web build in Chromium (npm run test:e2e, specs in e2e/).
 // The Expo web dev server runs on its own port, so it doesn't clash with `mise run web` (:8081).
-const PORT = 8090;
+const PORT = Number(process.env.E2E_PORT) || 8090; // E2E_PORT: another port when 8090 is taken
 const baseURL = `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({

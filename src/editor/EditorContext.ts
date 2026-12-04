@@ -7,6 +7,8 @@ export type EditorApi = {
   focus: FocusRequest | null;
   /** Latest focused block id (not stale inside timers). */
   getFocusId: () => string | undefined;
+  /** Latest focus request (not stale inside timers or event handlers of a block that just lost focus). */
+  getFocus: () => FocusRequest | null;
   setFocus: (f: FocusRequest | null) => void;
   openMenu: (blockId: string) => void;
   /** ⌘/Ctrl+K link dropdown (under the target block): link the target's selection to a URL or a page. */

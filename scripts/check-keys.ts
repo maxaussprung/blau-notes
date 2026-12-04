@@ -1,5 +1,5 @@
 /** Checks Enter / Shift+Enter in block text fields (src/editor/keys.ts) and the app-wide keys (src/lib/globalKeys.ts): `npm run test:keys`. */
-import { enterAction, splitOnInput, textChange } from '../src/editor/keys.ts';
+import { enterAction, forwardChange, splitOnInput, textChange } from '../src/editor/keys.ts';
 import { globalKeyAction } from '../src/lib/globalKeys.ts';
 
 let fails = 0;
@@ -88,6 +88,29 @@ for (const [name, env, mod] of [['mac app', MAC_APP, { meta: true }], ['linux ap
   eq(`${name}: Mod+, is the menu’s`, globalKeyAction(press(',', mod), env), null);
   eq(`${name}: Mod+Shift+I opens feedback (idempotent with the menu)`, globalKeyAction(press('I', { ...mod, shift: true }), env), 'feedback');
 }
+
+// ---------- forwardChange: keys typed into the old field while focus moves to the new block (phone) ----------
+// Return at the end of "Baseline": the new block is empty, the caret at 0. The old field keeps reporting
+// its whole text, so each change must forward only what is new (not "S", "Se", "Sec" again and again).
+{
+  let native = 'Baseline', target = '', at = 0;
+  for (const v of ['BaselineS', 'BaselineSe', 'BaselineSec', 'BaselineSeco']) {
+    const r = forwardChange([native, 'Baseline'], v, target, at)!;
+    native = v; target = r.text; at = r.at;
+  }
+  eq('forward: typing after Return lands once, in order', [target, at], ['Seco', 4]);
+}
+// Return in the middle of "abcdef": the old block keeps "abc", the new one is "def" with the caret at 0.
+// Our "abc" may or may not have reached the old field before the next key.
+eq('forward: split in the middle, old field still shows everything', forwardChange(['abcdef', 'abc'], 'abcdefX', 'def', 0), { text: 'Xdef', at: 1 });
+eq('forward: split in the middle, old field already shows the first part', forwardChange(['abcdef', 'abc'], 'abcX', 'def', 0), { text: 'Xdef', at: 1 });
+eq('forward: the same letter twice', forwardChange(['abcX', 'abc'], 'abcXX', 'Xdef', 1), { text: 'XXdef', at: 2 });
+eq('forward: next key after our text reached the field', forwardChange(['abcX', 'abc'], 'abcY', 'Xdef', 1), { text: 'XYdef', at: 2 });
+eq('forward: Backspace removes the forwarded letter', forwardChange(['abcXY', 'abc'], 'abcX', 'XYdef', 2), { text: 'Xdef', at: 1 });
+eq('forward: Backspace with nothing forwarded yet stays out of the new block', forwardChange(['abc', 'abc'], 'ab', 'def', 0), { text: 'def', at: 0 });
+eq('forward: tap on another block – appended at its end', forwardChange(['one', 'one'], 'oneZ', 'two', 3), { text: 'twoZ', at: 4 });
+eq('forward: caret beyond the text is clamped', forwardChange(['a'], 'ab', 'xy', 9), { text: 'xyb', at: 3 });
+eq('forward: no change', forwardChange(['a', 'a'], 'a', 'xy', 0), null);
 
 if (fails) {
   console.log(`\n${fails} failed`);
