@@ -191,6 +191,14 @@ Markdown shortcut changes. Highlights:
   user, access keys, serves the web build. Deploy with Docker + Caddy: see **DEPLOY.md**.
 - `src/data/sync.ts` – client side of sync; settings live in a device-local store (`src/data/local.ts`).
 
+### Known limits
+
+- **Phone, the instant after Return or a tap on another block** (the keyboard is still moving to the new block,
+  well under a tenth of a second): keys typed then are passed on to the new block (`forwardIfStale` in
+  `src/editor/BlockRow.tsx`), with two gaps. A Backspace in that instant is ignored – press it again. And if a
+  key reaches the new block directly while passed-on keys are still on their way, the passed-on keys can be
+  dropped. Both were found by reading the code, not seen in tests. Web and desktop are not affected.
+
 ### Roadmap hooks
 
 - **End-to-end encryption** of note contents before they reach the server.

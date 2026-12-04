@@ -402,6 +402,8 @@ export const BlockRow = memo(function BlockRow({
   /**
    * Focus already moved to another block but the OS still delivers keys here (iOS focus handoff lag):
    * `value` (a change of this field) or a Return (`submit`) goes to the focused block, at its caret.
+   * Known gaps (README, Known limits): a Backspace during the handoff is ignored (onKeyPress returns early),
+   * and forwarded text is dropped by native if a key reaches the new field before that text was applied there.
    */
   function forwardIfStale(value: string | null, submit: boolean): boolean {
     const f = editor.getFocus();
