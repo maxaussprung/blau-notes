@@ -1,6 +1,7 @@
 /**
  * Markdown → blocks for pasting. Pure function, no app imports (unit-checked by a node script).
  */
+import { fenceLang } from './codeLangs.ts';
 import { isSeparatorRow, splitTableRow } from './markdownTable.ts';
 
 export type PastedBlock = {
@@ -10,6 +11,8 @@ export type PastedBlock = {
   checked?: boolean;
   /** to-do ('task'): due date 'YYYY-MM-DD' – from `- [ ] text (due 2026-12-08)`, how to-dos are copied. */
   due?: string;
+  /** code: language id from the fence's info string (```ts) or a `language-ts` class – only the ones we highlight. */
+  lang?: string;
   image?: string;
   /** table: rows of cell text (inline Markdown), all the same length. */
   rows?: string[][];
@@ -19,10 +22,13 @@ export type PastedBlock = {
 
 const MAX_INDENT = 6;
 
-/** A fenced code block whose fence is longer than any backtick run inside, indented with `pad` (pastes back as one block). */
-export function codeFence(text: string, pad = ''): string {
+/**
+ * A fenced code block whose fence is longer than any backtick run inside, indented with `pad` (pastes back as one
+ * block), with the language after the opening fence (```ts).
+ */
+export function codeFence(text: string, pad = '', lang = ''): string {
   const fence = '`'.repeat(Math.max(3, ...(text.match(/`+/g) ?? []).map((r) => r.length + 1)));
-  return [fence, ...text.split('\n'), fence].map((l) => pad + l).join('\n');
+  return [fence + (/^[\w+#-]+$/.test(lang) ? lang : ''), ...text.split('\n'), fence].map((l) => pad + l).join('\n');
 }
 
 /**
@@ -99,7 +105,8 @@ export function parseMarkdown(input: string): PastedBlock[] {
         i++;
       }
       i++; // skip closing fence (or end of input)
-      out.push({ type: 'code', text: body.join('\n'), indent });
+      const lang = fenceLang(line.slice(fence[1].length));
+      out.push(lang ? { type: 'code', text: body.join('\n'), indent, lang } : { type: 'code', text: body.join('\n'), indent });
       continue;
     }
 

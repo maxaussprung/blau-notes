@@ -122,7 +122,11 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { type: ['[x] '], does: 'Checked checkbox' },
       { type: ['/page'], does: 'Sub-page inside this page' },
       { type: ['> ', '/quote'], does: 'Quote' },
-      { type: ['```', '/code'], does: 'Code block' },
+      {
+        type: ['```', '```ts ', '/code'],
+        does: 'Code block (```ts, ```java … sets its language)',
+        note: 'The language label in the block’s top-right corner (or the block menu → Language…) picks one of HTML, CSS, JavaScript, TypeScript, XML, Java.',
+      },
       { type: ['/table'], does: 'Table (3×3 with a header row)' },
       { type: ['/image'], does: 'Upload an image' },
       { type: ['---', '/divider'], does: 'Divider' },

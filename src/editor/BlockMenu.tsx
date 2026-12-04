@@ -3,11 +3,13 @@ import React, { createContext, useContext, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRow } from 'tinybase/ui-react';
 import { BlockType, getBlock, isTextType, moveBlock, trashBlock, trashBlocks, updateBlock } from '@/data/model';
+import { langLabel } from '@/lib/codeLangs';
 import { formatDue, isDateKey } from '@/lib/dueDate';
 import { DuePicker, setDue } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
-import { ArrowIcon, BlockTypeIcon, CalendarIcon, CheckIcon, IndentIcon, LinkIcon, OutdentIcon, PageIcon, ReorderIcon, TrashIcon, useIconScale } from '@/ui/icons';
+import { ArrowIcon, BlockTypeIcon, CalendarIcon, CheckIcon, CodeIcon, IndentIcon, LinkIcon, OutdentIcon, PageIcon, ReorderIcon, TrashIcon, useIconScale } from '@/ui/icons';
 import { useTheme } from '@/ui/theme';
+import { openLanguageMenu } from './CodeBlock';
 import { BLOCK_OPTIONS, indent, moveBlocksBy } from './editor';
 import { useMenuKeys } from './focus';
 import { spaceKey } from '@/ui/primitives';
@@ -69,7 +71,7 @@ function Label({ children }: { children: string }) {
 }
 
 /**
- * Block actions: due date (to-dos), turn into, move, indent, resize, delete (→ Trash).
+ * Block actions: due date (to-dos), language (code), turn into, move, indent, resize, delete (→ Trash).
  * Several blocks (a keyboard selection): move, indent, turn into, Move to…, delete.
  * Keyboard: opens focused on the first item; ↑/↓ (Home/End) move, Enter/Space pick, Esc closes.
  * `onClose(false)`: the action moved focus itself (don't restore it).
@@ -173,6 +175,10 @@ export function BlockMenu({
                     {`Due date…${isDateKey(due) ? `  (${formatDue(due)})` : ''}`}
                   </Text>
                 </Pressable>
+              )}
+              {type === 'code' && (
+                // The language dropdown on the block (also its label, top right); the keyboard way to it.
+                <Item icon={CodeIcon} label={`Language…  (${langLabel(row.lang)})`} restore={false} onPress={() => openLanguageMenu(blockId)} />
               )}
               {onLink && ((isTextType(type) && type !== 'code') || type === 'table') && <Item icon={LinkIcon} label="Link…" restore={false} onPress={() => onLink(blockId)} />}
               {onSelect && <Item icon={CheckIcon} label="Select" restore={false} onPress={() => onSelect(blockId)} />}

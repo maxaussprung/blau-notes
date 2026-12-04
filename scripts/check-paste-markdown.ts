@@ -1,4 +1,4 @@
-import { looksLikeMarkdown, parseMarkdown } from '../src/lib/pasteMarkdown.ts';
+import { codeFence, looksLikeMarkdown, parseMarkdown } from '../src/lib/pasteMarkdown.ts';
 let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
   const g = JSON.stringify(got), w = JSON.stringify(want);
@@ -30,6 +30,11 @@ eq('hard break in a heading', simple('## a  \nb'), [['h2','a\nb',0]]);
 eq('no hard break: two blocks', simple('a\nb'), [['text','a',0],['text','b',0]]);
 eq('hard break, blank line: two blocks', simple('a  \n\nb'), [['text','a  ',0],['text','b',0]]);
 eq('to-do with a break and a due date', parseMarkdown('- [ ] a  \nb (due 2026-12-08)'), [{ type: 'task', text: 'a\nb', indent: 0, checked: false, due: '2026-12-08' }]);
+eq('fence language → lang', ['```ts\nx\n```', '```JavaScript title="a.js"\nx\n```', '~~~java\nx\n~~~', '```python\nx\n```', '```\nx\n```'].map((md) => parseMarkdown(md)[0].lang ?? ''), ['ts', 'js', 'java', '', '']);
+eq('a fence with a language keeps its text', parseMarkdown('```html\n<p>a</p>\n```'), [{ type: 'code', text: '<p>a</p>', indent: 0, lang: 'html' }]);
+eq('codeFence writes the language', codeFence('let a = 1;', '', 'ts'), '```ts\nlet a = 1;\n```');
+eq('codeFence: no language, or a strange one, gives a bare fence', [codeFence('x'), codeFence('x', '', 'a b`c')], ['```\nx\n```', '```\nx\n```']);
+eq('codeFence round-trips with its language', parseMarkdown(codeFence('a ``` b', '  ', 'java')), [{ type: 'code', text: 'a ``` b', indent: 1, lang: 'java' }]);
 eq('looksLikeMarkdown', [looksLikeMarkdown('# Title'), looksLikeMarkdown('- x'), looksLikeMarkdown('plain words'), looksLikeMarkdown('a\nb'), looksLikeMarkdown('#hashtag')], [true, true, false, true, false]);
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

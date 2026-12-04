@@ -26,6 +26,17 @@ const light = {
   syncConnecting: '#be8400',
   syncOff: '#8f8f8b',
   syncRefused: '#d44c47',
+  // Code block syntax colours (src/lib/codeHighlight.ts): each ≥ 4.5:1 on codeBg (npm run test:code).
+  syntax: {
+    comment: '#6c6b68',
+    string: '#3d7a1f',
+    keyword: '#a1309f',
+    number: '#b45309',
+    tag: '#c43c3c',
+    attr: '#8a6100',
+    function: '#2367b8',
+    type: '#0e7a83',
+  },
 };
 
 const dark: typeof light = {
@@ -54,6 +65,16 @@ const dark: typeof light = {
   syncConnecting: '#e0a526',
   syncOff: '#a3a3a0',
   syncRefused: '#d44c47',
+  syntax: {
+    comment: '#9b9a97',
+    string: '#9ccc72',
+    keyword: '#d68ddb',
+    number: '#f0a060',
+    tag: '#f2827c',
+    attr: '#e3c26e',
+    function: '#74aef0',
+    type: '#5ccfc6',
+  },
 };
 
 export type Theme = typeof light;

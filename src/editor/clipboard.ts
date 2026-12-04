@@ -7,6 +7,7 @@
  */
 import { BlockType, ClipBlock } from '@/data/model';
 import { isDesktopApp } from '@/lib/openUrl';
+import { codeLang } from '@/lib/codeLangs';
 import { isDateKey } from '@/lib/dueDate';
 import { inlineHtml, pageShareUrl } from '@/lib/links';
 import { tableToMarkdown } from '@/lib/markdownTable';
@@ -51,7 +52,7 @@ export function blocksToMarkdown(blocks: ClipBlock[]): string {
         case 'todo': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}`;
         case 'task': return `${pad}- [${b.checked ? 'x' : ' '}] ${text}${b.due ? ` (due ${b.due})` : ''}`;
         case 'quote': return `${pad}> ${text}`;
-        case 'code': return codeFence(b.text, pad);
+        case 'code': return codeFence(b.text, pad, b.lang);
         case 'divider': return '---';
         case 'table': return '\n' + tableToMarkdown(b.rows ?? [['']], !!b.header) + '\n'; // blank lines: parses as a table
         case 'image': return httpImage(b.image) ? `${pad}![${b.text}](${b.image})` : `${pad}[image]`;
@@ -85,7 +86,7 @@ export function blocksToHtml(blocks: ClipBlock[]): string {
         case 'todo': return `<p${style}>${b.checked ? '☑' : '☐'} ${t}</p>`;
         case 'task': return `<p${style}>${b.checked ? '☑' : '☐'} ${t}${b.due ? ` (due ${esc(b.due)})` : ''}</p>`;
         case 'quote': return `<blockquote${style}>${t}</blockquote>`;
-        case 'code': return `<pre><code>${esc(b.text)}</code></pre>`;
+        case 'code': return `<pre><code${b.lang ? ` class="language-${esc(b.lang)}"` : ''}>${esc(b.text)}</code></pre>`;
         case 'divider': return '<hr>';
         case 'table': return tableHtml(b);
         case 'image': return httpImage(b.image) ? `<p${style}><img src="${esc(b.image!)}" alt="${esc(b.text)}"></p>` : '';
@@ -132,6 +133,7 @@ export function readBlocks(dt: DataTransfer): ClipBlock[] | null {
       if (!b || !TYPES.includes(b.type) || typeof b.text !== 'string') continue;
       const block: ClipBlock = { type: b.type, text: b.text, indent: Math.max(0, Math.min(6, Number(b.indent) || 0)), checked: !!b.checked };
       if (b.type === 'task' && isDateKey(b.due)) block.due = b.due;
+      if (b.type === 'code' && codeLang(b.lang)) block.lang = codeLang(b.lang);
       if (b.type === 'image') {
         if (typeof b.image !== 'string' || !/^(https?:\/\/|data:image\/)/i.test(b.image)) continue;
         Object.assign(block, { image: b.image, imageWidth: Number(b.imageWidth) || 1, imageAspect: Number(b.imageAspect) || 1.5 });

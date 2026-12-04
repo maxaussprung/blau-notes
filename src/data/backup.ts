@@ -94,7 +94,7 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 
 /**
  * Checks cell types and references, repairing what can be repaired (a page block without its page becomes text,
- * a bad order/indent/due/type gets a safe value) and leaving out rows that would dangle (a block whose page isn't
+ * a bad order/indent/due/lang/type gets a safe value) and leaving out rows that would dangle (a block whose page isn't
  * in the file, a space without its root page, table rows of a missing table, …). Returns the number left out.
  */
 function sanitize(tables: Backup['tables']): number {
@@ -130,6 +130,7 @@ function sanitize(tables: Backup['tables']): number {
     if (!isNum(r.order)) r.order = 0;
     r.indent = isNum(r.indent) ? Math.max(0, Math.min(MAX_INDENT, Math.round(r.indent))) : 0;
     if (r.due !== undefined && !isDateKey(r.due)) r.due = '';
+    if (r.lang !== undefined && !isStr(r.lang)) r.lang = ''; // an unknown language name is kept, shown as plain text
     if (r.childPageId !== undefined && !isStr(r.childPageId)) r.childPageId = '';
     if (r.type === 'page' && !has('pages', r.childPageId)) Object.assign(r, { type: 'text', childPageId: '' });
     return true;

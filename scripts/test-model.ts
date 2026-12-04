@@ -13,7 +13,8 @@ import { createBackup, importBackup, parseBackup } from '@/data/backup';
 import * as M from '@/data/model';
 import { store } from '@/data/store';
 import { liveRepair } from '@/data/sync';
-import { blocksToMarkdown, readBlocks } from '@/editor/clipboard';
+import { blocksToHtml, blocksToMarkdown, readBlocks, writeBlocks } from '@/editor/clipboard';
+import { typedFenceLang } from '@/lib/codeLangs';
 import * as E from '@/editor/editor';
 import { splitOnInput } from '@/editor/keys';
 import * as D from '@/lib/dueDate';
@@ -78,6 +79,8 @@ function invariants(): string[] {
     if (ch) owners.set(ch, [...(owners.get(ch) ?? []), b]);
     const due = cell('blocks', b, 'due');
     if (due && (type !== 'task' || !D.isDateKey(due))) out.push(`bad-due ${b} ${type} ${due}`);
+    const lang = cell('blocks', b, 'lang');
+    if (lang !== undefined && (typeof lang !== 'string' || (lang && type !== 'code'))) out.push(`bad-lang ${b} ${type} ${lang}`);
   }
   for (const [r, s] of roots) {
     if (!pages.has(r)) out.push(`space-no-root ${s}`);
@@ -472,6 +475,42 @@ async function assertions() {
     E.splitLines(f.id, splitOnInput('pay', 'pay\n', { caret: 4 })!);
     eq('Enter at the end of a dated to-do: the date stays, the new to-do has none', dues(), [['task', '', ''], ['task', 'pay', '2026-12-08'], ['task', '', ''], ['task', ' rent', '']]);
   }
+  // code block languages (the `lang` cell): copy / paste, Markdown, HTML, turn into, Trash, backups (below)
+  {
+    const { rootPageId: Q } = M.createSpace('code');
+    const c = M.addBlock(Q, undefined, { type: 'code', text: 'let a = 1;', lang: 'ts' });
+    eq('getBlock reads the language', M.getBlock(c)!.lang, 'ts');
+    const clip = M.clipBlocks([c]);
+    eq('copied with its language', clip, [{ type: 'code', text: 'let a = 1;', indent: 0, checked: false, lang: 'ts' }]);
+    eq('copied as Markdown: ```ts', blocksToMarkdown(clip), '```ts\nlet a = 1;\n```');
+    eq('copied as HTML: class="language-ts"', blocksToHtml(clip), '<pre><code class="language-ts">let a = 1;</code></pre>');
+    const data = new Map<string, string>();
+    const dt = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '' } as unknown as DataTransfer;
+    writeBlocks(dt, clip);
+    const read = readBlocks(dt)!;
+    eq('in-app clipboard keeps the language', read[0].lang, 'ts');
+    const pasted = M.pasteClipBlocks(Q, c, read, 0).ids[0];
+    eq('in-app paste keeps the language', [M.getBlock(pasted)!.type, M.getBlock(pasted)!.lang], ['code', 'ts']);
+    data.set('application/x-simple-notes-blocks', JSON.stringify({ v: 1, blocks: [{ type: 'code', text: 'x', indent: 0, lang: '<script>' }, { type: 'text', text: 'y', indent: 0, lang: 'ts' }] }));
+    eq('clipboard: unknown language or a language on another block type is dropped', readBlocks(dt)!.map((b) => b.lang ?? ''), ['', '']);
+    const e = M.addBlock(Q, undefined, { text: '' });
+    M.insertPasted(e, '', '', parseMarkdown('```java\nint x;\n```') as M.PasteBlock[]);
+    eq('Markdown paste: ```java sets the language', [M.getBlock(e)!.type, M.getBlock(e)!.lang, M.getBlock(e)!.text], ['code', 'java', 'int x;']);
+    const e2 = M.addBlock(Q, undefined, { text: '' });
+    M.insertPasted(e2, 'pre', '', parseMarkdown('```html\n<p>\n```\nafter') as M.PasteBlock[]);
+    eq('Markdown paste after text: the new code block has the language', M.liveBlockIds(Q).slice(-2).map((id) => [M.getBlock(id)!.type, M.getBlock(id)!.lang]), [['code', 'html'], ['text', '']]);
+    M.updateBlock(pasted, { type: 'text' });
+    eq('turning code into text drops the language', M.getBlock(pasted)!.lang, '');
+    M.updateBlock(pasted, { type: 'code' });
+    eq('turning it back does not bring the language back', M.getBlock(pasted)!.lang, '');
+    const b = M.addBlock(Q, undefined, { type: 'code', text: 'x', lang: 'css' });
+    E.backspaceAtStart(b);
+    eq('Backspace at the start of a code block: text, no language', [M.getBlock(b)!.type, M.getBlock(b)!.lang], ['text', '']);
+    M.trashBlock(c);
+    M.restoreBlock(c);
+    eq('Trash and restore keep the language', M.getBlock(c)!.lang, 'ts');
+    eq('```ts then a space sets TypeScript; other words stay text', [typedFenceLang('ts '), typedFenceLang('java\n'), typedFenceLang('foo ')], ['ts', 'java', '']);
+  }
   // backup round trip keeps everything (incl. page links)
   {
     const before = JSON.stringify(store.getTables());
@@ -527,6 +566,7 @@ async function fuzz(steps: number, seedArg: number): Promise<string[]> {
     ['convertToSubpage', 2, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) M.convertToSubpage(b); }],
     ['convertToTable', 2, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) M.convertToTable(b); }],
     ['turnInto', 4, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) M.updateBlock(b, { type: pick(M.TEXT_TYPES)! }); }],
+    ['setLang', 2, () => { const b = liveBlock((x) => typ(x) === 'code'); if (b) M.updateBlock(b, { lang: pick(['ts', 'html', '', 'java'])! }); }],
     ['setDue', 2, () => { const b = liveBlock((x) => typ(x) === 'task'); if (b) M.updateBlock(b, { due: '2026-12-0' + (1 + ri(9)) }); }],
     ['backspaceAtStart', 4, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) E.backspaceAtStart(b); }],
     ['splitLines', 5, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) E.splitLines(b, 'a\nb' + (rnd() < 0.5 ? '\nc' : '')); }],

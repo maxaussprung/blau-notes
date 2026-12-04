@@ -89,6 +89,7 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-04 – Code blocks have a language (dropdown on the block: Plain text, HTML, CSS, JavaScript, TypeScript, XML, Java) and are syntax-highlighted; no auto-detection, more languages only when asked. (Max, chat)
 - 2026-12-04 – Reference lists and option lists are grouped by outcome: one row per result showing every way to get it (key and Markdown side by side), not separate rows or sections per input method. (Max, chat)
 - 2026-12-04 – Feedback opens as a dialog over the page like Keyboard shortcuts (one at a time, ⌘/Ctrl+Shift+I toggles it); its sidebar row shows the shortcut instead of a ＋. (Max, chat)
 - 2026-12-04 – Page links are drawn in the colour of the space their page lives in (text, underline, icon) – also links within the same space; web links keep the normal link colour. Too-faint space colours get a readable text variant (≥4.5:1); trashed links stay grey and struck through; sub-page blocks stay neutral. (Max, chat)

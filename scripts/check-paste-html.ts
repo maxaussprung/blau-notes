@@ -125,6 +125,15 @@ const kind = (plain: string, h: string | null, atStart = true) => {
 eq('jira: html beats flat plain text', kind(fx('jira.txt'), fx('jira.html')), 'blocks:html');
 eq('claude: markdown plain ties html → markdown', kind(fx('claude.md'), fx('claude.html')), 'blocks:markdown');
 eq('plain markdown only', kind('# T\n- a', null), 'blocks:markdown');
+const langOf = (h: string) => domToBlocks(parse(h)).map((b) => b.lang ?? '');
+eq('<pre><code class="language-ts"> → TypeScript', langOf('<pre><code class="language-ts">let a = 1;</code></pre>'), ['ts']);
+eq('highlight.js / lang- / class on the <pre>', [
+  ...langOf('<pre><code class="hljs language-javascript">x</code></pre>'),
+  ...langOf('<pre class="lang-java"><code>x</code></pre>'),
+  ...langOf('<pre><code class="language-python">x</code></pre>'),
+  ...langOf('<pre><code>x</code></pre>'),
+], ['js', 'java', '', '']);
+eq('this app\'s copied HTML round-trips the language', domToBlocks(parse('<pre><code class="language-html">&lt;p&gt;a&lt;/p&gt;</code></pre>')), [{ type: 'code', text: '<p>a</p>', indent: 0, lang: 'html' }]);
 eq('one plain word', kind('hello', null), 'native');
 eq('one word from a page (html, no formatting)', kind('hello', '<span style="color:red">hello</span>'), 'native');
 eq('bold link from a page → inline markdown', kind('see docs', '<a href="https://x.y">see <b>docs</b></a>'), 'inline:[see **docs**](https://x.y)');

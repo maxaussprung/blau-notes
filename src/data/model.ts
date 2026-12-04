@@ -1,3 +1,4 @@
+import { codeLang } from '@/lib/codeLangs';
 import { isDateKey, todayKey } from '@/lib/dueDate';
 import { newId } from '@/lib/id';
 import { linkMarkdown, linksToPage, matchScore, pageHref, pageLinkIds } from '@/lib/links';
@@ -32,6 +33,8 @@ export type Block = {
   checked: boolean;
   /** to-do ('task'): due date 'YYYY-MM-DD' (no time, timezone-stable), '' = none (src/lib/dueDate.ts). */
   due: string;
+  /** code: language id ('ts', 'html', … – src/lib/codeLangs.ts), '' = plain text. */
+  lang: string;
   indent: number;
   order: number;
   childPageId: string;
@@ -68,7 +71,7 @@ export function getBlock(id: string): Block | undefined {
   if (!store.hasRow('blocks', id)) return undefined;
   const r = store.getRow('blocks', id) as Partial<Block>;
   return {
-    pageId: '', type: 'text', text: '', checked: false, due: '', indent: 0, order: 0, childPageId: '',
+    pageId: '', type: 'text', text: '', checked: false, due: '', lang: '', indent: 0, order: 0, childPageId: '',
     image: '', imageWidth: 1, imageAspect: 1.5, tableHeader: false, trashedAt: 0, createdAt: 0, updatedAt: 0,
     ...r,
   } as Block;
@@ -250,7 +253,9 @@ export function updateBlock(id: string, partial: Partial<Block>) {
   if (!store.hasRow('blocks', id)) return;
   // A due date belongs to the to-do: turning it into something else drops it (it doesn't come back later).
   const dropDue = partial.type && partial.type !== 'task' && partial.due === undefined && store.getCell('blocks', id, 'due');
-  store.setPartialRow('blocks', id, { ...(partial as any), ...(dropDue ? { due: '' } : {}), updatedAt: now() });
+  // Likewise a code block's language.
+  const dropLang = partial.type && partial.type !== 'code' && partial.lang === undefined && store.getCell('blocks', id, 'lang');
+  store.setPartialRow('blocks', id, { ...(partial as any), ...(dropDue ? { due: '' } : {}), ...(dropLang ? { lang: '' } : {}), updatedAt: now() });
 }
 
 /** Remove a block that was never meaningful (e.g. merged away while typing). */
@@ -547,10 +552,15 @@ export type PasteBlock = {
   image?: string;
   /** to-do: due date 'YYYY-MM-DD'. */
   due?: string;
+  /** code: language ('ts', …); anything else is ignored. */
+  lang?: string;
   /** table: rows of cell text and whether the first row is a header. */
   rows?: string[][];
   header?: boolean;
 };
+
+/** The language cell of a pasted code block (only a known language; other blocks get none). */
+const pastedLang = (b: PasteBlock): { lang?: string } => (b.type === 'code' && codeLang(b.lang) ? { lang: codeLang(b.lang) } : {});
 
 /** Table content of a pasted block (a block of another type gets none). */
 function fillPastedTable(id: string, b: PasteBlock) {
@@ -577,6 +587,7 @@ export function insertPasted(id: string, before: string, after: string, pasted: 
       updateBlock(id, {
         type: head.type, text: head.text, indent: Math.min(MAX_INDENT, cur.indent + head.indent), checked: !!head.checked,
         ...(head.type === 'task' && isDateKey(head.due) ? { due: head.due } : {}),
+        ...pastedLang(head),
         ...(head.image ? { image: head.image, imageWidth: 1, imageAspect: 1.5 } : {}),
         ...(head.type === 'table' ? { tableHeader: !!head.header } : {}),
       });
@@ -592,6 +603,7 @@ export function insertPasted(id: string, before: string, after: string, pasted: 
       last = addBlock(cur.pageId, last, {
         type: b.type, text: b.text, indent: Math.min(MAX_INDENT, cur.indent + b.indent), checked: !!b.checked,
         ...(b.type === 'task' && isDateKey(b.due) ? { due: b.due } : {}),
+        ...pastedLang(b),
         ...(b.image ? { image: b.image, imageWidth: 1, imageAspect: 1.5 } : {}),
         ...(b.type === 'table' ? { tableHeader: !!b.header } : {}),
       });
@@ -624,6 +636,7 @@ export function clipBlocks(ids: string[]): ClipBlock[] {
     const b = getBlock(id)!;
     const base: ClipBlock = { type: b.type, text: b.text, indent: b.indent - min, checked: b.checked };
     if (b.type === 'task' && b.due) return { ...base, due: b.due };
+    if (b.type === 'code' && b.lang) return { ...base, lang: b.lang };
     if (b.type === 'image') return { ...base, image: b.image, imageWidth: b.imageWidth, imageAspect: b.imageAspect };
     if (b.type === 'table') return { ...base, rows: tableText(id), header: b.tableHeader };
     if (b.type === 'page') {
@@ -679,6 +692,7 @@ export function pasteClipBlocks(
         ...(it.type === 'image' ? { image: it.image ?? '', imageWidth: it.imageWidth ?? 1, imageAspect: it.imageAspect ?? 1.5 } : {}),
         ...(it.type === 'table' ? { tableHeader: !!it.header } : {}),
         ...(it.type === 'task' && isDateKey(it.due) ? { due: it.due } : {}),
+        ...pastedLang(it),
       });
       fillPastedTable(last, it);
       ids.push(last);
@@ -964,7 +978,7 @@ export function seedIfEmpty(): string | undefined {
     const sub = addSubpage(rootPageId, last, 'Getting started');
     last = sub.blockId;
     addBlock(sub.childPageId, undefined, { type: 'text', text: 'Sub-pages are blocks too. Delete one and it goes to the **Trash**.' });
-    add('code', 'const hello = "world";');
+    add('code', 'const hello = "world";', { lang: 'js' });
   });
   return seeded;
 }

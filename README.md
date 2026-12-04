@@ -61,3 +61,6 @@ make your complete source code available under the same license.
 
 The app's icons are [Lucide](https://lucide.dev) icons (ISC license, see
 [src/ui/LICENSE-lucide.txt](src/ui/LICENSE-lucide.txt)), drawn as SVG through `src/ui/icons.tsx`.
+
+Code blocks are highlighted with [Prism](https://prismjs.com) (MIT license, © Lea Verou; the licence ships with the
+`prismjs` package).
