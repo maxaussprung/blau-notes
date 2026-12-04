@@ -1,5 +1,7 @@
 import { useColorScheme } from 'react-native';
 import { useCell } from 'tinybase/ui-react';
+import { readableText, withAlpha } from './contrast';
+import { Theme, themes } from './theme';
 
 /**
  * Each space gets one of these. Picked so that the letter/✓ on the colour (onSpace) is ≥4.5:1, the colour is
@@ -26,6 +28,43 @@ export function resolveSpaceColor(color: unknown, dark: boolean): string {
   return dark ? c.dark : c.light;
 }
 
+/** Every background a block's text (and so a page link) can sit on: page, table header, hover, highlight, card, selection. */
+export const textBackgrounds = (t: Theme) => [t.bg, t.sidebar, t.hover, t.highlight, t.card, t.accentSoft];
+
+/**
+ * The space colours as text (page links): the fill colour where it is readable (≥4.5:1) on every text background
+ * of the theme, else a darker (light theme) / lighter (dark theme) variant of it. Fills (dots, to-dos) keep
+ * `SPACE_COLORS`.
+ */
+export const SPACE_TEXT_COLORS = Object.fromEntries(
+  SPACE_COLOR_IDS.map((id) => [
+    id,
+    {
+      light: readableText(SPACE_COLORS[id].light, textBackgrounds(themes.light), false),
+      dark: readableText(SPACE_COLORS[id].dark, textBackgrounds(themes.dark), true),
+    },
+  ]),
+) as Record<SpaceColor, { light: string; dark: string }>;
+
+export function resolveSpaceTextColor(color: unknown, dark: boolean): string {
+  const c = SPACE_TEXT_COLORS[(color as SpaceColor) ?? DEFAULT_SPACE_COLOR] ?? SPACE_TEXT_COLORS[DEFAULT_SPACE_COLOR];
+  return dark ? c.dark : c.light;
+}
+
+/**
+ * How a page link is drawn: a live page in its space's text colour (text and icon, the underline lighter); a page
+ * in the Trash muted and struck through, without a space colour; a deleted page grey ("Deleted page").
+ */
+export function pageLinkColors(
+  state: 'live' | 'trashed' | 'missing',
+  spaceText: string,
+  t: Theme,
+): { text: string; underline: string; icon: string } {
+  if (state === 'live') return { text: spaceText, underline: withAlpha(spaceText, 0.45), icon: spaceText };
+  if (state === 'trashed') return { text: t.muted, underline: t.border, icon: t.muted };
+  return { text: t.faint, underline: t.faint, icon: t.faint };
+}
+
 /** Display color of a space (reactive). */
 export function useSpaceColor(spaceId: string | undefined): string {
   const dark = useColorScheme() === 'dark';
@@ -33,8 +72,23 @@ export function useSpaceColor(spaceId: string | undefined): string {
   return resolveSpaceColor(color, dark);
 }
 
+/**
+ * The colour id of the space a page belongs to (reactive). Two cell listeners – the page's `spaceId` and that
+ * space's `color` – which fire only when one of those two cells changes.
+ */
+function usePageSpaceColorId(pageId: string | undefined): unknown {
+  const spaceId = useCell('pages', pageId ?? '__none__', 'spaceId') as string | undefined;
+  return useCell('spaces', spaceId ?? '__none__', 'color');
+}
+
 /** Display color of the space a page belongs to (reactive). */
 export function usePageSpaceColor(pageId: string | undefined): string {
-  const spaceId = useCell('pages', pageId ?? '__none__', 'spaceId') as string | undefined;
-  return useSpaceColor(spaceId);
+  const dark = useColorScheme() === 'dark';
+  return resolveSpaceColor(usePageSpaceColorId(pageId), dark);
+}
+
+/** Text colour (page links) of the space a page belongs to (reactive). */
+export function usePageSpaceTextColor(pageId: string | undefined): string {
+  const dark = useColorScheme() === 'dark';
+  return resolveSpaceTextColor(usePageSpaceColorId(pageId), dark);
 }

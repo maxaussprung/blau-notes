@@ -13,6 +13,7 @@ import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { setHistoryMenuHandler, webData } from '@/lib/desktop';
 import { BlockTypeIcon, CheckboxIcon, CodeIcon, GripIcon, IndentIcon, ItalicIcon, LinkIcon, MoreIcon, OutdentIcon, PageIcon, RedoIcon, ReturnIcon, TaskIcon, UndoIcon, useIconScale } from '@/ui/icons';
 import { useShell } from '@/ui/shell';
+import { usePageSpaceTextColor } from '@/ui/spaceColors';
 import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
 import { BlockRow, INDENT } from './BlockRow';
@@ -1436,28 +1437,36 @@ function Backlinks({ pageId }: { pageId: string }) {
         {`Linked from ${list.length} page${list.length === 1 ? '' : 's'}`}
       </Text>
       {list.map((p) => (
-        <Pressable
-          key={p.id}
-          accessibilityRole="link"
-          onPress={() => router.push(`/page/${p.id}` as any)}
-          style={({ hovered, pressed }: any) => ({
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            paddingVertical: 6,
-            paddingHorizontal: 6,
-            marginHorizontal: -6,
-            borderRadius: 6,
-            backgroundColor: hovered || pressed ? t.hover : 'transparent',
-          })}
-        >
-          <PageIcon size={Math.round(14 * iconK)} color={t.muted} />
-          <Text numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
-            <Text style={{ color: t.text, fontWeight: '500' }}>{p.path[p.path.length - 1]}</Text>
-            {p.path.length > 1 && <Text style={{ color: t.muted }}>{'  ' + p.path.slice(0, -1).join(' / ')}</Text>}
-          </Text>
-        </Pressable>
+        <BacklinkRow key={p.id} id={p.id} path={p.path} iconSize={Math.round(14 * iconK)} />
       ))}
     </View>
+  );
+}
+
+/** One "Linked from" row: like a page link, the title and its mark in the colour of the page's space. */
+function BacklinkRow({ id, path, iconSize }: { id: string; path: string[]; iconSize: number }) {
+  const t = useTheme();
+  const color = usePageSpaceTextColor(id);
+  return (
+    <Pressable
+      accessibilityRole="link"
+      onPress={() => router.push(`/page/${id}` as any)}
+      style={({ hovered, pressed }: any) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingVertical: 6,
+        paddingHorizontal: 6,
+        marginHorizontal: -6,
+        borderRadius: 6,
+        backgroundColor: hovered || pressed ? t.hover : 'transparent',
+      })}
+    >
+      <PageIcon size={iconSize} color={color} />
+      <Text numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
+        <Text style={{ color, fontWeight: '500' }}>{path[path.length - 1]}</Text>
+        {path.length > 1 && <Text style={{ color: t.muted }}>{'  ' + path.slice(0, -1).join(' / ')}</Text>}
+      </Text>
+    </Pressable>
   );
 }

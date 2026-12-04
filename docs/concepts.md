@@ -63,9 +63,14 @@ resize), table, sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile
   own the block becomes the page, in a sentence the name stays as text and the page goes below).
 - Stored as `[Title](page:<pageId>)` (kept in copy, export and backups); a link never owns its page – only a
   sub-page block does.
-- A link shows the page's current title with a small page icon, struck through when the page is in the Trash,
-  "Deleted page" once it's gone.
-- The bottom of a page lists the live pages **linked from** it (backlinks).
+- A link shows the page's current title with a small page icon, in the colour of the space the page lives in (text,
+  underline, icon – also for pages in the same space; it follows moves and colour changes), so a link into another
+  space shows where it goes. Web links keep the normal link colour. Struck through and grey when the page is in the
+  Trash, "Deleted page" once it's gone. Sub-page blocks stay neutral (they are the page itself, always in this space).
+- Space colours too faint to read as text get a text variant (darker in light theme, lighter in dark; ≥4.5:1 on the
+  page, table header, highlight, hover and selection backgrounds) in `src/ui/spaceColors.ts`; dots and to-dos keep the fill
+  colour (`npm run test:linkcolors`).
+- The bottom of a page lists the live pages **linked from** it (backlinks), each in its space's colour.
 - Parsing lives in `src/lib/links.ts` (`npm run test:links`).
 
 ## Backups

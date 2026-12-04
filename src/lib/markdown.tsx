@@ -6,6 +6,7 @@ import { store } from '@/data/store';
 import { openUrl } from './openUrl';
 import { type Inline, pageIdOf, parseInline, safeHref } from './links';
 import { PageIcon } from '@/ui/icons';
+import { pageLinkColors, usePageSpaceTextColor } from '@/ui/spaceColors';
 import { mono, Theme } from '@/ui/theme';
 
 export { parseInline, tokenize } from './links';
@@ -74,18 +75,21 @@ function inlineBoxDrop(size: number, lineHeight: number | undefined, box: number
 }
 
 /**
- * `[Title](page:id)`: the target's current title with a page mark; muted + struck through when trashed.
+ * `[Title](page:id)`: the target's current title with a page mark, in the colour of the space the page lives in
+ * (text, underline, mark – follows moves and colour changes); muted + struck through when trashed.
  * The mark is a drawn icon in an inline box that scales with the text (`size`), moved (`inlineBoxDrop`) so
  * that its centre is the middle of a capital letter at any text size.
  */
 function PageLink({ pageId, theme, fontSize, lineHeight }: { pageId: string; theme: Theme; fontSize: number; lineHeight?: number }) {
   const [state, ...rest] = usePageLink(pageId).split('\n');
   const { fontScale } = useWindowDimensions();
+  const spaceText = usePageSpaceTextColor(pageId);
   const title = rest.join('\n') || 'Untitled';
   if (state === 'missing') {
     return <Text style={{ color: theme.faint, fontStyle: 'italic' }}>Deleted page</Text>;
   }
   const trashed = state === 'trashed';
+  const colors = pageLinkColors(trashed ? 'trashed' : 'live', spaceText, theme);
   const open = () => router.push(`/page/${pageId}` as any);
   const web = Platform.OS === 'web';
   const scale = web ? 1 : fontScale; // native text (and its line height) follows the system text size
@@ -101,12 +105,13 @@ function PageLink({ pageId, theme, fontSize, lineHeight }: { pageId: string; the
       onPress={open}
       {...linkKeyProps(open)}
       style={{
-        color: trashed ? theme.muted : theme.text,
+        color: colors.text,
         fontWeight: '500',
-        // Like a web link, but quieter: the page's title in text colour with a light blue underline.
-        // (A sub-page block in the tree is the page itself; this is only a reference to it.)
+        // The space's colour says where the page lives (also for pages in this space): a readable text variant,
+        // the underline lighter. (A sub-page block in the tree is the page itself, drawn neutral; this is only a
+        // reference to it.)
         textDecorationLine: trashed ? 'line-through' : 'underline',
-        textDecorationColor: trashed ? theme.border : theme.linkUnderline,
+        textDecorationColor: colors.underline,
         ...(Platform.OS === 'web' ? ({ textUnderlineOffset: '3px', textDecorationThickness: '1.5px' } as object) : null),
       } as TextStyle}
     >
@@ -114,7 +119,7 @@ function PageLink({ pageId, theme, fontSize, lineHeight }: { pageId: string; the
       <Text style={NO_BREAK}>
         <View style={{ width: icon - 2 * inset + gap, height: icon, transform: [{ translateY: drop }] }}>
           <View style={{ marginLeft: -inset }}>
-            <PageIcon size={icon} color={theme.muted} />
+            <PageIcon size={icon} color={colors.icon} />
           </View>
         </View>
         {JOIN + first}
