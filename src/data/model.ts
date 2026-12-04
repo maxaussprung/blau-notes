@@ -414,6 +414,89 @@ export function moveBlockToPage(id: string, targetPageId: string) {
   });
 }
 
+// ---------- organising pages (sidebar tree) ----------
+
+/** Live sub-pages of a page, in the order of their page blocks (the sidebar tree's order). */
+export function childPages(pageId: string): string[] {
+  return orderedIds(pageId)
+    .filter((id) => store.getCell('blocks', id, 'type') === 'page')
+    .map((id) => String(store.getCell('blocks', id, 'childPageId') ?? ''))
+    .filter(Boolean);
+}
+
+/** Where a page goes under its new parent: right before / after a sibling sub-page, or at the end of the page. */
+export type PagePlace = { before: string } | { after: string } | 'end';
+
+/**
+ * The order and indent `movePage` would give the page's owner block, or null when the move is refused
+ * (a space's root page, a trashed page or parent, the page itself or one of its sub-pages as the new parent,
+ * a sibling that isn't a live sub-page of the parent) or would change nothing.
+ */
+function pageMovePlan(
+  pageId: string, parentId: string, place: PagePlace,
+): { owner: string; indent: number; prev: string | undefined; next: string | undefined } | null {
+  const owner = getPage(pageId)?.parentBlockId;
+  const b = owner ? getBlock(owner) : undefined;
+  if (!owner || !b || b.type !== 'page' || b.childPageId !== pageId) return null;
+  if (!isPageAlive(pageId) || !isPageAlive(parentId) || pagePath(parentId).includes(pageId)) return null;
+  // The parent's live blocks without the moved one; the page block goes in before ids[at].
+  const ids = orderedIds(parentId).filter((id) => id !== owner);
+  let at = ids.length;
+  let indent = 0;
+  if (place !== 'end') {
+    const sibling = 'before' in place ? place.before : place.after;
+    const sb = getPage(sibling)?.parentBlockId ?? '';
+    const i = ids.indexOf(sb);
+    if (sibling === pageId || i < 0 || getBlock(sb)?.childPageId !== sibling) return null;
+    indent = getBlock(sb)!.indent;
+    if ('before' in place) at = i;
+    else {
+      // After the sibling and the blocks indented under it (they stay with it).
+      const group = blockGroup(sb).filter((id) => id !== owner);
+      at = ids.indexOf(group[group.length - 1]) + 1;
+    }
+  }
+  // Same spot (same page, same neighbours): nothing to do.
+  if (b.pageId === parentId) {
+    const all = orderedIds(parentId);
+    const i = all.indexOf(owner);
+    if ((all[i - 1] ?? null) === (ids[at - 1] ?? null) && (all[i + 1] ?? null) === (ids[at] ?? null)) return null;
+  }
+  return { owner, indent, prev: ids[at - 1], next: ids[at] };
+}
+
+/** Whether `movePage` with these arguments would move the page (false: refused, or already there). */
+export function canMovePage(pageId: string, parentId: string, place: PagePlace = 'end'): boolean {
+  return !!pageMovePlan(pageId, parentId, place);
+}
+
+/**
+ * Make a page a sub-page of `parentId` (sidebar tree: drag a page onto another, between rows, or the keys):
+ * its owner `page` block moves into the parent page – before / after a sibling's page block, or at the end.
+ * The other blocks keep their order; the moved block takes the sibling's indent (0 at the end).
+ * A normal block move (one transaction, one undo step) – no new data, nothing to migrate or repair.
+ * Returns false and changes nothing when the move is refused or would leave the page where it is.
+ */
+export function movePage(pageId: string, parentId: string, place: PagePlace = 'end'): boolean {
+  let moved = false;
+  store.transaction(() => {
+    const plan = pageMovePlan(pageId, parentId, place);
+    if (!plan) return;
+    const o = (id: string | undefined) => (id === undefined ? undefined : orderOf(id));
+    let order = between(o(plan.prev), o(plan.next));
+    if (order === undefined) {
+      // No room left between the neighbours: renumber the page and take the midpoint again.
+      renumberPage(parentId);
+      order = between(o(plan.prev), o(plan.next))!;
+    }
+    updateBlock(plan.owner, { pageId: parentId, indent: plan.indent, order });
+    const space = spaceOf(parentId) ?? '';
+    if (spaceOf(pageId) !== space) setSpaceRecursive(pageId, space);
+    moved = true;
+  });
+  return moved;
+}
+
 // ---------- multi-block operations (selection, paste) ----------
 
 /** Selected ids + their indented children, in page order, without duplicates. */

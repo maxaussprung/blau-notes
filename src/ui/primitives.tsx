@@ -62,11 +62,13 @@ export const Row = React.forwardRef<any, A11yProps & {
   accessibilityLabel?: string;
   onPress?: () => void;
   onLongPress?: () => void;
+  /** The press ended or was taken over (e.g. by a drag). */
+  onPressOut?: () => void;
   active?: boolean;
   style?: StyleProp<ViewStyle>;
   children: ReactNode;
 }>(function Row(
-  { onPress, onLongPress, active, style, children, role: roleProp, label: labelProp, accessibilityRole, accessibilityLabel, onKeyDown, ...a11y },
+  { onPress, onLongPress, onPressOut, active, style, children, role: roleProp, label: labelProp, accessibilityRole, accessibilityLabel, onKeyDown, ...a11y },
   ref,
 ) {
   const role = roleProp ?? accessibilityRole ?? 'button';
@@ -82,6 +84,7 @@ export const Row = React.forwardRef<any, A11yProps & {
       {...(role === 'button' ? (onKeyDown ? { onKeyDown } : {}) : spaceKey(onPress, onKeyDown))}
       onPress={onPress}
       onLongPress={onLongPress}
+      onPressOut={onPressOut}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
       style={[

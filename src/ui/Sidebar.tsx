@@ -1,11 +1,11 @@
 import { router, usePathname } from 'expo-router';
-import React, { createContext, useContext, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
 import { useCell, useRowIds, useSliceRowIds, useTable, useValue } from 'tinybase/ui-react';
 import { STATUS } from '@/data/local';
 import { autoBackupOn } from '@/data/backup';
 import { SyncDot, SYNC_LABEL } from './SyncStatus';
-import { createSpace, isPageAlive, liveSpaceIds, pagePath, setSpaceColor, trashSpace } from '@/data/model';
+import { childPages, createSpace, isPageAlive, liveSpaceIds, movePage, pagePath, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
 import { comboText } from '@/lib/shortcuts';
@@ -14,6 +14,7 @@ import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
 import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, PageIcon, PlusIcon, SettingsIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
 import { useTheme } from './theme';
+import { movedMessage, parentOf, TreeDragOverlay, usePageTreeDrag, useTreeDrag } from './pageTreeDrag';
 
 function go(path: string, close: () => void) {
   router.push(path as any);
@@ -60,9 +61,36 @@ function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; clo
     if (!next && stop !== pageId && pagePath(stop).includes(pageId)) setStop(pageId);
     setOpenState(next);
   };
+  // Drag and drop (src/ui/pageTreeDrag.tsx): the row tells the drag where it is and how to unfold it.
+  const { api: drag, draggingId } = useTreeDrag();
+  const rowView = useRef<any>(null);
+  useEffect(() => {
+    if (!drag) return;
+    return drag.register(pageId, { view: rowView.current, depth, open, hasChildren, setOpen: setOpenState });
+  }, [drag, pageId, depth, open, hasChildren]);
   const onKeyDown = (e: any) => {
     const key = e.nativeEvent?.key;
-    if (e.nativeEvent?.metaKey || e.nativeEvent?.ctrlKey || e.nativeEvent?.altKey) return;
+    const ne = e.nativeEvent ?? {};
+    // ⌘/Ctrl+Shift or Alt+Shift + arrows: move the page (like moving a block in the editor).
+    if (ne.shiftKey && (ne.metaKey || ne.ctrlKey || ne.altKey) && key?.startsWith('Arrow')) {
+      e.preventDefault();
+      const moved = keyboardMovePage(pageId, key);
+      if (!moved) return;
+      if (moved.into) drag?.unfold(moved.into);
+      drag?.announce(moved.message);
+      setStop(pageId);
+      // The row moves in the DOM (another parent): keep keyboard focus on it.
+      // (Rendered a frame or two later: try for a short while.)
+      let tries = 20;
+      const refocus = () => {
+        const el = document.getElementById(treeRowId(pageId));
+        if (el?.isConnected && document.activeElement !== el) el.focus();
+        if (document.activeElement !== el && --tries > 0) requestAnimationFrame(refocus);
+      };
+      requestAnimationFrame(refocus);
+      return;
+    }
+    if (ne.metaKey || ne.ctrlKey || ne.altKey) return;
     const rows = treeRows(e.currentTarget);
     const i = rows.indexOf(e.currentTarget);
     const focus = (row: any) => row?.focus();
@@ -88,8 +116,10 @@ function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; clo
     e.preventDefault();
   };
   return (
-    <View role="none">
+    <View role="none" style={draggingId === pageId ? { opacity: 0.4 } : undefined}>
+      <View ref={rowView} {...(depth > 0 && drag ? drag.rowProps(pageId) : {})}>
       <Row
+        nativeID={treeRowId(pageId)}
         role="treeitem"
         aria-level={depth + 1}
         aria-expanded={hasChildren ? open : undefined}
@@ -99,13 +129,15 @@ function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; clo
         onFocus={() => setStop(pageId)}
         onKeyDown={onKeyDown}
         active={active}
-        onPress={() => go(`/page/${pageId}`, close)}
+        onPress={() => !drag?.swallowPress() && go(`/page/${pageId}`, close)}
+        onPressOut={drag?.pressOut}
         style={{ paddingLeft: 6 + depth * 14, paddingVertical: 4 }}
       >
         <Pressable
           aria-hidden
           tabIndex={-1}
-          onPress={() => setOpen(!open)}
+          onPress={() => !drag?.swallowPress() && setOpen(!open)}
+          onPressOut={drag?.pressOut}
           style={{ width: Math.round(16 * k), height: Math.round(16 * k), alignItems: 'center', justifyContent: 'center' }}
         >
           {hasChildren && <ChevronIcon size={Math.round(12 * k)} color={t.muted} dir={open ? 'down' : 'right'} />}
@@ -116,6 +148,7 @@ function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; clo
         </View>
         <PageTitle pageId={pageId} />
       </Row>
+      </View>
       {open && hasChildren && (
         <View role="group">
           {childBlocks.map((b) => <TreeChild key={b} blockId={b} depth={depth + 1} close={close} />)}
@@ -125,19 +158,54 @@ function TreeNode({ pageId, depth, close }: { pageId: string; depth: number; clo
   );
 }
 
-/** The current space's page tree: ↑↓ move, → unfolds / goes to the first child, ← folds / goes to the parent. */
-function PageTree({ rootPageId, close }: { rootPageId: string; close: () => void }) {
+/**
+ * The current space's page tree: ↑↓ move, → unfolds / goes to the first child, ← folds / goes to the parent;
+ * with ⌘/Ctrl+Shift or Alt+Shift the arrows move the page. Drag a page to move it (src/ui/pageTreeDrag.tsx).
+ */
+function PageTree({ rootPageId, close, panHandlers }: { rootPageId: string; close: () => void; panHandlers: object }) {
+  const { api: drag } = useTreeDrag();
   const [focused, setFocused] = useState('');
   // The remembered row may be gone (trashed, other space): fall back to the root.
   const stop = focused && isPageAlive(focused) && pagePath(focused)[0] === rootPageId ? focused : rootPageId;
   const value = { stop, setStop: setFocused };
   return (
     <TreeFocus.Provider value={value}>
-      <View role="tree" aria-label="Pages">
+      <View
+        ref={(v) => drag?.setTree(v)}
+        role="tree"
+        aria-label="Pages"
+        {...panHandlers}
+        // Rows are buttons: dragging over them never selects their text (web).
+        style={Platform.OS === 'web' ? ({ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } as any) : undefined}
+      >
         <TreeNode key={rootPageId} pageId={rootPageId} depth={0} close={close} />
+        <TreeDragOverlay />
       </View>
     </TreeFocus.Provider>
   );
+}
+
+/** DOM id of a page's row (web), to keep focus on it after a keyboard move. */
+const treeRowId = (pageId: string) => `tree-page-${pageId}`;
+
+/**
+ * ⌘/Ctrl+Shift+↑/↓ (Alt+Shift+↑/↓): before the previous / after the next sibling; +→: last sub-page of the
+ * previous sibling; +←: out one level, right after its parent. Returns what happened, or null (nothing moved).
+ */
+function keyboardMovePage(pageId: string, key: string): { into?: string; message: string } | null {
+  const parent = parentOf(pageId);
+  if (!parent) return null;
+  const siblings = childPages(parent);
+  const i = siblings.indexOf(pageId);
+  if (i < 0) return null;
+  let to = parent;
+  let ok = false;
+  if (key === 'ArrowUp' && i > 0) ok = movePage(pageId, parent, { before: siblings[i - 1] });
+  else if (key === 'ArrowDown' && i < siblings.length - 1) ok = movePage(pageId, parent, { after: siblings[i + 1] });
+  else if (key === 'ArrowRight' && i > 0) ok = movePage(pageId, (to = siblings[i - 1]), 'end');
+  else if (key === 'ArrowLeft' && parentOf(parent)) ok = movePage(pageId, (to = parentOf(parent)), { after: parent });
+  if (!ok) return null;
+  return { into: key === 'ArrowRight' ? to : undefined, message: movedMessage(pageId, to, parent) };
 }
 
 function TreeChild({ blockId, depth, close }: { blockId: string; depth: number; close: () => void }) {
@@ -327,11 +395,12 @@ export function Sidebar() {
   useRowIds('spaces');
   const rootPageId = String(rootPageOf(currentSpaceId));
   const close = () => !isWide && setSidebarOpen(false);
+  const treeDrag = usePageTreeDrag();
   return (
     <View role="navigation" aria-label="Sidebar" style={{ flex: 1, backgroundColor: t.sidebar }} {...webData(chrome)}>
       {/* macOS desktop app: room for the traffic lights, and a handle to drag the window. */}
       {isMacDesktopApp && <View style={{ height: TITLE_BAR_HEIGHT }} {...webData(dragRegion)} />}
-      <ScrollView contentContainerStyle={{ padding: 8, paddingBottom: 24 }}>
+      <ScrollView {...treeDrag.scrollProps} contentContainerStyle={{ padding: 8, paddingBottom: 24 }}>
         <SpaceSwitcher close={close} />
 
         <View style={{ marginTop: 4 }}>
@@ -343,7 +412,13 @@ export function Sidebar() {
         </View>
 
         <SectionLabel>Pages</SectionLabel>
-        {rootPageId ? <PageTree key={rootPageId} rootPageId={rootPageId} close={close} /> : null}
+        <treeDrag.Provider value={treeDrag.value}>
+          {rootPageId ? <PageTree key={rootPageId} rootPageId={rootPageId} close={close} panHandlers={treeDrag.panHandlers} /> : null}
+        </treeDrag.Provider>
+        {/* Screen readers hear where a moved page went. */}
+        <Text accessibilityLiveRegion="polite" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}>
+          {treeDrag.announcement}
+        </Text>
       </ScrollView>
       <View style={{ borderTopWidth: 1, borderTopColor: t.border, padding: 8 }}>
         <Row active={path === '/trash'} aria-current={path === '/trash' ? 'page' : undefined} onPress={() => go('/trash', close)}>

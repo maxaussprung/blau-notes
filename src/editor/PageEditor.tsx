@@ -4,7 +4,7 @@ import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from
 import { router } from 'expo-router';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
 import {
-  addBlock, backlinks, blockGroup, clipBlocks, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, pasteClipBlocks, setPageTitle,
+  addBlock, backlinks, canMovePage, getPage, isPageAlive, moveBlocksToPage, movePage, pagePath, blockGroup, clipBlocks, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, pasteClipBlocks, setPageTitle,
   trashBlocks, updateBlock,
 } from '@/data/model';
 import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
@@ -12,8 +12,10 @@ import { MovePrompt, SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { setHistoryMenuHandler, webData } from '@/lib/desktop';
 import { BlockTypeIcon, CheckboxIcon, CodeIcon, GripIcon, IndentIcon, ItalicIcon, LinkIcon, MoreIcon, OutdentIcon, PageIcon, RedoIcon, ReturnIcon, TaskIcon, UndoIcon, useIconScale } from '@/ui/icons';
+import { sidebarDropTarget } from '@/ui/pageTreeDrag';
 import { useShell } from '@/ui/shell';
 import { usePageSpaceTextColor } from '@/ui/spaceColors';
+import { blockDropAt } from '@/lib/blockDrop';
 import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
 import { BlockRow, INDENT } from './BlockRow';
@@ -570,14 +572,19 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     scroll0: number;
     grabOffset: number; // pointer y minus the dragged block's top, at grab time
     beforeId: string | null | undefined;
+    /** Dropping into a page instead: a sub-page block on this page, or a page row of the sidebar tree. */
+    into: { blockId?: string; pageId: string } | null;
+    /** Pages the dragged blocks may go into (cached per drag). */
+    accepts: (pageId: string) => boolean;
   } | null>(null);
+  const [dropBox, setDropBox] = useState<{ y: number; h: number } | null>(null);
   const [ghost, setGhost] = useState<{ id: string; top: number; count: number } | null>(null);
   const scrollRef = useRef<any>(null);
   const rowsRef = useRef<any>(null);
   const scrollY = useRef(0);
   const contentH = useRef(0);
-  const viewport = useRef({ top: 0, height: 0 });
-  const pointer = useRef({ pageY: 0 });
+  const viewport = useRef({ top: 0, height: 0, left: 0 });
+  const pointer = useRef({ pageY: 0, pageX: NaN });
   /** Auto-scroll of the running drag: where it started, and which edges may scroll already. */
   const edges = useRef({ startY: 0, top: false, bottom: false, holdUntil: 0 });
   const autoScroll = useRef<{ timer: ReturnType<typeof setInterval> | null; speed: number }>({ timer: null, speed: 0 });
@@ -764,10 +771,35 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     if (!d || Number.isNaN(d.rowsTop0)) return;
     const y = pointerY();
     const candidates = blockIdsRef.current.filter((id) => !d.group.includes(id) && layouts.current[id]);
-    const before = candidates.find((id) => {
-      const l = layouts.current[id];
-      return l.y + l.h / 2 > y;
-    });
+    // Wide layout: left of the page, over the sidebar tree – onto one of its pages.
+    const side = sidebarDropTarget();
+    if (side && pointer.current.pageX < viewport.current.left) {
+      const pageId = side.at(pointer.current.pageX, pointer.current.pageY);
+      d.into = pageId ? { pageId } : null;
+      d.beforeId = undefined;
+      setDropLineY(null);
+      setDropBox(null);
+      setGhost((g) => (g ? { ...g, top: -10000 } : g)); // the tree row is outlined; no copy left in the page
+      return;
+    }
+    side?.at(-1, -1); // back over the page: no tree row is a target
+    const drop = blockDropAt(
+      candidates.map((id) => ({ id, ...layouts.current[id], page: getBlock(id)?.type === 'page' })),
+      y,
+      (id) => d.accepts(getBlock(id)?.childPageId ?? ''),
+    );
+    if (drop.kind === 'into') {
+      // The middle of a sub-page block: into that page (its row is outlined, no line).
+      d.into = { blockId: drop.id, pageId: getBlock(drop.id)!.childPageId };
+      d.beforeId = undefined;
+      setDropLineY(null);
+      setDropBox(layouts.current[drop.id]);
+      setGhost((g) => (g ? { ...g, top: y + 14 } : g)); // under the pointer, so the target's title stays visible
+      return;
+    }
+    d.into = null;
+    setDropBox(null);
+    const before = drop.id;
     d.beforeId = before ?? null;
     if (before) setDropLineY(layouts.current[before].y - 2);
     else {
@@ -784,8 +816,8 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
 
   /** The scroll view's place in the window (the keyboard, the toolbar and the reorder bar change it). */
   const measureViewport = (then?: () => void) => {
-    scrollRef.current?.measureInWindow?.((_x: number, y: number, _w: number, h: number) => {
-      viewport.current = { top: y, height: h };
+    scrollRef.current?.measureInWindow?.((x: number, y: number, _w: number, h: number) => {
+      viewport.current = { top: y, height: h, left: x };
       then?.();
     });
   };
@@ -824,9 +856,25 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const beginDrag = (id: string, startPageY: number) => {
     // Dragging a selected block drags the whole selection.
     const group = selectedRef.current.includes(id) ? expandSelection(selectedRef.current) : blockGroup(id);
-    const d = { group, rowsTop0: NaN, scroll0: scrollY.current, grabOffset: 0, beforeId: undefined as string | null | undefined };
+    // Pages the blocks may go into: alive, and never one of the dragged sub-pages or anything inside them.
+    const checked = new Map<string, boolean>();
+    const accepts = (target: string) => {
+      if (!checked.has(target)) {
+        const single = group.length === 1 && getBlock(group[0])?.type === 'page';
+        const ok = !!target && target !== pageId && isPageAlive(target) && (single
+          ? canMovePage(getBlock(group[0])!.childPageId, target)
+          : !group.some((id) => { const c = getBlock(id)?.childPageId; return !!c && pagePath(target).includes(c); }));
+        checked.set(target, ok);
+      }
+      return checked.get(target)!;
+    };
+    const d = {
+      group, rowsTop0: NaN, scroll0: scrollY.current, grabOffset: 0, beforeId: undefined as string | null | undefined,
+      into: null as { blockId?: string; pageId: string } | null, accepts,
+    };
     drag.current = d;
-    pointer.current.pageY = startPageY;
+    pointer.current = { pageY: startPageY, pageX: NaN };
+    sidebarDropTarget()?.begin(accepts);
     // Phone: a drag that ends editing closes the keyboard – no auto-scroll until the page has its room back.
     const settling = Platform.OS !== 'web' && !!focusRef.current;
     edges.current = { startY: startPageY, top: false, bottom: false, holdUntil: settling ? Date.now() + 400 : 0 };
@@ -860,9 +908,9 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     setDragGroup(group);
   };
 
-  const moveDrag = (_dy: number, pageY: number) => {
+  const moveDrag = (_dy: number, pageY: number, pageX?: number) => {
     if (!drag.current) return;
-    pointer.current.pageY = pageY;
+    pointer.current = { pageY, pageX: pageX ?? NaN };
     updateDrag();
     handleAutoScroll(pageY);
   };
@@ -874,13 +922,28 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     setBodySelectable(true);
     setDragGroup(null);
     setDropLineY(null);
+    setDropBox(null);
     setGhost(null);
+    sidebarDropTarget()?.end();
+    if (commit && d?.into) return dropInto(d.group, d.into.pageId);
     if (!commit || !d || d.beforeId === undefined) return;
     // Skip no-op drops (back where it was).
     const ids = blockIdsRef.current;
     const after = ids[ids.indexOf(d.group[d.group.length - 1]) + 1] ?? null;
     if (d.beforeId === after) return;
     moveGroup(d.group, d.beforeId);
+  };
+
+  /** Dropped onto a page (a sub-page block here or a page in the sidebar): like Move to…, one undo step. */
+  const dropInto = (group: string[], target: string) => {
+    const first = getBlock(group[0]);
+    const ok = group.length === 1 && first?.type === 'page'
+      ? movePage(first.childPageId, target, 'end')
+      : moveBlocksToPage(group, target);
+    const n = group.length;
+    const title = String(getPage(target)?.title || 'Untitled');
+    notify(ok ? `Moved ${n === 1 ? '1 block' : `${n} blocks`} to “${title}”.` : 'A page can’t be moved into itself or one of its sub-pages.');
+    if (ok && selectedRef.current.length) clearSelection();
   };
 
   // Phone: the view registered in ./keepVisible (the / menu, a dropdown, the edited table cell) stays
@@ -1121,6 +1184,12 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
                 </React.Fragment>
               ))}
               {ghost && <DragGhost id={ghost.id} top={ghost.top} count={ghost.count} />}
+              {dropBox && (
+                <View
+                  pointerEvents="none"
+                  style={{ position: 'absolute', left: -4, right: -4, top: dropBox.y - 1, height: dropBox.h + 2, borderRadius: 6, borderWidth: 2, borderColor: t.accent }}
+                />
+              )}
               {dropLineY !== null && (
                 <View
                   pointerEvents="none"
