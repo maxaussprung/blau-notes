@@ -44,7 +44,7 @@ export type EditorApi = {
   /** startPageY: pointer position in the window where the drag started. */
   beginDrag: (id: string, startPageY: number) => void;
   /** dy: pointer movement since start; pageY: pointer position in the window (for auto-scroll). */
-  moveDrag: (dy: number, pageY: number) => void;
+  moveDrag: (dy: number, pageY: number, pageX?: number) => void;
   endDrag: (commit: boolean) => void;
 };
 

@@ -52,7 +52,7 @@ export function DragHandle({ id, onTap, size = 24, drawn = true }: { id: string;
             moved.current = true;
             editorRef.current.beginDrag(id, g.y0);
           }
-          if (moved.current) editorRef.current.moveDrag(g.dy, g.moveY);
+          if (moved.current) editorRef.current.moveDrag(g.dy, g.moveY, g.moveX);
         },
         onPanResponderRelease: () => {
           if (ended.current) return;

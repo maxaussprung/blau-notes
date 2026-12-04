@@ -20,6 +20,7 @@ import * as D from '@/lib/dueDate';
 import { looksLikeMarkdownTable, parseMarkdownTable } from '@/lib/markdownTable';
 import { parseMarkdown } from '@/lib/pasteMarkdown';
 import { treeDropAt, type TreeRow } from '@/lib/treeDrop';
+import { blockDropAt } from '@/lib/blockDrop';
 
 let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -555,6 +556,21 @@ async function assertions() {
     eq('drop: above the rows', treeDropAt(rows, -5, 9), null);
     eq('drop: only a folded root', treeDropAt(rowsOf([['root', 0, false, true]]), at(0, 0.9), 0), { kind: 'onto', pageId: 'root' });
     eq('drop: just below a lone root = onto it', treeDropAt(rowsOf([['root', 0]]), at(1, 0.5), 0), { kind: 'onto', pageId: 'root' });
+  }
+  // Editor: where dragged blocks land (src/lib/blockDrop.ts)
+  {
+    const boxes = [
+      { id: 't', y: 0, h: 20, page: false },
+      { id: 'p', y: 20, h: 40, page: true },
+      { id: 'q', y: 60, h: 40, page: true },
+    ];
+    eq('block drop: middle of a sub-page block = into it', blockDropAt(boxes, 40), { kind: 'into', id: 'p' });
+    eq('block drop: upper quarter of a sub-page block = before it', blockDropAt(boxes, 25), { kind: 'before', id: 'p' });
+    eq('block drop: lower quarter = before the next block', blockDropAt(boxes, 55), { kind: 'before', id: 'q' });
+    eq('block drop: middle of a text block = reorder', blockDropAt(boxes, 10), { kind: 'before', id: 'p' });
+    eq('block drop: a page that refuses = reorder', blockDropAt(boxes, 40, (id) => id !== 'p'), { kind: 'before', id: 'q' });
+    eq('block drop: below everything = end of the page', blockDropAt(boxes, 99), { kind: 'before', id: null });
+    eq('block drop: lower edge of the last sub-page = end', blockDropAt(boxes, 95), { kind: 'before', id: null });
   }
   // backup round trip keeps everything (incl. page links)
   {

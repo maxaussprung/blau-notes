@@ -13,7 +13,11 @@ How Blau Notes is organised and what each feature does. Keys are listed in full 
   siblings, + → into the page above it, + ← out one level. Resting over a folded page unfolds it, the list scrolls
   at its edges, Esc cancels. A page can't go into itself or its own sub-pages, and the space's root page stays put.
   Moving a page moves its sub-page block into the new parent (the other blocks keep their order); one undo step.
-  The block menu's Move to… still moves pages and blocks to any page, also in another space.
+  In the editor, drag a block by its handle onto the middle of a sub-page block and it moves into that page (a
+  dragged sub-page becomes its sub-page; several blocks or a selection move together, like Move to…); the upper and
+  lower edge of the sub-page block still just reorder. On a wide screen the sidebar's pages take the drop too. A toast
+  says where it went; one undo step. The block menu's Move to… still moves pages and blocks to any page, also in
+  another space.
 
 ## Blocks
 

@@ -49,7 +49,24 @@ type Drag = {
   unfoldTimer: ReturnType<typeof setTimeout> | null;
   /** The pointer has taken over the gesture (touch: the first move after the long press). */
   granted: boolean;
+  /** Blocks dragged in the editor (no page of the tree is moving): which pages may take them. */
+  accepts?: (pageId: string) => boolean;
 };
+
+/**
+ * The sidebar tree as a drop target for blocks dragged in the page editor (wide layout, where both are visible):
+ * only "onto a page". The editor calls begin when its drag starts, at for every move, end when it stops.
+ */
+export type EditorDropTarget = {
+  begin: (accepts: (pageId: string) => boolean) => void;
+  /** The page under the window point, if it accepts the blocks (its row is outlined), else null. */
+  at: (x: number, y: number) => string | null;
+  end: () => void;
+};
+
+let editorDropTarget: EditorDropTarget | null = null;
+/** The sidebar tree, when one is mounted. */
+export const sidebarDropTarget = () => editorDropTarget;
 
 export type TreeDragApi = {
   /** Rows tell where they are and how to unfold them. Returns the unregister function. */
@@ -119,7 +136,10 @@ function createTreeDrag(setters: Setters) {
     const relY = pointer.y - (dr.treeTop - (scrollY - dr.scrollAt));
     const relX = pointer.x - dr.treeLeft;
     const raw = treeDropAt(dr.rows, relY, (relX - TREE_PAD) / TREE_INDENT);
-    const drop = raw && isValid(dr, raw) ? raw : null;
+    const inside = relX >= 0 && relX <= dr.treeWidth;
+    const drop = dr.accepts
+      ? raw?.kind === 'onto' && inside && dr.accepts(raw.pageId) ? raw : null
+      : raw && isValid(dr, raw) ? raw : null;
     dr.drop = drop;
     const target = drop?.kind === 'onto' ? dr.rows.find((r) => r.id === drop.pageId) ?? null : null;
     // Resting over a folded page with sub-pages unfolds it.
@@ -137,6 +157,7 @@ function createTreeDrag(setters: Setters) {
     // The dragged page follows the pointer beside it (mouse) or above the finger, never over the target.
     const ghostLeft = Math.max(4, Math.min(dr.treeWidth - 120, dr.mouse ? relX + 14 : relX - 40));
     const ghostTop = dr.mouse ? relY + 14 : relY - 64;
+    if (dr.accepts) return overlay?.({ drop, target, ghostTop: 0, ghostLeft: 0, ghostWidth: 0, pageId: '' });
     overlay?.({ drop, target, ghostTop, ghostLeft, ghostWidth: Math.min(220, dr.treeWidth - ghostLeft - 4), pageId: dr.id });
   };
 
@@ -355,6 +376,30 @@ function createTreeDrag(setters: Setters) {
     setScrollView: (v: any) => {
       scrollView = v;
     },
+    editorTarget: {
+      begin: (accepts) => {
+        if (drag) return;
+        const dr: Drag = {
+          id: '', mouse: true, rows: null, treeTop: 0, treeLeft: 0, treeWidth: 0, scrollAt: 0, drop: null, valid: new Map(),
+          startY: 0, edgeTop: false, edgeBottom: false, unfoldFor: '', unfoldTimer: null, granted: true, accepts,
+        };
+        drag = dr;
+        pointer = { x: -1, y: -1 };
+        measure(dr);
+      },
+      at: (x, y) => {
+        if (!drag?.accepts) return null;
+        pointer = { x, y };
+        update();
+        return drag.drop?.kind === 'onto' ? drag.drop.pageId : null;
+      },
+      end: () => {
+        if (!drag?.accepts) return;
+        stopUnfold(drag);
+        drag = null;
+        overlay?.(null);
+      },
+    } as EditorDropTarget,
   };
 }
 
@@ -395,6 +440,13 @@ export function usePageTreeDrag() {
     };
   }, [ctl]);
   useEffect(() => () => ctl.end(false), [ctl]);
+  // The editor can drop blocks onto this tree's pages while it is on screen.
+  useEffect(() => {
+    editorDropTarget = ctl.editorTarget;
+    return () => {
+      if (editorDropTarget === ctl.editorTarget) editorDropTarget = null;
+    };
+  }, [ctl]);
 
   const value = useMemo(() => ({ api: ctl.api, draggingId }), [ctl, draggingId]);
   const Provider = TreeDragContext.Provider;
@@ -452,7 +504,7 @@ export function TreeDragOverlay() {
           <View style={{ flex: 1, height: 2, backgroundColor: t.accent }} />
         </View>
       )}
-      <View
+      {!!o.pageId && <View
         style={{
           position: 'absolute', left: o.ghostLeft, top: o.ghostTop, maxWidth: o.ghostWidth,
           flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6,
@@ -462,7 +514,7 @@ export function TreeDragOverlay() {
       >
         <PageIcon size={Math.round(16 * k)} color={t.muted} />
         <GhostTitle pageId={o.pageId} />
-      </View>
+      </View>}
     </View>
   );
 }
