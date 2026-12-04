@@ -1,6 +1,6 @@
 /**
  * Older versions kept feedback in the app (the `feedback` table). Feedback now goes to GitHub
- * Issues; rows that are still around are shown once on the Feedback screen so they can be sent
+ * Issues; rows that are still around are shown in the Feedback dialog so they can be sent
  * to GitHub or removed. The table stays in backups and sync until it is empty.
  */
 import type { IssueDraft, IssueKind } from '@/lib/issues';

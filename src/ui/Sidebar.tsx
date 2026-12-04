@@ -350,29 +350,17 @@ export function Sidebar() {
           <TrashIcon size={icon} color={t.muted} />
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Trash</Text>
         </Row>
-        {/* Feedback: the row opens the Feedback screen, ＋ opens the same form as a quick modal.
-            ＋ sits on top of the row, not inside it: a button can't contain another button. */}
-        <View>
-          <Row
-            active={path === '/feedback'}
-            aria-current={path === '/feedback' ? 'page' : undefined}
-            onPress={() => go('/feedback', close)}
-            style={{ paddingRight: 40 }}
-          >
-            <FeedbackIcon size={icon} color={t.muted} />
-            <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
-          </Row>
-          <View style={{ position: 'absolute', right: 6, top: 0, bottom: 0, justifyContent: 'center' }}>
-            <IconButton
-              icon={<PlusIcon size={Math.round(16 * Math.min(k, 1.5))} color={t.muted} />}
-              title={isWide ? `Send feedback (${comboText(['Mod', 'Shift', 'I'])})` : 'Send feedback'}
-              onPress={() => {
-                close();
-                openFeedback();
-              }}
-            />
-          </View>
-        </View>
+        {/* Feedback and Keyboard shortcuts: dialogs over the page, each with its key at the end of the row. */}
+        <Row
+          onPress={() => {
+            close();
+            openFeedback();
+          }}
+        >
+          <FeedbackIcon size={icon} color={t.muted} />
+          <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
+          {isWide && Platform.OS === 'web' && <Text style={{ color: t.faint, fontSize: 12 }}>{comboText(['Mod', 'Shift', 'I'])}</Text>}
+        </Row>
         <Row
           onPress={() => {
             close();

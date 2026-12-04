@@ -97,6 +97,9 @@ function SyncManager() {
   return null;
 }
 
+/** The dialogs over the page (src/ui/Dialog.tsx); at most one is open. */
+type Dialog = 'feedback' | 'shortcuts' | null;
+
 function Shell() {
   const t = useTheme();
   const { width } = useWindowDimensions();
@@ -104,8 +107,8 @@ function Shell() {
   const path = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentSpaceId, setCurrentSpaceId] = useState(() => liveSpaceIds()[0] ?? '');
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // One dialog at a time: opening Feedback closes Keyboard shortcuts and the other way round.
+  const [dialog, setDialog] = useState<Dialog>(null);
   const insets = useSafeAreaInsets();
   const drawerRef = useRef<any>(null);
   const drawerOpen = !isWide && sidebarOpen;
@@ -126,8 +129,7 @@ function Shell() {
       const action = globalKeyAction(e, env);
       if (!action) return;
       e.preventDefault();
-      if (action === 'feedback') setFeedbackOpen(true);
-      else if (action === 'shortcuts') setShortcutsOpen((open) => !open);
+      if (action === 'feedback' || action === 'shortcuts') setDialog((open) => (open === action ? null : action));
       else if (action === 'settings') router.push('/settings' as any);
       else newPage(menuTarget.current);
     };
@@ -135,13 +137,12 @@ function Shell() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
-  // Desktop app menu: New page, Send feedback, Settings, Keyboard Shortcuts, Check for Updates.
+  // Desktop app menu: New page, Send Feedback… (toggles, like Keyboard Shortcuts), Settings, Keyboard Shortcuts, Check for Updates.
   useEffect(
     () =>
       onMenuAction((action) => {
-        if (action === 'feedback') setFeedbackOpen(true);
+        if (action === 'feedback' || action === 'shortcuts') setDialog((open) => (open === action ? null : action));
         else if (action === 'settings') router.push('/settings' as any);
-        else if (action === 'shortcuts') setShortcutsOpen((open) => !open);
         else if (action === 'new-page') newPage(menuTarget.current);
         else if (action === 'check-updates') void checkForUpdate(true);
       }),
@@ -155,8 +156,8 @@ function Shell() {
       setSidebarOpen,
       currentSpaceId,
       setCurrentSpaceId,
-      openFeedback: () => setFeedbackOpen(true),
-      openShortcuts: () => setShortcutsOpen(true),
+      openFeedback: () => setDialog('feedback'),
+      openShortcuts: () => setDialog('shortcuts'),
     }),
     [isWide, sidebarOpen, currentSpaceId],
   );
@@ -204,8 +205,8 @@ function Shell() {
           </View>
         )}
         {isDesktopApp && <UpdateBanner />}
-        <FeedbackModal visible={feedbackOpen} onClose={() => setFeedbackOpen(false)} fallbackFocus={menuButton} />
-        <ShortcutsModal visible={shortcutsOpen} onClose={() => setShortcutsOpen(false)} fallbackFocus={menuButton} />
+        <FeedbackModal visible={dialog === 'feedback'} onClose={() => setDialog(null)} fallbackFocus={menuButton} />
+        <ShortcutsModal visible={dialog === 'shortcuts'} onClose={() => setDialog(null)} fallbackFocus={menuButton} />
       </SafeAreaView>
     </ShellContext.Provider>
   );

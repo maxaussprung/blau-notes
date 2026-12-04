@@ -12,9 +12,18 @@ import { mono, useTheme } from './theme';
  * A form for a new GitHub issue: type, title, description, and optional app info / page content
  * (previewed exactly as sent, see src/lib/appInfo.ts). "Open on
  * GitHub…" opens the prefilled issue form in the browser; nothing is kept in the app.
- * Used by the Feedback screen and the quick modal (⌘⇧I, sidebar ＋, desktop menu).
+ * Shown in the Feedback dialog (src/ui/FeedbackModal.tsx). "This page" is the route open underneath it.
  */
-export function FeedbackForm({ autoFocus, onOpened, onCancel }: { autoFocus?: boolean; onOpened?: () => void; onCancel?: () => void }) {
+export function FeedbackForm({
+  titleRef,
+  onOpened,
+  onCancel,
+}: {
+  /** The title field, e.g. for the dialog to focus it once open. */
+  titleRef?: React.RefObject<any>;
+  onOpened?: () => void;
+  onCancel?: () => void;
+}) {
   const t = useTheme();
   const [kind, setKind] = useState<IssueKind>('bug');
   const [title, setTitle] = useState('');
@@ -94,7 +103,7 @@ export function FeedbackForm({ autoFocus, onOpened, onCancel }: { autoFocus?: bo
       </View>
       <Text style={{ color: t.muted, fontSize: 13, marginTop: -4 }}>{ISSUE_KINDS.find((k) => k.kind === kind)?.description}</Text>
       <TextInput
-        autoFocus={autoFocus}
+        ref={titleRef}
         accessibilityLabel="Title"
         placeholder="Title"
         placeholderTextColor={t.faint}

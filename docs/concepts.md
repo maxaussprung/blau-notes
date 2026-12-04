@@ -83,11 +83,14 @@ inside.
 
 ## Feedback
 
-- A form for [GitHub Issues](https://github.com/maxaussprung/blau-notes/issues) (Feedback in the sidebar, its ＋,
-  ⌘/Ctrl+Shift+I, or Send Feedback… in the desktop menu on macOS / Linux).
+- A form for [GitHub Issues](https://github.com/maxaussprung/blau-notes/issues) in a dialog over the open page, like
+  Keyboard shortcuts: Feedback in the sidebar (its row shows the key), ⌘/Ctrl+Shift+I from anywhere (again to
+  close), or Send Feedback… in the desktop menu on macOS / Linux. Only one of the two dialogs is open at a time.
 - Pick bug, feature, accessibility or question; it opens the matching issue form (`.github/ISSUE_TEMPLATE/`)
   prefilled in the browser. Nothing is stored in the app.
 - "Include app info" (on for bugs) attaches a technical snapshot – version, platform, window, theme, screen type,
   data counts, sync on/off and the last few errors, plus the open page's block structure without text.
-- "Include this page's content" (always opt-in) attaches the page as Markdown.
+- "Include this page's content" (always opt-in) attaches the page open underneath the dialog as Markdown.
 - The form previews exactly what is sent (`src/lib/appInfo.ts`).
+- Feedback that older versions kept in the app is listed under "Earlier feedback" in the dialog (open it on GitHub
+  or remove it); the section only appears while there is some.

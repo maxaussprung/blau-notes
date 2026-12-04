@@ -1,10 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Combo, combosFor, filterShortcuts, isApple, keyLabel, Shortcut } from '@/lib/shortcuts';
-import { useFocusOnOpen } from '@/editor/focus';
+import { Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Combo, combosFor, comboText, filterShortcuts, isApple, keyLabel, Shortcut } from '@/lib/shortcuts';
+import { Dialog, DIALOG_COLUMNS } from './Dialog';
 import { CloseIcon } from './icons';
-import { DialogFrame, IconButton } from './primitives';
+import { IconButton } from './primitives';
 import { mono, Theme, useTheme } from './theme';
 
 /**
@@ -24,135 +23,93 @@ export function ShortcutsModal({
 }) {
   const t = useTheme();
   const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const groups = useMemo(() => filterShortcuts(query), [query]);
   const searchRef = useRef<any>(null);
   // Two columns (keys | what they do) when there is room; stacked and near full-screen on phones.
-  const columns = width >= 600;
+  const columns = width >= DIALOG_COLUMNS;
   const close = () => {
     setQuery('');
     onClose();
   };
-  // RN Web's Modal calls this on Esc (key up), Android on Back.
-  const requestClose = () => (query ? setQuery('') : close());
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={requestClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Frame
-          onClose={close}
-          label="Keyboard shortcuts"
-          fallbackFocus={fallbackFocus}
-          initialFocus={Platform.OS === 'web' && columns ? () => searchRef.current : undefined}
-          cardStyle={[
-            { overflow: 'hidden' },
-            columns ? { maxWidth: 760, height: '100%', maxHeight: 860 } : { flex: 1, marginTop: insets.top, marginBottom: insets.bottom },
-          ]}
-        >
-          <View style={{ paddingHorizontal: columns ? 24 : 16, paddingTop: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: t.border }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ flex: 1, color: t.text, fontSize: columns ? 22 : 19, fontWeight: '700' }} accessibilityRole="header">
-                Keyboard shortcuts & Markdown
-              </Text>
-              <IconButton icon={<CloseIcon size={16} color={t.muted} />} title="Close (Esc)" onPress={close} target={36} />
-            </View>
-            {Platform.OS === 'web' && columns && (
-              <Text style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>Open and close this list from anywhere with {isApple ? '⌘/' : 'Ctrl+/'}.</Text>
-            )}
-            <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center' }}>
-              <TextInput
-                ref={searchRef}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search – e.g. bold, table, Tab, link"
-                placeholderTextColor={t.faint}
-                autoCapitalize="none"
-                autoCorrect={false}
-                accessibilityLabel="Search shortcuts"
-                returnKeyType="search"
-                style={{
-                  flex: 1,
-                  color: t.text,
-                  borderWidth: 1,
-                  borderColor: t.border,
-                  borderRadius: 8,
-                  paddingLeft: 12,
-                  paddingRight: 40,
-                  paddingVertical: 9,
-                  fontSize: 15,
-                  backgroundColor: t.bg,
+    <Dialog
+      visible={visible}
+      onClose={close}
+      // Esc clears the search first.
+      onRequestClose={() => (query ? setQuery('') : close())}
+      title="Keyboard shortcuts & Markdown"
+      subtitle={Platform.OS === 'web' ? `Open and close this list from anywhere with ${comboText(['Mod', '/'])}.` : undefined}
+      maxWidth={760}
+      fill
+      fallbackFocus={fallbackFocus}
+      initialFocus={Platform.OS === 'web' && columns ? () => searchRef.current : undefined}
+      header={
+        <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center' }}>
+          <TextInput
+            ref={searchRef}
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search – e.g. bold, table, Tab, link"
+            placeholderTextColor={t.faint}
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel="Search shortcuts"
+            returnKeyType="search"
+            style={{
+              flex: 1,
+              color: t.text,
+              borderWidth: 1,
+              borderColor: t.border,
+              borderRadius: 8,
+              paddingLeft: 12,
+              paddingRight: 40,
+              paddingVertical: 9,
+              fontSize: 15,
+              backgroundColor: t.bg,
+            }}
+          />
+          {!!query && (
+            <View style={{ position: 'absolute', right: 4 }}>
+              <IconButton
+                icon={<CloseIcon size={14} color={t.muted} />}
+                title="Clear search"
+                onPress={() => {
+                  setQuery('');
+                  searchRef.current?.focus();
                 }}
               />
-              {!!query && (
-                <View style={{ position: 'absolute', right: 4 }}>
-                  <IconButton
-                    icon={<CloseIcon size={14} color={t.muted} />}
-                    title="Clear search"
-                    onPress={() => {
-                      setQuery('');
-                      searchRef.current?.focus();
-                    }}
-                  />
-                </View>
-              )}
             </View>
-          </View>
+          )}
+        </View>
+      }
+    >
+      {groups.length === 0 && (
+        <Text style={{ color: t.muted, fontSize: 14, marginTop: 24 }} accessibilityLiveRegion="polite">
+          Nothing matches “{query.trim()}”.
+        </Text>
+      )}
 
-          <ScrollView
-            style={{ flex: 1 }}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingHorizontal: columns ? 24 : 16, paddingBottom: 24 }}
-          >
-            {groups.length === 0 && (
-              <Text style={{ color: t.muted, fontSize: 14, marginTop: 24 }} accessibilityLiveRegion="polite">
-                Nothing matches “{query.trim()}”.
-              </Text>
-            )}
-
-            {groups.map((g) => (
-              <View key={g.id} style={{ marginTop: 20 }}>
-                <Text style={{ color: t.text, fontSize: 17, fontWeight: '600' }} accessibilityRole="header">
-                  {g.title}
-                </Text>
-                {!!g.intro && <Text style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>{g.intro}</Text>}
-                <View style={{ marginTop: 10, borderWidth: 1, borderColor: t.border, borderRadius: 10, overflow: 'hidden' }}>
-                  {g.items.map((s, i) => (
-                    <Item key={i} s={s} first={i === 0} columns={columns} t={t} />
-                  ))}
-                </View>
-              </View>
+      {groups.map((g) => (
+        <View key={g.id} style={{ marginTop: 20 }}>
+          <Text style={{ color: t.text, fontSize: 17, fontWeight: '600' }} accessibilityRole="header">
+            {g.title}
+          </Text>
+          {!!g.intro && <Text style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>{g.intro}</Text>}
+          <View style={{ marginTop: 10, borderWidth: 1, borderColor: t.border, borderRadius: 10, overflow: 'hidden' }}>
+            {g.items.map((s, i) => (
+              <Item key={i} s={s} first={i === 0} columns={columns} t={t} />
             ))}
+          </View>
+        </View>
+      ))}
 
-            <Text style={{ color: t.muted, fontSize: 12, marginTop: 24 }}>
-              {isApple ? 'Keys are shown for macOS and iOS; use Ctrl instead of ⌘ on Windows and Linux.' : 'On a Mac, use ⌘ instead of Ctrl.'}
-            </Text>
-          </ScrollView>
-        </Frame>
-      </KeyboardAvoidingView>
-    </Modal>
+      <Text style={{ color: t.muted, fontSize: 12, marginTop: 24 }}>
+        {isApple ? 'Keys are shown for macOS and iOS; use Ctrl instead of ⌘ on Windows and Linux.' : 'On a Mac, use ⌘ instead of Ctrl.'}
+      </Text>
+    </Dialog>
   );
-}
-
-/**
- * DialogFrame that focuses `initialFocus()` once open (the page editor and RN Web's Modal both move focus then) and,
- * on close, finds the block that was being edited: its text field is gone by then (a block shows formatted text
- * when it loses focus), so focus goes to that block's text instead.
- */
-function Frame({ initialFocus, fallbackFocus, ...props }: React.ComponentProps<typeof DialogFrame> & { initialFocus?: () => any }) {
-  // Read during the render that opens the dialog: focus is still on the opener. Web only.
-  const [trail] = useState(() => {
-    const out: Element[] = [];
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return out;
-    for (let el = document.activeElement; el && el !== document.body; el = el.parentElement) out.push(el);
-    return out;
-  });
-  useFocusOnOpen(!!initialFocus, () => initialFocus?.());
-  const blockText = () => {
-    const stops = trail.find((el) => el.isConnected)?.querySelectorAll('[data-blockstop]');
-    return stops?.length === 1 ? stops[0] : null;
-  };
-  return <DialogFrame {...props} fallbackFocus={() => blockText() ?? fallbackFocus?.()} />;
 }
 
 function Item({ s, first, columns, t }: { s: Shortcut; first: boolean; columns: boolean; t: Theme }) {

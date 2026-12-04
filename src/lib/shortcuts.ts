@@ -160,7 +160,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: [k('Esc')], does: 'Close a menu, picker or dialog' },
       { keys: [k('Mod', '/')], does: 'Show or hide this list of shortcuts' },
       { keys: [k('Mod', ',')], does: 'Open Settings' },
-      { keys: [k('Mod', 'Shift', 'I')], does: 'Send feedback' },
+      { keys: [k('Mod', 'Shift', 'I')], does: 'Show or hide the feedback form' },
     ],
   },
   {

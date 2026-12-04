@@ -22,6 +22,7 @@ async function stubTauri(page: Page) {
   });
 }
 const shortcutsTitle = (page: Page) => page.getByRole('heading', { name: 'Keyboard shortcuts & Markdown' });
+const feedbackTitle = (page: Page) => page.getByRole('heading', { name: 'Feedback', exact: true });
 
 test.describe('Windows desktop app (no menu bar)', () => {
   test.use({ userAgent: WINDOWS_UA });
@@ -30,7 +31,12 @@ test.describe('Windows desktop app (no menu bar)', () => {
     await openWelcomePage(page);
   });
 
-  test('Ctrl+/ , Ctrl+, and Ctrl+N work without the menu', async ({ page }) => {
+  test('Ctrl+Shift+I, Ctrl+/ , Ctrl+, and Ctrl+N work without the menu', async ({ page }) => {
+    await page.keyboard.press('Control+Shift+I');
+    await expect(feedbackTitle(page)).toBeVisible();
+    await page.keyboard.press('Control+Shift+I');
+    await expect(feedbackTitle(page)).toBeHidden();
+
     await page.keyboard.press('Control+/');
     await expect(shortcutsTitle(page)).toBeVisible();
     await expect(async () => {
@@ -68,8 +74,10 @@ test.describe('macOS desktop app (native menu)', () => {
     const url = page.url();
     await page.keyboard.press('Meta+/');
     await page.keyboard.press('Meta+,');
+    await page.keyboard.press('Meta+Shift+I');
     await page.waitForTimeout(300);
     await expect(shortcutsTitle(page)).toBeHidden();
+    await expect(feedbackTitle(page)).toBeHidden();
     expect(page.url()).toBe(url);
   });
 });

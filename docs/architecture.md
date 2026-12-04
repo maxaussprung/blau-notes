@@ -2,11 +2,12 @@
 
 ## App
 
-- `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `feedback`, `settings`, `shortcuts` (only opens the
-  shortcuts dialog over the home page); `_layout.tsx` is the shell (sidebar on wide screens, drawer on phones).
+- `app/` – Expo Router screens: `page/[id]`, `todos`, `trash`, `settings`; `feedback` and `shortcuts` only open
+  their dialog (`src/ui/FeedbackModal.tsx`, `src/ui/ShortcutsModal.tsx`, both on `src/ui/Dialog.tsx`) over the home
+  page; `_layout.tsx` is the shell (sidebar on wide screens, drawer on phones, at most one dialog over the page).
 - `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks`,
   `tableRows` / `tableCols` / `tableCells` (table blocks' content, merged per cell – `src/data/tables.ts`) (plus
-  legacy `feedback` rows from older versions, listed on the Feedback screen until sent to GitHub or removed).
+  legacy `feedback` rows from older versions, listed in the Feedback dialog until sent to GitHub or removed).
 - `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web.
 - `src/data/model.ts` – all data operations (create, move, trash, restore, …). `repairTree()` restores the tree
   invariants after merges (sync, backup import): orphaned sub-pages get a new owner block, nothing is dropped.

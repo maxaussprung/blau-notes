@@ -89,12 +89,13 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-04 – Feedback opens as a dialog over the page like Keyboard shortcuts (one at a time, ⌘/Ctrl+Shift+I toggles it); its sidebar row shows the shortcut instead of a ＋. (Max, chat)
 - 2026-12-04 – Windows shows no menu bar (File / Help …) under the title bar; the native title bar stays. Every menu action must stay reachable in the app (shortcut or Settings). macOS keeps its system menu; Linux unchanged until asked. (Max, chat)
 - 2026-12-04 – Icons in the app's chrome are Lucide line icons (ISC) rendered as SVG (`react-native-svg`) through `src/ui/icons.tsx` – the one place icons come from; no glyphs, emoji or View-drawn shapes as icons. One meaning = one icon everywhere, in one stroke weight; only the size differs (a page is Lucide `file` in the sidebar, page blocks, inline links, pickers and Trash; the space root keeps its own `house`). Replaces the hand-drawn icons (they rendered thin and uneven on Windows). B and S format buttons and `Aa` / `H1`–`H3` / `1.` stay letters; to-dos use the round tick everywhere. (Max, chat)
 - 2026-12-04 – ~~Icons are drawn line icons, no icon library~~ – superseded by the Lucide line above; still true: the drag handle, the page marker and Trash labels are icons, not glyphs. (Max, chat)
 - 2026-12-03 – Sharing a space between users is a non-goal; it was removed from the README roadmap. Sync is for one user's own devices. (Max, chat)
 - 2026-12-03 – Browser end-to-end tests with Playwright (Chromium, `npm run test:e2e`, CI on every push); key-handling bugs get a unit test and an e2e spec. (chat)
-- 2026-12-03 – Pickers open as a dropdown under the block or selection (⌘K link, Move to…), not as a centred dialog. Reference lists (keyboard shortcuts) are a dialog over the page. (commits 71c0dc2, 8e95041, 86031ed)
+- 2026-12-03 – Pickers open as a dropdown under the block or selection (⌘K link, Move to…), not as a centred dialog. Reference lists (keyboard shortcuts) and the feedback form are a dialog over the page. (commits 71c0dc2, 8e95041, 86031ed)
 - 2026-12-03 – Daily backups are opt-in on desktop/Chromium; on by default on iOS. (commit history)
 - 2026-12-03 – Releases are nightly patch versions from `main`; 1.0.0 is kept for the first stable release. (README)
 - 2026-12-03 – Messages are in plain language and count correctly ("1 block"), no technical error text. (commits 0f6fb93, updater errors)

@@ -69,8 +69,11 @@ const WIN_APP = { apple: false, desktop: true, nativeMenu: false };
 for (const [name, env, mod] of [['web mac', WEB_MAC, { meta: true }], ['web win', WEB_WIN, { ctrl: true }], ['win app', WIN_APP, { ctrl: true }]] as const) {
   eq(`${name}: Mod+/ toggles shortcuts`, globalKeyAction(press('/', mod), env), 'shortcuts');
   eq(`${name}: Mod+, opens Settings`, globalKeyAction(press(',', mod), env), 'settings');
-  eq(`${name}: Mod+Shift+I sends feedback`, globalKeyAction(press('I', { ...mod, shift: true }), env), 'feedback');
+  eq(`${name}: Mod+Shift+I toggles feedback`, globalKeyAction(press('I', { ...mod, shift: true }), env), 'feedback');
 }
+eq('web mac: ⌘⇧I reported lowercase still toggles feedback', globalKeyAction(press('i', { meta: true, shift: true }), WEB_MAC), 'feedback');
+eq('web win: Ctrl+Alt+Shift+I is not feedback', globalKeyAction(press('I', { ctrl: true, alt: true, shift: true }), WEB_WIN), null);
+eq('web win: Shift+I alone types I', globalKeyAction(press('I', { shift: true }), WEB_WIN), null);
 eq('web mac: ⌘⌥N (reported as Dead) is new page', globalKeyAction(press('Dead', { meta: true, alt: true }, 'KeyN'), WEB_MAC), 'new-page');
 eq('web mac: ⌘N stays the browser’s', globalKeyAction(press('n', { meta: true }), WEB_MAC), null);
 eq('web win: Alt+N is new page', globalKeyAction(press('n', { alt: true }), WEB_WIN), 'new-page');
@@ -86,7 +89,7 @@ for (const [name, env, mod] of [['mac app', MAC_APP, { meta: true }], ['linux ap
   eq(`${name}: Mod+N is the menu’s`, globalKeyAction(press('n', mod), env), null);
   eq(`${name}: Mod+/ is the menu’s`, globalKeyAction(press('/', mod), env), null);
   eq(`${name}: Mod+, is the menu’s`, globalKeyAction(press(',', mod), env), null);
-  eq(`${name}: Mod+Shift+I opens feedback (idempotent with the menu)`, globalKeyAction(press('I', { ...mod, shift: true }), env), 'feedback');
+  eq(`${name}: Mod+Shift+I is the menu’s (the dialog toggles, so only one may act)`, globalKeyAction(press('I', { ...mod, shift: true }), env), null);
 }
 
 // ---------- forwardChange: keys typed into the old field while focus moves to the new block (phone) ----------

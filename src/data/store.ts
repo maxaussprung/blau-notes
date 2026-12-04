@@ -19,7 +19,7 @@
  *               editing different cells (or adding rows) merge cleanly. A table's data follows
  *               its block: trashed/restored with it, deleted with it (src/data/tables.ts).
  *  feedback – legacy: { title, body, kind, status, context, createdAt, updatedAt } from versions that kept
- *             feedback in the app. No longer written; leftovers are listed on the Feedback screen
+ *             feedback in the app. No longer written; leftovers are listed in the Feedback dialog
  *             (src/data/legacyFeedback.ts) until sent to GitHub or removed.
  */
 import { createIndexes, createMergeableStore, getUniqueId } from 'tinybase';
