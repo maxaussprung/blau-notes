@@ -5,7 +5,7 @@ import { updateBlock } from '@/data/model';
 import {
   addDays, dateKey, describeDue, DueStatus, dueStatus, formatDue, fromKey, isDateKey, MONTH_NAMES, todayKey,
 } from '@/lib/dueDate';
-import { CalendarIcon, ChevronIcon } from './icons';
+import { CalendarIcon, ChevronIcon, useIconScale } from './icons';
 import { DialogFrame, spaceKey } from './primitives';
 import { usePageSpaceColor } from './spaceColors';
 import { Theme, useTheme } from './theme';
@@ -63,6 +63,7 @@ export function DueButton({
   onPress, nativeID, keepFocus, tabIndex,
 }: { onPress: () => void; nativeID?: string; keepFocus?: boolean; tabIndex?: 0 | -1 }) {
   const t = useTheme();
+  const size = Math.round(15 * useIconScale(1.5)); // like the due label that takes its place
   return (
     <Pressable
       nativeID={nativeID}
@@ -76,7 +77,7 @@ export function DueButton({
     >
       {({ hovered, pressed }: any) => (
         <View style={{ padding: 3, borderRadius: 4, backgroundColor: hovered || pressed ? t.hover : 'transparent' }}>
-          <CalendarIcon size={15} color={t.faint} />
+          <CalendarIcon size={size} color={t.faint} />
         </View>
       )}
     </Pressable>

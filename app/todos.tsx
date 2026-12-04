@@ -9,7 +9,7 @@ import { dueStatus, isDateKey } from '@/lib/dueDate';
 import { InlineMarkdown } from '@/lib/markdown';
 import { DueButton, DueDateModal, DueLabel, useToday } from '@/ui/DueDate';
 import { Header } from '@/ui/Header';
-import { PageIcon } from '@/ui/icons';
+import { PageIcon, useIconScale } from '@/ui/icons';
 import { focusLater, spaceKey } from '@/ui/primitives';
 import { Toggle } from '@/ui/Toggle';
 import { resolveSpaceColor } from '@/ui/spaceColors';
@@ -37,6 +37,7 @@ const earliest = (items: Item[]) => items.find((i) => !i.checked && i.due)?.due 
 /** All to-dos from every space, grouped by space and page, most urgent first within each space. */
 export default function TodosScreen() {
   const t = useTheme();
+  const iconK = useIconScale(); // the page path next to it follows the system text size
   const blocks = useTable('blocks');
   const pages = useTable('pages');
   const spaces = useTable('spaces');
@@ -135,7 +136,7 @@ export default function TodosScreen() {
                       onPress={() => router.push(`/page/${pageId}` as any)}
                       style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 2 }}
                     >
-                      <PageIcon size={13} color={t.muted} />
+                      <PageIcon size={Math.round(13 * iconK)} color={t.muted} />
                       <Text style={{ color: t.muted, fontSize: 13, flexShrink: 1 }}>
                         {pagePath(pageId).slice(1).map(title).join(' / ') || title(pageId)}
                       </Text>

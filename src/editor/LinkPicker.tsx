@@ -8,7 +8,7 @@ import React, { ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { addSubpage, getBlock, pageHref, searchPages, wrapLink } from '@/data/model';
 import { asLooseUrl } from '@/lib/links';
-import { LinkIcon, PageIcon, PlusIcon } from '@/ui/icons';
+import { LinkIcon, PageIcon, PlusIcon, useIconScale } from '@/ui/icons';
 import { Theme, useTheme } from '@/ui/theme';
 import { afterModalsClose } from './focus';
 import { recheckVisible, useKeepVisible } from './keepVisible';
@@ -90,9 +90,12 @@ export function LinkOptionsList({
 }
 
 function OptionIcon({ o, t }: { o: LinkOption; t: Theme }) {
+  const k = useIconScale(1.5); // a menu: grows with the labels, within limits
+  const box = Math.round(26 * k);
+  const p = { size: Math.round(14 * k), color: t.text };
   return (
-    <View style={{ width: 26, height: 26, borderRadius: 5, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' }}>
-      {o.kind === 'url' ? <LinkIcon size={14} color={t.text} /> : o.kind === 'page' ? <PageIcon size={14} color={t.text} /> : <PlusIcon size={14} color={t.text} />}
+    <View style={{ width: box, height: box, borderRadius: 5, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' }}>
+      {o.kind === 'url' ? <LinkIcon {...p} /> : o.kind === 'page' ? <PageIcon {...p} /> : <PlusIcon {...p} />}
     </View>
   );
 }

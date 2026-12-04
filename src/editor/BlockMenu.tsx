@@ -6,7 +6,7 @@ import { BlockType, getBlock, isTextType, moveBlock, trashBlock, trashBlocks, up
 import { formatDue, isDateKey } from '@/lib/dueDate';
 import { DuePicker, setDue } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
-import { ArrowIcon, BlockTypeIcon, CalendarIcon, CheckIcon, IndentIcon, LinkIcon, OutdentIcon, PageIcon, ReorderIcon, TrashIcon } from '@/ui/icons';
+import { ArrowIcon, BlockTypeIcon, CalendarIcon, CheckIcon, IndentIcon, LinkIcon, OutdentIcon, PageIcon, ReorderIcon, TrashIcon, useIconScale } from '@/ui/icons';
 import { useTheme } from '@/ui/theme';
 import { BLOCK_OPTIONS, indent, moveBlocksBy } from './editor';
 import { useMenuKeys } from './focus';
@@ -20,6 +20,8 @@ type ItemProps = { label: string; icon?: IconOf; onPress: () => void; danger?: b
 const ICON = 18;
 /** Width of the icon column (the widest face is the letters "H1"), so the labels line up. */
 const ICON_COLUMN = 22;
+/** Icons follow the system text size like the labels, but at most 1.5× so the menu keeps its shape. */
+const MAX_SCALE = 1.5;
 const Up: IconOf = (p) => <ArrowIcon dir="up" {...p} />;
 const Down: IconOf = (p) => <ArrowIcon dir="down" {...p} />;
 const MoveTo: IconOf = (p) => <ArrowIcon dir="up-right" {...p} />;
@@ -43,6 +45,7 @@ const itemStyle = (t: ReturnType<typeof useTheme>) => ({ pressed, focused }: any
 /** A menu row: runs its action, then closes the menu (restoring focus unless `restore` is false). */
 function Item({ label, icon: Icon, onPress, danger, restore = true }: ItemProps) {
   const t = useTheme();
+  const k = useIconScale(MAX_SCALE);
   const onClose = useContext(CloseContext);
   const run = () => {
     onPress();
@@ -51,8 +54,8 @@ function Item({ label, icon: Icon, onPress, danger, restore = true }: ItemProps)
   return (
     <Pressable accessibilityRole="menuitem" onPress={run} {...spaceKey(run)} style={itemStyle(t) as any}>
       {Icon && (
-        <View style={{ width: ICON_COLUMN, alignItems: 'center' }}>
-          <Icon size={ICON} color={danger ? t.danger : t.muted} />
+        <View style={{ width: Math.round(ICON_COLUMN * k), alignItems: 'center' }}>
+          <Icon size={Math.round(ICON * k)} color={danger ? t.danger : t.muted} />
         </View>
       )}
       <Text style={{ color: danger ? t.danger : t.text, fontSize: 15, flexShrink: 1 }}>{label}</Text>
@@ -94,6 +97,7 @@ export function BlockMenu({
   instant?: boolean;
 }) {
   const t = useTheme();
+  const iconK = useIconScale(MAX_SCALE);
   const blockId = blockIds?.length === 1 ? blockIds[0] : null;
   const many = !!blockIds && blockIds.length > 1;
   const row = useRow('blocks', blockId ?? '__none__');
@@ -162,8 +166,8 @@ export function BlockMenu({
                   {...spaceKey(() => setPickingFor(blockId))}
                   style={itemStyle(t) as any}
                 >
-                  <View style={{ width: ICON_COLUMN, alignItems: 'center' }}>
-                    <CalendarIcon size={ICON} color={t.muted} />
+                  <View style={{ width: Math.round(ICON_COLUMN * iconK), alignItems: 'center' }}>
+                    <CalendarIcon size={Math.round(ICON * iconK)} color={t.muted} />
                   </View>
                   <Text style={{ color: t.text, fontSize: 15, flexShrink: 1 }}>
                     {`Due date…${isDateKey(due) ? `  (${formatDue(due)})` : ''}`}

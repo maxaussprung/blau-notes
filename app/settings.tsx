@@ -10,7 +10,7 @@ import { Header } from '@/ui/Header';
 import { isDesktopApp } from '@/lib/openUrl';
 import { comboText } from '@/lib/shortcuts';
 import { checkForUpdate } from '@/lib/updater';
-import { KeyboardIcon } from '@/ui/icons';
+import { KeyboardIcon, useIconScale } from '@/ui/icons';
 import { Button, Row } from '@/ui/primitives';
 import { useShell } from '@/ui/shell';
 import { SyncDot, SYNC_LABEL } from '@/ui/SyncStatus';
@@ -26,6 +26,7 @@ function defaultServer(): string {
 
 export default function SettingsScreen() {
   const t = useTheme();
+  const iconK = useIconScale();
   const { openShortcuts } = useShell();
   const savedServer = String(useValue('syncServer', LOCAL) ?? '');
   const savedUser = String(useValue('syncUser', LOCAL) ?? '');
@@ -196,7 +197,7 @@ export default function SettingsScreen() {
           onPress={openShortcuts}
           style={{ marginTop: 10, borderWidth: 1, borderColor: t.border, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, gap: 12 }}
         >
-          <KeyboardIcon size={18} color={t.muted} />
+          <KeyboardIcon size={Math.round(18 * iconK)} color={t.muted} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ color: t.text, fontSize: 15, fontWeight: '500' }}>Keyboard shortcuts & Markdown</Text>
             <Text style={{ color: t.muted, fontSize: 13, marginTop: 2 }}>

@@ -11,7 +11,7 @@ import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
 import { MovePrompt, SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { setHistoryMenuHandler, webData } from '@/lib/desktop';
-import { BlockTypeIcon, CheckboxIcon, CodeIcon, GripIcon, IndentIcon, ItalicIcon, LinkIcon, MoreIcon, OutdentIcon, PageIcon, RedoIcon, ReturnIcon, TaskIcon, UndoIcon } from '@/ui/icons';
+import { BlockTypeIcon, CheckboxIcon, CodeIcon, GripIcon, IndentIcon, ItalicIcon, LinkIcon, MoreIcon, OutdentIcon, PageIcon, RedoIcon, ReturnIcon, TaskIcon, UndoIcon, useIconScale } from '@/ui/icons';
 import { useShell } from '@/ui/shell';
 import { mono, useTheme } from '@/ui/theme';
 import { BlockMenu } from './BlockMenu';
@@ -1208,17 +1208,42 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
 
 /** Touch target of a toolbar button (pt). */
 const TOOL = 44;
+/** Toolbar icons and letters grow with the system text size up to 1.2× (24 pt), so they stay inside 44 pt. */
+const TOOL_MAX_SCALE = 1.2;
+const toolIcon = (k: number) => Math.round(20 * k);
+/** Narrowest a toolbar button may get to show one more of them. */
+const MIN_TOOL = 40;
+/** Steps of the fade at the end of the toolbar while it scrolls on (no gradients without a dependency). */
+const FADE = [0.25, 0.5, 0.75];
+/** Room the divider after the format buttons takes: 2 pt padding, 1 pt line, 2 pt margin. */
+const FORMAT_DIVIDER = 5;
+/** The format buttons shown in the toolbar while text is selected (link is in the block row already). */
+const TOOL_FORMATS = FORMAT_BUTTONS.filter((b) => b.action !== 'link');
+
+/**
+ * Width of a toolbar button when `count` of them share `room` pt. If they don't all fit, the last one in
+ * view is cut a little past its middle – that, and a short fade, hint that the row scrolls (a row that ended
+ * exactly at a button edge, as on 375 pt phones, hid Undo and Redo without a hint). Between 40 and ~46 pt;
+ * 44 when all fit.
+ */
+function toolWidth(room: number, count: number): number {
+  if (room <= 0 || count * TOOL <= room) return TOOL;
+  if (count * MIN_TOOL <= room) return room / count; // all fit when a little narrower
+  const shown = Math.floor(room / MIN_TOOL - 0.6); // whole buttons in view, plus 0.6 of one
+  return room / (shown + 0.6);
+}
 
 /** A button of the phone edit toolbar: a drawn icon, centred in a 44 pt touch target. */
-function B({ icon: Icon, onPress, a11y }: { icon: (p: { size?: number; color: string }) => React.ReactElement; onPress: () => void; a11y: string }) {
+function B({ icon: Icon, onPress, a11y, width }: { icon: (p: { size?: number; color: string }) => React.ReactElement; onPress: () => void; a11y: string; width: number }) {
   const t = useTheme();
+  const size = toolIcon(useIconScale(TOOL_MAX_SCALE, 1));
   return (
     <Pressable
       accessibilityLabel={a11y}
       onPress={onPress}
-      style={({ pressed }) => ({ width: TOOL, height: TOOL, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.45 : 1 })}
+      style={({ pressed }) => ({ width, height: TOOL, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.45 : 1 })}
     >
-      <Icon size={20} color={t.text} />
+      <Icon size={size} color={t.text} />
     </Pressable>
   );
 }
@@ -1239,49 +1264,74 @@ function EditToolbar(p: {
   // With text selected in the field: format buttons first (the OS selection menu has none).
   const formats = useFormatSelection();
   const run = (a: FormatAction) => formatTarget()?.run(a);
+  // Width of the scrolling part (all but Done); minus its padding and the format group's divider.
+  const [room, setRoom] = useState(0);
+  const count = (formats ? TOOL_FORMATS.length : 0) + (p.onLink ? 9 : 8);
+  const width = toolWidth(room - 4 - (formats ? FORMAT_DIVIDER : 0), count);
+  // While more buttons are off to the right, the row fades out at its end.
+  const [scrollX, setScrollX] = useState(0);
+  const more = scrollX + room < 4 + count * width + (formats ? FORMAT_DIVIDER : 0) - 1;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: t.border, backgroundColor: t.sidebar }}>
-      <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 2 }}>
-        {formats && (
-          // Web: a press must not move focus out of the field (the selection would go with it).
-          <View
-            role="toolbar"
-            aria-label="Format text"
-            style={{ flexDirection: 'row', alignItems: 'center', borderRightWidth: 1, borderRightColor: t.border, paddingRight: 2, marginRight: 2 }}
-            {...({ onMouseDown: (e: any) => e.preventDefault() } as object)}
-          >
-            {FORMAT_BUTTONS.filter((b) => b.action !== 'link').map((b) => {
-              const on = (formats.active as string[]).includes(b.action);
-              return (
-                <Pressable
-                  key={b.action}
-                  accessibilityLabel={b.name}
-                  accessibilityState={{ selected: on }}
-                  aria-pressed={on}
-                  onPress={() => run(b.action)}
-                  style={{ width: TOOL, height: TOOL, alignItems: 'center', justifyContent: 'center' }}
-                >
-                  {/* The "on" tint is a smaller chip inside the full touch target. */}
-                  <View style={{ width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? t.accentSoft : 'transparent' }}>
-                    <FormatGlyph action={b.action} on={on} />
-                  </View>
-                </Pressable>
-              );
-            })}
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          horizontal
+          keyboardShouldPersistTaps="always"
+          onLayout={(e) => setRoom(e.nativeEvent.layout.width)}
+          onScroll={(e) => setScrollX(e.nativeEvent.contentOffset.x)}
+          scrollEventThrottle={32}
+          contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 2 }}
+        >
+          {formats && (
+            // Web: a press must not move focus out of the field (the selection would go with it).
+            <View
+              role="toolbar"
+              aria-label="Format text"
+              style={{ flexDirection: 'row', alignItems: 'center', borderRightWidth: 1, borderRightColor: t.border, paddingRight: 2, marginRight: FORMAT_DIVIDER - 3 }}
+              {...({ onMouseDown: (e: any) => e.preventDefault() } as object)}
+            >
+              {TOOL_FORMATS.map((b) => {
+                const on = (formats.active as string[]).includes(b.action);
+                return (
+                  <Pressable
+                    key={b.action}
+                    accessibilityLabel={b.name}
+                    accessibilityState={{ selected: on }}
+                    aria-pressed={on}
+                    onPress={() => run(b.action)}
+                    style={{ width, height: TOOL, alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    {/* The "on" tint is a smaller chip inside the full touch target. */}
+                    <View style={{ width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? t.accentSoft : 'transparent' }}>
+                      <FormatGlyph action={b.action} on={on} />
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+          <B width={width} icon={OutdentIcon} a11y="Outdent" onPress={p.onOutdent} />
+          <B width={width} icon={IndentIcon} a11y="Indent" onPress={p.onIndent} />
+          <B width={width} icon={CheckboxIcon} a11y="Toggle checkbox" onPress={p.onToggleCheckbox} />
+          <B width={width} icon={TaskIcon} a11y="Toggle to-do" onPress={p.onToggleTask} />
+          <B width={width} icon={ReturnIcon} a11y="New block below" onPress={p.onNewBelow} />
+          {p.onLink && <B width={width} icon={LinkIcon} a11y="Link" onPress={p.onLink} />}
+          <B width={width} icon={MoreIcon} a11y="Block menu" onPress={p.onMenu} />
+          <B width={width} icon={UndoIcon} a11y="Undo" onPress={p.onUndo} />
+          <B width={width} icon={RedoIcon} a11y="Redo" onPress={p.onRedo} />
+        </ScrollView>
+        {more && (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, right: 0, flexDirection: 'row' }}>
+            {FADE.map((o) => (
+              <View key={o} style={{ width: 3, backgroundColor: t.sidebar, opacity: o }} />
+            ))}
           </View>
         )}
-        <B icon={OutdentIcon} a11y="Outdent" onPress={p.onOutdent} />
-        <B icon={IndentIcon} a11y="Indent" onPress={p.onIndent} />
-        <B icon={CheckboxIcon} a11y="Toggle checkbox" onPress={p.onToggleCheckbox} />
-        <B icon={TaskIcon} a11y="Toggle to-do" onPress={p.onToggleTask} />
-        <B icon={ReturnIcon} a11y="New block below" onPress={p.onNewBelow} />
-        {p.onLink && <B icon={LinkIcon} a11y="Link" onPress={p.onLink} />}
-        <B icon={MoreIcon} a11y="Block menu" onPress={p.onMenu} />
-        <B icon={UndoIcon} a11y="Undo" onPress={p.onUndo} />
-        <B icon={RedoIcon} a11y="Redo" onPress={p.onRedo} />
-      </ScrollView>
+      </View>
       <Pressable onPress={p.onDone} style={{ height: TOOL, justifyContent: 'center', paddingHorizontal: 14 }}>
-        <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>
+        <Text maxFontSizeMultiplier={TOOL_MAX_SCALE} style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>
+          Done
+        </Text>
       </Pressable>
     </View>
   );
@@ -1294,20 +1344,22 @@ function EditToolbar(p: {
 function FormatGlyph({ action, on }: { action: FormatAction; on: boolean }) {
   const t = useTheme();
   const color = on ? t.accent : t.text;
+  const size = toolIcon(useIconScale(TOOL_MAX_SCALE, 1));
   const letter = { color, fontSize: 18, lineHeight: 22, textAlign: 'center' as const };
+  const scaled = { maxFontSizeMultiplier: TOOL_MAX_SCALE };
   switch (action) {
     case 'bold':
-      return <Text style={[letter, { fontWeight: '700' }]}>B</Text>;
+      return <Text {...scaled} style={[letter, { fontWeight: '700' }]}>B</Text>;
     case 'italic':
-      return <ItalicIcon size={20} color={color} />;
+      return <ItalicIcon size={size} color={color} />;
     case 'strike':
-      return <Text style={[letter, { fontWeight: '500', textDecorationLine: 'line-through' }]}>S</Text>;
+      return <Text {...scaled} style={[letter, { fontWeight: '500', textDecorationLine: 'line-through' }]}>S</Text>;
     case 'code':
-      return <CodeIcon size={20} color={color} />;
+      return <CodeIcon size={size} color={color} />;
     default:
       return (
         <View style={{ width: 24, height: 24, borderRadius: 5, alignItems: 'center', justifyContent: 'center', backgroundColor: t.highlight }}>
-          <Text style={[letter, { color: t.text, fontSize: 16 }]}>A</Text>
+          <Text {...scaled} style={[letter, { color: t.text, fontSize: 16 }]}>A</Text>
         </View>
       );
   }
@@ -1316,6 +1368,7 @@ function FormatGlyph({ action, on }: { action: FormatAction; on: boolean }) {
 /** Floating preview of the dragged block that follows the pointer. */
 function DragGhost({ id, top, count }: { id: string; top: number; count: number }) {
   const t = useTheme();
+  const iconK = useIconScale();
   const b = getBlock(id);
   const childTitle = (useCell('pages', b?.childPageId ?? '__none__', 'title') as string | undefined) || 'Untitled';
   if (!b) return null;
@@ -1353,7 +1406,7 @@ function DragGhost({ id, top, count }: { id: string; top: number; count: number 
         gap: 8,
       }}
     >
-      {marked && <BlockTypeIcon type={b.type} size={16} color={t.muted} />}
+      {marked && <BlockTypeIcon type={b.type} size={Math.round(16 * iconK)} color={t.muted} />}
       <Text numberOfLines={1} style={{ color: t.text, fontSize: 15, flex: 1, fontFamily: b.type === 'code' ? mono : undefined }}>
         {label}
       </Text>
@@ -1370,6 +1423,7 @@ function Backlinks({ pageId }: { pageId: string }) {
   useTable('tableCells');
   useTable('pages');
   useTable('spaces');
+  const iconK = useIconScale(); // like the titles next to it
   const list = backlinks(pageId);
   if (!list.length) return null;
   return (
@@ -1393,7 +1447,7 @@ function Backlinks({ pageId }: { pageId: string }) {
             backgroundColor: hovered || pressed ? t.hover : 'transparent',
           })}
         >
-          <PageIcon size={14} color={t.muted} />
+          <PageIcon size={Math.round(14 * iconK)} color={t.muted} />
           <Text numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
             <Text style={{ color: t.text, fontWeight: '500' }}>{p.path[p.path.length - 1]}</Text>
             {p.path.length > 1 && <Text style={{ color: t.muted }}>{'  ' + p.path.slice(0, -1).join(' / ')}</Text>}
