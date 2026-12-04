@@ -19,6 +19,7 @@ import { splitOnInput } from '@/editor/keys';
 import * as D from '@/lib/dueDate';
 import { looksLikeMarkdownTable, parseMarkdownTable } from '@/lib/markdownTable';
 import { parseMarkdown } from '@/lib/pasteMarkdown';
+import { treeDropAt, type TreeRow } from '@/lib/treeDrop';
 
 let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -472,6 +473,89 @@ async function assertions() {
     E.splitLines(f.id, splitOnInput('pay', 'pay\n', { caret: 4 })!);
     eq('Enter at the end of a dated to-do: the date stays, the new to-do has none', dues(), [['task', '', ''], ['task', 'pay', '2026-12-08'], ['task', '', ''], ['task', ' rent', '']]);
   }
+  // Sidebar tree: movePage (drag a page onto another / between rows, or the keys)
+  {
+    const { rootPageId: R } = M.createSpace('tree');
+    const t1 = M.addBlock(R, undefined, { text: 'one' });
+    const A = M.addSubpage(R, undefined, 'A');
+    const t2 = M.addBlock(R, undefined, { text: 'two' });
+    const B = M.addSubpage(R, undefined, 'B');
+    const C = M.addSubpage(R, undefined, 'C');
+    const t3 = M.addBlock(R, undefined, { text: 'three' });
+    const kids = (p: string) => M.childPages(p);
+    const parentOf = (p: string) => cell('blocks', cell('pages', p, 'parentBlockId'), 'pageId');
+    const snapshot = () => JSON.stringify(store.getTables());
+    eq('tree: start', kids(R), [A.childPageId, B.childPageId, C.childPageId]);
+    // onto: A becomes B's last sub-page
+    const inB = M.addBlock(B.childPageId, undefined, { text: 'in B' });
+    ok('onto: allowed', M.canMovePage(A.childPageId, B.childPageId));
+    ok('onto: moved', M.movePage(A.childPageId, B.childPageId));
+    eq('onto: A is under B', [kids(R), kids(B.childPageId)], [[B.childPageId, C.childPageId], [A.childPageId]]);
+    eq('onto: appended at the end of B', M.liveBlockIds(B.childPageId), [inB, A.blockId]);
+    eq('onto: the parent\'s other blocks keep their order', M.liveBlockIds(R), [t1, t2, B.blockId, C.blockId, t3]);
+    eq('onto: same owner block, now in B', [cell('pages', A.childPageId, 'parentBlockId'), parentOf(A.childPageId)], [A.blockId, B.childPageId]);
+    // out a level: right after its old parent
+    ok('out a level', M.movePage(A.childPageId, R, { after: B.childPageId }));
+    eq('out a level: between B and C', M.liveBlockIds(R), [t1, t2, B.blockId, A.blockId, C.blockId, t3]);
+    // before / after siblings
+    ok('before a sibling', M.movePage(A.childPageId, R, { before: B.childPageId }));
+    eq('before a sibling: only the page block moved', M.liveBlockIds(R), [t1, t2, A.blockId, B.blockId, C.blockId, t3]);
+    ok('after the last sibling', M.movePage(A.childPageId, R, { after: C.childPageId }));
+    eq('after the last sibling: before the text after it', M.liveBlockIds(R), [t1, t2, B.blockId, C.blockId, A.blockId, t3]);
+    // after a sibling with blocks indented under it: after those too, at the sibling's indent
+    const under = M.addBlock(R, B.blockId, { text: 'under B', indent: 1 });
+    ok('after a sibling with indented blocks', M.movePage(A.childPageId, R, { after: B.childPageId }));
+    eq('after a sibling: its indented blocks stay with it', M.liveBlockIds(R), [t1, t2, B.blockId, under, A.blockId, C.blockId, t3]);
+    eq('after a sibling: the sibling\'s indent', cell('blocks', A.blockId, 'indent'), 0);
+    // refusals and no-ops change nothing
+    const D = M.addSubpage(A.childPageId, undefined, 'D');
+    M.trashBlock(C.blockId);
+    const before = snapshot();
+    ok('refused: onto itself', !M.movePage(A.childPageId, A.childPageId));
+    ok('refused: into its own sub-page', !M.movePage(A.childPageId, D.childPageId));
+    ok('refused: next to its own sub-page', !M.movePage(A.childPageId, A.childPageId, { before: D.childPageId }));
+    ok('refused: the space\'s root page', !M.movePage(R, B.childPageId));
+    ok('refused: a sibling that isn\'t under that parent', !M.movePage(B.childPageId, R, { before: D.childPageId }));
+    ok('refused: next to itself', !M.movePage(A.childPageId, R, { before: A.childPageId }));
+    ok('refused: onto a trashed page', !M.movePage(A.childPageId, C.childPageId));
+    ok('refused: moving a trashed page', !M.movePage(C.childPageId, B.childPageId));
+    ok('no-op: already right after B', !M.movePage(A.childPageId, R, { after: B.childPageId }));
+    ok('no-op: onto its parent when already last', !M.movePage(D.childPageId, A.childPageId));
+    ok('no-op: canMovePage agrees', !M.canMovePage(A.childPageId, R, { after: B.childPageId }));
+    eq('refusals and no-ops write nothing', snapshot() === before, true);
+    M.restoreBlock(C.blockId);
+    // no room between the neighbours: the page is renumbered, the block still lands in place
+    store.setCell('blocks', A.blockId, 'order', cell('blocks', under, 'order') + 1e-12);
+    ok('no room: moved', M.movePage(D.childPageId, R, { after: B.childPageId }));
+    eq('no room: right after B and its indented block', M.liveBlockIds(R).slice(2, 5), [B.blockId, under, D.blockId]);
+    ok('orders unique after moves', unique(orders(R)));
+    eq('tree moves: invariants hold', invariants(), []);
+    eq('tree moves: nothing to repair', [M.treeNeedsRepair(), M.repairTree()], [false, 0]);
+  }
+  // Sidebar tree: where a drop lands (src/lib/treeDrop.ts)
+  {
+    // root, A (open: A1, A2 (open: A2a)), B (folded, has children), C
+    const H = 20;
+    const rowsOf = (spec: [string, number, boolean?, boolean?][]): TreeRow[] =>
+      spec.map(([id, depth, open = false, hasChildren = false], i) => ({ id, depth, top: i * H, height: H, open, hasChildren }));
+    const rows = rowsOf([['root', 0, true, true], ['A', 1, true, true], ['A1', 2], ['A2', 2, true, true], ['A2a', 3], ['B', 1, false, true], ['C', 1]]);
+    const at = (i: number, f: number) => i * H + f * H;
+    eq('drop: middle of a row is onto it', treeDropAt(rows, at(2, 0.5), 9), { kind: 'onto', pageId: 'A1' });
+    eq('drop: the root row is always onto', treeDropAt(rows, at(0, 0.9), 9), { kind: 'onto', pageId: 'root' });
+    eq('drop: above the first sub-page', treeDropAt(rows, at(1, 0.1), 9), { kind: 'between', parentId: 'root', before: 'A', depth: 1, lineY: 20 });
+    eq('drop: under an unfolded page = its first sub-page', treeDropAt(rows, at(1, 0.9), 9), { kind: 'between', parentId: 'A', before: 'A1', depth: 2, lineY: 40 });
+    eq('drop: between siblings', treeDropAt(rows, at(3, 0.1), 9), { kind: 'between', parentId: 'A', before: 'A2', depth: 2, lineY: 60 });
+    // after A2a, where three levels end: the indent picks the level
+    eq('drop: end of a group, pointer far right = deepest', treeDropAt(rows, at(4, 0.9), 9), { kind: 'between', parentId: 'A2', after: 'A2a', depth: 3, lineY: 100 });
+    eq('drop: end of a group, one level out', treeDropAt(rows, at(4, 0.9), 2), { kind: 'between', parentId: 'A', after: 'A2', depth: 2, lineY: 100 });
+    eq('drop: end of a group, out to the next row\'s level', treeDropAt(rows, at(5, 0.1), 0), { kind: 'between', parentId: 'root', before: 'B', depth: 1, lineY: 100 });
+    eq('drop: under a folded page = before the next', treeDropAt(rows, at(5, 0.9), 9), { kind: 'between', parentId: 'root', before: 'C', depth: 1, lineY: 120 });
+    eq('drop: below the last row', treeDropAt(rows, at(7, 0.5), 9), { kind: 'between', parentId: 'root', after: 'C', depth: 1, lineY: 140 });
+    eq('drop: far below the rows', treeDropAt(rows, at(9, 0.5), 9), null);
+    eq('drop: above the rows', treeDropAt(rows, -5, 9), null);
+    eq('drop: only a folded root', treeDropAt(rowsOf([['root', 0, false, true]]), at(0, 0.9), 0), { kind: 'onto', pageId: 'root' });
+    eq('drop: just below a lone root = onto it', treeDropAt(rowsOf([['root', 0]]), at(1, 0.5), 0), { kind: 'onto', pageId: 'root' });
+  }
   // backup round trip keeps everything (incl. page links)
   {
     const before = JSON.stringify(store.getTables());
@@ -539,6 +623,7 @@ async function fuzz(steps: number, seedArg: number): Promise<string[]> {
     ['moveBlock', 4, () => { const b = liveBlock(); if (b) M.moveBlock(b, rnd() < 0.5 ? -1 : 1); }],
     ['moveGroup', 4, () => { const b = liveBlock(); if (!b) return; const g = M.blockGroup(b); M.moveGroup(g, rnd() < 0.3 ? null : pick(M.liveBlockIds(cell('blocks', b, 'pageId')).filter((x) => !g.includes(x))) ?? null); }],
     ['moveBlockToPage', 3, () => { const b = liveBlock(); const p = anyPage(); if (b && p) M.moveBlockToPage(b, p); }],
+    ['movePage', 3, () => { const p = pick(livePages()); const to = anyPage(); if (!p || !to) return; const sib = pick(M.childPages(to)); M.movePage(p, to, !sib || rnd() < 0.3 ? 'end' : rnd() < 0.5 ? { before: sib } : { after: sib }); }],
     ['moveBlocksToPage', 3, () => { const b = liveBlock(); const p = anyPage(); if (b && p) M.moveBlocksToPage([b], p); }],
     ['turnIntoPage', 2, () => { const b = liveBlock(); if (b) M.turnIntoPage([b], 'tp'); }],
     ['insertPasted', 5, () => { const b = liveBlock((x) => M.isTextType(typ(x))); if (b) M.insertPasted(b, rnd() < 0.5 ? '' : 'pre', rnd() < 0.5 ? '' : 'post', parseMarkdown(randomText()) as M.PasteBlock[]); }],

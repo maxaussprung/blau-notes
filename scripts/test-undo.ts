@@ -100,6 +100,31 @@ async function main() {
   eq('skip: undo leaves the remotely changed cell alone', block(b).text, 'edited remotely');
   await tick();
 
+  // ---------- moving a page in the sidebar tree: one step, like Move to… ----------
+  {
+    const { rootPageId: R } = M.createSpace('tree');
+    const A = M.addSubpage(R, undefined, 'A');
+    const t = M.addBlock(R, undefined, { text: 'between' });
+    const B = M.addSubpage(R, undefined, 'B');
+    await tick();
+    const where = () => JSON.stringify([store.getCell('blocks', A.blockId, 'pageId'), M.liveBlockIds(R)]);
+    const was = where();
+    M.movePage(A.childPageId, B.childPageId);
+    await tick();
+    eq('page move: A is in B', M.childPages(B.childPageId), [A.childPageId]);
+    eq('page move: one undo step puts it back', [!!undo(), where()], [true, was]);
+    eq('page move: redo', [!!redo(), M.childPages(B.childPageId)], [true, [A.childPageId]]);
+    undo();
+    await tick();
+    eq('page move: refused or no-op moves write nothing', [M.movePage(A.childPageId, A.childPageId), M.movePage(A.childPageId, R, { before: R })], [false, false]);
+    M.movePage(A.childPageId, R, { before: B.childPageId });
+    await tick();
+    eq('page move between rows', M.liveBlockIds(R), [t, A.blockId, B.blockId]);
+    undo();
+    eq('page move: undo takes back only the real move', M.liveBlockIds(R), [A.blockId, t, B.blockId]);
+    await tick();
+  }
+
   // ---------- Markdown shortcuts ----------
   const cases: [string, string][] = [
     ['# ', 'h1'], ['## ', 'h2'], ['- ', 'bullet'], ['1. ', 'numbered'], ['[] ', 'todo'], ['() ', 'task'], ['> ', 'quote'], ['```', 'code'],

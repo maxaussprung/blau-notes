@@ -179,6 +179,15 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: [k('→')], does: 'Sidebar pages: unfold, then go to the first sub-page' },
       { keys: [k('←')], does: 'Sidebar pages: fold, then go to the parent page' },
       { keys: [k('Home'), k('End')], does: 'Sidebar pages: first / last page' },
+      {
+        keys: [
+          k('Mod', 'Shift', '↑'), k('Mod', 'Shift', '↓'), k('Mod', 'Shift', '→'), k('Mod', 'Shift', '←'),
+          k('Alt', 'Shift', '↑'), k('Alt', 'Shift', '↓'), k('Alt', 'Shift', '→'), k('Alt', 'Shift', '←'),
+        ],
+        action: 'Drag the page (phone: long-press, then drag)',
+        does: 'Sidebar pages: move the page – up / down, into the page above / out one level',
+        note: 'Dragged onto another page it becomes its last sub-page; between two rows it moves there. Esc cancels a drag.',
+      },
       { keys: [k('Esc')], does: 'Phone: close the sidebar', note: 'While it is open, Tab stays inside it.' },
       { keys: [k('Esc')], does: 'Close the space menu', note: 'Focus goes back to the space switcher.' },
       { keys: [k('←'), k('→'), k('↑'), k('↓')], does: 'Radio buttons: choose the previous / next option', note: 'Feedback type, space colour.' },

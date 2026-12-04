@@ -11,6 +11,9 @@
 - `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web.
 - `src/data/model.ts` – all data operations (create, move, trash, restore, …). `repairTree()` restores the tree
   invariants after merges (sync, backup import): orphaned sub-pages get a new owner block, nothing is dropped.
+- Organising pages: `movePage()` in `model.ts` moves a page's owner `page` block into another page (before / after a
+  sibling's block, or at the end) – a plain block move, one undo step. The sidebar tree's drag and drop lives in
+  `src/ui/pageTreeDrag.tsx`, where a drop lands in `src/lib/treeDrop.ts` (pure, tested in `test:model`).
 - `src/data/order.ts` – fractional `order`s (midpoint inserts, renumbered when the gap runs out, ties by id).
 - `npm run test:model` – data-model assertions + seeded fuzz run (`scripts/test-model.ts`).
 - `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.

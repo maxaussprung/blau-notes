@@ -6,6 +6,14 @@ How Blau Notes is organised and what each feature does. Keys are listed in full 
 
 - **Space** – a workspace. Each space *is* a root page (the space's name is the root page's title).
 - **Page** – a list of blocks. A **sub-page is a block** inside its parent page; nothing exists loose.
+- **Organising pages** – pages form a tree, shown in the sidebar. Drag a page onto another and it becomes that
+  page's last sub-page (the target unfolds); drag it between two rows and it moves there – among its siblings or out
+  to a higher level (where several levels end, the pointer's indent picks the level). On a phone: long-press a page
+  in the sidebar, then drag. Keys on a focused page: ⌘/Ctrl+Shift (or Alt+Shift) + ↑ / ↓ moves it among its
+  siblings, + → into the page above it, + ← out one level. Resting over a folded page unfolds it, the list scrolls
+  at its edges, Esc cancels. A page can't go into itself or its own sub-pages, and the space's root page stays put.
+  Moving a page moves its sub-page block into the new parent (the other blocks keep their order); one undo step.
+  The block menu's Move to… still moves pages and blocks to any page, also in another space.
 
 ## Blocks
 

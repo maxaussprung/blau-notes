@@ -8,11 +8,16 @@ import { Platform } from 'react-native';
 let lastMouseButtons: number | null = null;
 /** Web: the element the current (or last) press started on – mouse, touch or pen. */
 let pressTarget: Node | null = null;
+/** Web: the pointer type of the current (or last) press. */
+let pressPointer = '';
 
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   const track = (e: PointerEvent) => {
     lastMouseButtons = e.pointerType === 'mouse' ? e.buttons : null;
-    if (e.type === 'pointerdown') pressTarget = e.target as Node | null;
+    if (e.type === 'pointerdown') {
+      pressTarget = e.target as Node | null;
+      pressPointer = e.pointerType;
+    }
   };
   for (const t of ['pointerdown', 'pointermove', 'pointerup'] as const) window.addEventListener(t, track, true);
 }
@@ -33,3 +38,6 @@ export const pressStartedIn = (node: unknown): boolean => {
 
 /** A move may (re)claim a handle only while a press that started on it is still held. */
 export const moveMayClaim = (node: unknown) => !mouseReleased() && pressStartedIn(node);
+
+/** Whether the current press is a mouse's (web); touch, pen and native presses are not. */
+export const pressIsMouse = () => Platform.OS === 'web' && pressPointer === 'mouse';
