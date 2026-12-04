@@ -59,7 +59,7 @@ mise run desktop:build  # release build → src-tauri/target/release/bundle/
 
 #### Releasing a version
 
-Releases happen by themselves: every night (03:00 UTC) GitHub Actions checks whether `main` has new
+Releases happen by themselves: every night (03:17 UTC) GitHub Actions checks whether `main` has new
 commits since the last version tag. If not, nothing happens. If so, it tags the next patch version
 (`v0.1.3` → `v0.1.4`), builds installers for macOS (universal), Windows and Linux, signs them for the
 updater and publishes the release – at most one per day (free runners: the repo is public). The release
