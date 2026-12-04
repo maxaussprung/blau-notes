@@ -1,5 +1,6 @@
-/** Checks Enter / Shift+Enter in block text fields (src/editor/keys.ts): `npm run test:keys`. */
+/** Checks Enter / Shift+Enter in block text fields (src/editor/keys.ts) and the app-wide keys (src/lib/globalKeys.ts): `npm run test:keys`. */
 import { enterAction, splitOnInput, textChange } from '../src/editor/keys.ts';
+import { globalKeyAction } from '../src/lib/globalKeys.ts';
 
 let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -50,6 +51,43 @@ eq('two Shift+Enters in a row', splitOnInput('a\n', 'a\n\n', { caret: 3, soft: t
 eq('multi-line paste splits at its own breaks', splitOnInput('x\ny', 'x\nA\nB\nCy', { caret: 9 }), ['x\nA', 'B', 'Cy']);
 eq('a paste is never soft', splitOnInput('ab', 'aX\nYb', { caret: 4, soft: true }), ['aX', 'Yb']);
 eq('no caret (native): plain diff', splitOnInput('ab', 'a\nb'), ['a', 'b']);
+
+// ---------- globalKeyAction: browser, desktop app with menu (macOS, Linux), without (Windows) ----------
+const press = (key: string, mods: { meta?: boolean; ctrl?: boolean; alt?: boolean; shift?: boolean } = {}, code = '') => ({
+  key,
+  code: code || (/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : ''),
+  metaKey: !!mods.meta,
+  ctrlKey: !!mods.ctrl,
+  altKey: !!mods.alt,
+  shiftKey: !!mods.shift,
+});
+const WEB_MAC = { apple: true, desktop: false, nativeMenu: false };
+const WEB_WIN = { apple: false, desktop: false, nativeMenu: false };
+const MAC_APP = { apple: true, desktop: true, nativeMenu: true };
+const LINUX_APP = { apple: false, desktop: true, nativeMenu: true };
+const WIN_APP = { apple: false, desktop: true, nativeMenu: false };
+for (const [name, env, mod] of [['web mac', WEB_MAC, { meta: true }], ['web win', WEB_WIN, { ctrl: true }], ['win app', WIN_APP, { ctrl: true }]] as const) {
+  eq(`${name}: Mod+/ toggles shortcuts`, globalKeyAction(press('/', mod), env), 'shortcuts');
+  eq(`${name}: Mod+, opens Settings`, globalKeyAction(press(',', mod), env), 'settings');
+  eq(`${name}: Mod+Shift+I sends feedback`, globalKeyAction(press('I', { ...mod, shift: true }), env), 'feedback');
+}
+eq('web mac: ⌘⌥N (reported as Dead) is new page', globalKeyAction(press('Dead', { meta: true, alt: true }, 'KeyN'), WEB_MAC), 'new-page');
+eq('web mac: ⌘N stays the browser’s', globalKeyAction(press('n', { meta: true }), WEB_MAC), null);
+eq('web win: Alt+N is new page', globalKeyAction(press('n', { alt: true }), WEB_WIN), 'new-page');
+eq('web win: Ctrl+N stays the browser’s', globalKeyAction(press('n', { ctrl: true }), WEB_WIN), null);
+eq('web win: AltGr+N (Ctrl+Alt) types ń', globalKeyAction(press('ń', { ctrl: true, alt: true }, 'KeyN'), WEB_WIN), null);
+eq('win app: Ctrl+N is new page', globalKeyAction(press('n', { ctrl: true }), WIN_APP), 'new-page');
+eq('win app: AltGr+N (Ctrl+Alt) types ń', globalKeyAction(press('ń', { ctrl: true, alt: true }, 'KeyN'), WIN_APP), null);
+eq('win app: Alt+N is not new page', globalKeyAction(press('n', { alt: true }), WIN_APP), null);
+eq('win app: Ctrl+Shift+N is not new page', globalKeyAction(press('N', { ctrl: true, shift: true }), WIN_APP), null);
+eq('win app: Ctrl+Z is not a global key (the editor’s undo)', globalKeyAction(press('z', { ctrl: true }), WIN_APP), null);
+// With the native menu its accelerators act: the page must not act a second time.
+for (const [name, env, mod] of [['mac app', MAC_APP, { meta: true }], ['linux app', LINUX_APP, { ctrl: true }]] as const) {
+  eq(`${name}: Mod+N is the menu’s`, globalKeyAction(press('n', mod), env), null);
+  eq(`${name}: Mod+/ is the menu’s`, globalKeyAction(press('/', mod), env), null);
+  eq(`${name}: Mod+, is the menu’s`, globalKeyAction(press(',', mod), env), null);
+  eq(`${name}: Mod+Shift+I opens feedback (idempotent with the menu)`, globalKeyAction(press('I', { ...mod, shift: true }), env), 'feedback');
+}
 
 if (fails) {
   console.log(`\n${fails} failed`);

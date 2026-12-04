@@ -40,7 +40,10 @@ runs them on every push and pull request to main (`.github/workflows/e2e.yml`).
 
 ### Desktop app (macOS, Windows, Linux)
 
-The desktop app is the web build in a native [Tauri](https://tauri.app) window (~11 MB).
+The desktop app is the web build in a native [Tauri](https://tauri.app) window (~11 MB). Its menu (New Page,
+Send Feedback…, Settings…, Undo/Redo, Keyboard Shortcuts, Check for Updates…) lives in the macOS menu bar and in a
+menu bar inside the window on Linux. Windows shows no menu bar: the app handles the same keys itself and Settings →
+About has **Check for updates** (`NATIVE_MENU` in `src-tauri/src/lib.rs`, `hasNativeMenu` in `src/lib/desktop.ts`).
 mise provides Node and Rust; Tauri also needs system pieces mise can't install
 (see [Tauri prerequisites](https://tauri.app/start/prerequisites/)):
 
@@ -71,7 +74,7 @@ stays a draft until all three builds succeed.
 #### Updates
 
 The desktop app updates itself from GitHub Releases (Tauri updater): it checks shortly after start, every
-6 hours and from the menu (**Check for Updates…**), and shows a card – "Restart to update" saves the notes,
+6 hours and from the menu (**Check for Updates…**) or Settings → About (**Check for updates**), and shows a card – "Restart to update" saves the notes,
 downloads, verifies the signature, installs and restarts. Only *published* releases count
 (`releases/latest/download/latest.json`), so a draft is never offered.
 
@@ -133,7 +136,7 @@ accept both names) and the blocks clipboard MIME type.
 - **Trash** – deleting a block, sub-page or space moves it to the Trash; restoring brings it back in place with
   everything inside.
 - **Feedback** – a form for [GitHub Issues](https://github.com/maxaussprung/blau-notes/issues) (Feedback in the
-  sidebar, its ＋, ⌘/Ctrl+Shift+I, or Send Feedback… in the desktop menu). Pick bug, feature, accessibility or
+  sidebar, its ＋, ⌘/Ctrl+Shift+I, or Send Feedback… in the desktop menu on macOS / Linux). Pick bug, feature, accessibility or
   question; it opens the matching issue form (`.github/ISSUE_TEMPLATE/`) prefilled in the browser. Nothing is stored in
   the app. "Include app info" (on for bugs) attaches a technical snapshot – version, platform, window, theme,
   screen type, data counts, sync on/off and the last few errors, plus the open page's block structure without text;
@@ -144,7 +147,7 @@ accept both names) and the blocks clipboard MIME type.
 
 The full, searchable list opens as a dialog over the current page: **Keyboard shortcuts** in the sidebar,
 **Settings → Keyboard shortcuts & Markdown**, ⌘/Ctrl+/ from anywhere (again to close), Help → Keyboard Shortcuts in the
-desktop app, or a `/shortcuts` link (`src/ui/ShortcutsModal.tsx`). Its data lives in `src/lib/shortcuts.ts`, most
+desktop app's menu (macOS, Linux), or a `/shortcuts` link (`src/ui/ShortcutsModal.tsx`). Its data lives in `src/lib/shortcuts.ts`, most
 used first; "Block types" shows each block's Markdown and its /command side by side. Update it whenever a key handler or
 Markdown shortcut changes. Highlights:
 

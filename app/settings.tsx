@@ -7,7 +7,9 @@ import { LOCAL, localStore, STATUS } from '@/data/local';
 import { normalizeServer, USER_NAME } from '@/data/sync';
 import { BackupSection } from '@/ui/BackupSection';
 import { Header } from '@/ui/Header';
+import { isDesktopApp } from '@/lib/openUrl';
 import { comboText } from '@/lib/shortcuts';
+import { checkForUpdate } from '@/lib/updater';
 import { KeyboardIcon } from '@/ui/icons';
 import { Button, Row } from '@/ui/primitives';
 import { useShell } from '@/ui/shell';
@@ -208,6 +210,12 @@ export default function SettingsScreen() {
           {APP_NAME} {Constants.expoConfig?.version ?? ''} – small and colourful, like the Blaumeise it is named after.
           Only what you need to take notes.
         </Text>
+        {/* Desktop app: the same check as the menu's Check for Updates… (Windows has no menu). The result shows in the update card. */}
+        {isDesktopApp && (
+          <View style={{ flexDirection: 'row', marginTop: 12 }}>
+            <Button label="Check for updates" onPress={() => void checkForUpdate(true)} />
+          </View>
+        )}
       </ScrollView>
     </View>
   );

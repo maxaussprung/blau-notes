@@ -10,7 +10,8 @@ import { indexes, store } from '@/data/store';
 import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
 import { getSyncConfig, startSync } from '@/data/sync';
 import * as backup from '@/data/backup';
-import { installCursorStyles, installDesktopFeel, onMenuAction } from '@/lib/desktop';
+import { hasNativeMenu, installCursorStyles, installDesktopFeel, onMenuAction } from '@/lib/desktop';
+import { globalKeyAction } from '@/lib/globalKeys';
 import { isDesktopApp } from '@/lib/openUrl';
 import { isApple } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
@@ -114,40 +115,21 @@ function Shell() {
     menuTarget.current = { path, currentSpaceId };
   });
 
-  // Global keys (listed in src/lib/shortcuts.ts – keep that list current):
-  // Cmd/Ctrl+Shift+I opens Send feedback. Browser only (the desktop app's menu accelerators do these, so they
-  // aren't handled twice): Cmd/Ctrl+/ toggles the shortcuts dialog, Cmd/Ctrl+, opens Settings, and New page is
-  // ⌘⌥N (Apple) / Alt+N (others) because browsers keep ⌘N / Ctrl+N for a new window (NEW_PAGE_KEYS).
+  // Global keys (src/lib/globalKeys.ts: which key does what, browser vs. desktop app with or without its menu).
   // Capture phase: RN Web's TextInput stops key events from bubbling, so this also works while typing in a
   // block or field. Never while an IME is composing (the keys belong to the composition then).
   useEffect(() => {
     if (Platform.OS !== 'web') return;
+    const env = { apple: isApple, desktop: isDesktopApp, nativeMenu: hasNativeMenu };
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return;
-      const mod = e.metaKey || e.ctrlKey;
-      // Letter by its meaning (Dvorak, AZERTY), else by position: with ⌥ a Mac reports "˜" or "Dead" for N.
-      const letter = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : '';
-      if (mod && e.shiftKey && letter === 'i') {
-        e.preventDefault();
-        setFeedbackOpen(true);
-      } else if (isDesktopApp || e.shiftKey) {
-        return;
-      } else if (mod && !e.altKey && e.key === '/') {
-        e.preventDefault();
-        setShortcutsOpen((open) => !open);
-      } else if (mod && !e.altKey && e.key === ',') {
-        e.preventDefault();
-        router.push('/settings' as any);
-      } else if (
-        letter === 'n' &&
-        e.altKey &&
-        !e.ctrlKey &&
-        // ⌘⌥N on Apple; Alt+N elsewhere (Ctrl+Alt is AltGr there, which types letters like ń).
-        (isApple ? e.metaKey : !e.metaKey)
-      ) {
-        e.preventDefault();
-        newPage(menuTarget.current);
-      }
+      const action = globalKeyAction(e, env);
+      if (!action) return;
+      e.preventDefault();
+      if (action === 'feedback') setFeedbackOpen(true);
+      else if (action === 'shortcuts') setShortcutsOpen((open) => !open);
+      else if (action === 'settings') router.push('/settings' as any);
+      else newPage(menuTarget.current);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);

@@ -1,6 +1,7 @@
 /**
  * Desktop app updates (Tauri updater, src-tauri/src/lib.rs): the app asks GitHub Releases for a newer
- * signed version at startup, every few hours and from the menu (Check for Updates…). Installing saves
+ * signed version at startup, every few hours, from the menu (Check for Updates…) and from Settings → About
+ * (Windows has no menu). Installing saves
  * the notes first, then downloads, verifies, installs and restarts. Browser and phones never run this.
  */
 import { useEffect, useSyncExternalStore } from 'react';

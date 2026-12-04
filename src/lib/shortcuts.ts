@@ -1,12 +1,13 @@
 /**
  * Keyboard shortcuts & Markdown reference – the single list shown in the shortcuts dialog (src/ui/ShortcutsModal.tsx;
- * sidebar, Settings → Help, ⌘/Ctrl+/, Help → Keyboard Shortcuts in the desktop app, or the /shortcuts link).
+ * sidebar, Settings → Help, ⌘/Ctrl+/, Help → Keyboard Shortcuts in the desktop app's menu on macOS / Linux, or the /shortcuts link).
  *
  * When you add or change a key handler or a Markdown shortcut, update this list too. The handlers live in
  * src/editor/{BlockRow,PageEditor,TableBlock,LinkPicker,SelectionToolbar.web}.tsx, src/lib/inlineFormat.ts (formatForKey),
  * src/editor/editor.ts (SHORTCUTS, BLOCK_OPTIONS),
- * app/_layout.tsx (global keys, phone drawer), src/ui/{Sidebar,DueDate,primitives}.tsx (page tree, space menu,
- * calendar, radio groups, Space on custom controls) and src-tauri/src/lib.rs (menu accelerators).
+ * app/_layout.tsx + src/lib/globalKeys.ts (global keys, phone drawer), src/ui/{Sidebar,DueDate,primitives}.tsx (page tree, space menu,
+ * calendar, radio groups, Space on custom controls) and src-tauri/src/lib.rs (menu accelerators;
+ * no menu on Windows, so the page handles those keys there).
  */
 import { Platform } from 'react-native';
 import { isDesktopApp } from './openUrl';
@@ -40,9 +41,9 @@ export type ShortcutGroup = { id: string; title: string; intro?: string; items: 
 const k = (...keys: Key[]): Combo => ({ keys });
 
 /**
- * New page: ⌘N / Ctrl+N in the desktop app (menu accelerator). Browsers reserve those (new window), so the web
+ * New page: ⌘N / Ctrl+N in the desktop app (menu accelerator; on Windows, which has no menu, the page's key handler). Browsers reserve those (new window), so the web
  * app uses ⌘⌥N on Apple (plain ⌥N types a dead-key ˜ there) and Alt+N elsewhere (Ctrl+Alt would be AltGr).
- * Handled in app/_layout.tsx (web) and src-tauri/src/lib.rs (desktop app).
+ * Handled in src/lib/globalKeys.ts (web, Windows desktop app) and src-tauri/src/lib.rs (desktop app on macOS / Linux).
  */
 export const NEW_PAGE_KEYS: Combo[] = [
   { keys: ['Mod', 'N'], app: 'desktop' },

@@ -9,6 +9,13 @@ import { isDesktopApp } from './openUrl';
 /** macOS desktop app: the title bar is an overlay, the traffic lights sit in the sidebar. */
 export const isMacDesktopApp = isDesktopApp && /Mac/.test(navigator.userAgent);
 
+/**
+ * The desktop app has its native menu (NATIVE_MENU in src-tauri/src/lib.rs – keep both the same): macOS (system
+ * menu bar) and Linux. Windows has none, so no menu bar shows under the title bar; there the page handles the
+ * menu's shortcuts itself (src/lib/globalKeys.ts) and Settings has "Check for updates".
+ */
+export const hasNativeMenu = isDesktopApp && !/Windows/.test(navigator.userAgent);
+
 /** Height of the top strip that stays clear of the traffic lights and drags the window. */
 export const TITLE_BAR_HEIGHT = 46;
 /** Width kept free on the left for the traffic lights when the sidebar is hidden. */

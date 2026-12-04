@@ -10,6 +10,13 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 /// the app keeps one history for all fields and hands other inputs their native undo.
 const APP_ACTIONS: [&str; 7] = ["new-page", "feedback", "settings", "shortcuts", "undo", "redo", "check-updates"];
 
+/// Whether the app has its native menu. Not on Windows: there it is a File/Edit/… bar under the title bar,
+/// which the app doesn't want. Without it the webview handles the menu's shortcuts itself and Settings has
+/// "Check for updates" (app/_layout.tsx, app/settings.tsx). macOS keeps its menu in the system menu bar;
+/// Linux keeps its in-window bar for now – to drop that too, add `target_os = "linux"` to the list here and
+/// to `hasNativeMenu` in src/lib/desktop.ts, which must say the same.
+const NATIVE_MENU: bool = !cfg!(any(target_os = "windows"));
+
 /// A newer release found by the updater (src/lib/updater.ts shows it).
 #[derive(serde::Serialize)]
 struct UpdateInfo {
@@ -161,7 +168,10 @@ fn app_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-  tauri::Builder::default()
+  let builder = tauri::Builder::default();
+  // No menu set means none at all (Tauri adds a default menu only on macOS, and there one is always set).
+  let builder = if NATIVE_MENU { builder.menu(app_menu) } else { builder };
+  builder
     // Lets note links open in the system browser.
     .plugin(tauri_plugin_opener::init())
     // Backups: folder picker + writing backup files.
@@ -171,7 +181,6 @@ pub fn run() {
     .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(PendingUpdate::default())
     .invoke_handler(tauri::generate_handler![check_update, install_update])
-    .menu(app_menu)
     .on_menu_event(|app, event| {
       let id = event.id().as_ref();
       if APP_ACTIONS.contains(&id) {
