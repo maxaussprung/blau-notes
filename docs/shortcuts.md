@@ -30,7 +30,7 @@ Highlights:
 | Tab / Shift+Tab | indent / outdent |
 | Shift+Enter | line break inside a block |
 | Paste Markdown or rich text | headings, lists (nested), checkboxes, quotes, code, dividers, images and links become blocks – from Markdown (Claude's copy button, `.md`) or HTML (Jira, Confluence, Google Docs, a selection in Claude chat or a web page; whichever kept more structure). Tables become table blocks (`tableToBlocks` in `src/lib/pasteMarkdown.ts`) |
-| Shift / Cmd-click the drag handle | select a range / toggle blocks → Move to… (or a new page) · Delete (phone: block menu → Select) |
+| Shift / Cmd-click the drag handle or a block | select a range / toggle blocks (from a block you are editing: Shift selects from it to the clicked one, Cmd/Ctrl only the clicked one) → Move to… (or a new page) · Delete (phone: block menu → Select) |
 | Drag from the empty area around the text | select the blocks the rectangle crosses (Shift adds) – desktop/web |
 | ⌘/Ctrl+C · X · V with blocks selected | copy / cut (to the Trash) / paste blocks after the selection or the focused block, in any page. The clipboard gets Markdown + HTML for other apps and the exact blocks for this one; a sub-page is pasted as a link to it, or moved when it was cut |
 

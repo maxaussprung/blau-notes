@@ -110,13 +110,16 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     selectBlock(id, 'only');
   };
 
-  /** Shift/Cmd-click on a block's text. Starting from an edited block, that block joins the selection. */
+  /**
+   * Shift/Cmd-click on a block's text or handle. Starting from an edited block: Shift selects the range
+   * from that block to the clicked one; ⌘/Ctrl selects only the clicked block (the edited one stays out).
+   */
   const modifierClick = (id: string, how: 'toggle' | 'range') => {
     const editing = focusRef.current?.id;
     if (editing) {
       (document.activeElement as HTMLElement | null)?.blur?.();
       setFocus(null);
-      if (!selectedRef.current.length && editing !== id) selectBlock(editing, 'only');
+      if (how === 'range' && !selectedRef.current.length && editing !== id) selectBlock(editing, 'only');
     }
     if (how === 'range') selectBlock(id, selectedRef.current.length ? 'range' : 'only');
     else selectBlock(id, 'toggle');

@@ -91,3 +91,22 @@ test('Enter at the start of a dated to-do keeps the date with the text; ⌘/Ctrl
   await page.keyboard.press('Enter');
   await expect.poll(todos).toEqual([[text, due], ['', '']]);
 });
+
+test('⌘/Ctrl-click while editing selects only the clicked block; Shift-click selects the range from the edited one', async ({ page }) => {
+  // Edit a block further down, then ⌘/Ctrl-click the first block: only that one is selected.
+  await page.getByText('Checkboxes stay on their page').click();
+  await expect(page.locator('textarea:focus')).toHaveValue('Checkboxes stay on their page');
+  await page.getByText('Welcome 👋').click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.getByText('1 selected', { exact: true })).toBeVisible();
+
+  // A second ⌘/Ctrl-click adds a block.
+  await page.getByText('Checkboxes stay on their page').click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+
+  // Shift-click from an edited block still selects the whole range between the two.
+  await page.keyboard.press('Escape');
+  await page.getByText('Checkboxes stay on their page').click();
+  await expect(page.locator('textarea:focus')).toHaveValue('Checkboxes stay on their page');
+  await page.getByText('Try a to-do').click({ modifiers: ['Shift'] });
+  await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
+});
