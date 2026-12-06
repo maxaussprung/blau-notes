@@ -58,18 +58,47 @@ function issueKey(name) {
   return key;
 }
 
+/** A user who can sign in. Removed users keep an entry without a key (see remove-user). */
+const isActive = (user) => typeof user?.keyHash === 'string';
+
 function checkKey(name, key) {
   const user = getUser(loadUsers(), name);
-  if (typeof user?.keyHash !== 'string' || !KEY_HASH.test(user.keyHash)) return false;
+  if (!isActive(user) || !KEY_HASH.test(user.keyHash)) return false;
   if (typeof key !== 'string' || !key) return false;
   const expected = Buffer.from(user.keyHash, 'hex');
   const actual = hash(key);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+// ---------- where each user's notes live ----------
+
+/**
+ * The table in notes.db holding a user's notes. On its own this is not one-to-one ("a-b" and "a_b" both
+ * give notes_a_b), but it is what every existing deployment's tables are named, so it stays: changing it
+ * would leave existing users looking at an empty table. Instead the CLI keeps it one-to-one: add-user
+ * refuses a name whose table belongs to another user in users.json, and remove-user keeps the removed name
+ * in users.json (without a key) so its table stays reserved for it.
+ */
+const tableOf = (name) => `notes_${name.replace(/-/g, '_')}`;
+
+/** Other users (active or removed) whose notes live in the same table as `name`. */
+const sharingTable = (users, name) => Object.keys(users).filter((n) => n !== name && tableOf(n) === tableOf(name));
+
+/** Whether notes.db already has this table – e.g. from a user removed before removed names were kept. */
+function tableExists(table) {
+  const file = join(DATA_DIR, 'notes.db');
+  if (!existsSync(file)) return false;
+  const ro = new DatabaseSync(file, { readOnly: true });
+  try {
+    return !!ro.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
+  } finally {
+    ro.close();
+  }
+}
+
 // ---------- CLI ----------
 
-const [cmd, arg] = process.argv.slice(2);
+const [cmd, arg, ...flags] = process.argv.slice(2);
 if (cmd) {
   const name = (arg ?? '').toLowerCase();
   const needName = () => {
@@ -78,27 +107,52 @@ if (cmd) {
       process.exit(1);
     }
   };
+  const fail = (message) => {
+    console.error(message);
+    process.exit(1);
+  };
   if (cmd === 'add-user' || cmd === 'reset-key') {
     needName();
-    const exists = !!getUser(loadUsers(), name);
-    if (cmd === 'add-user' && exists) {
-      console.error(`User "${name}" already exists. Use reset-key to issue a new key.`);
-      process.exit(1);
+    const users = loadUsers();
+    const user = getUser(users, name);
+    if (cmd === 'add-user') {
+      if (isActive(user)) fail(`User "${name}" already exists. Use reset-key to issue a new key.`);
+      const [other] = sharingTable(users, name);
+      if (other) {
+        const removed = isActive(getUser(users, other)) ? '' : ' (removed – their notes are kept)';
+        fail(
+          `"${name}" can't be used: its notes would be stored together with the user "${other}"${removed}, ` +
+            `because "-" and "_" count as the same. Pick another name.`,
+        );
+      }
+      // A table without any user in users.json: left by a user removed before removed names were kept.
+      if (!user && tableExists(tableOf(name)) && !flags.includes('--reuse-notes')) {
+        fail(
+          `notes.db already holds notes for a removed user named "${name}" (or the same with "-" and "_" swapped).\n` +
+            `If this is that person, run: add-user ${name} --reuse-notes   – they get those notes back.\n` +
+            `Otherwise pick another name.`,
+        );
+      }
     }
-    if (cmd === 'reset-key' && !exists) {
-      console.error(`No user "${name}".`);
-      process.exit(1);
+    if (cmd === 'reset-key' && !isActive(user)) {
+      fail(user ? `"${name}" was removed. Use add-user to give them access again.` : `No user "${name}".`);
     }
     const key = issueKey(name);
-    console.log(`\nUser:       ${name}\nAccess key: ${key}\n\nEnter both in the app under Settings → Sync. The key is shown only once.\n`);
+    const back = cmd === 'add-user' && user ? ' Their earlier notes are back.' : '';
+    console.log(`\nUser:       ${name}\nAccess key: ${key}\n\nEnter both in the app under Settings → Sync. The key is shown only once.${back}\n`);
   } else if (cmd === 'remove-user') {
     needName();
     const users = loadUsers();
-    delete users[name];
+    const user = getUser(users, name);
+    if (!isActive(user)) fail(`No user "${name}".`);
+    // The name stays (without a key) so no other user can be created on top of the same notes.
+    users[name] = { createdAt: user.createdAt, removedAt: new Date().toISOString() };
     saveUsers(users);
-    console.log(`Removed access for "${name}". Their notes remain in ${join(DATA_DIR, 'notes.db')}.`);
+    console.log(
+      `Removed access for "${name}". Their notes remain in ${join(DATA_DIR, 'notes.db')}; add-user ${name} gives them back.`,
+    );
   } else if (cmd === 'list-users') {
-    for (const [n, u] of Object.entries(loadUsers())) console.log(`${n}\t(created ${u.createdAt})`);
+    for (const [n, u] of Object.entries(loadUsers())) if (isActive(u)) console.log(`${n}\t(created ${u.createdAt})`);
   } else {
     console.error('Unknown command. Use add-user, reset-key, remove-user or list-users.');
     process.exit(1);
@@ -212,14 +266,18 @@ const wsServer = createWsServer(new WebSocketServer({ server, maxPayload: 32 * 1
     const user = userOfPath(pathId);
     if (!user) return undefined;
     // One table per user inside notes.db.
-    return createSqliteNodePersister(createMergeableStore(), db, `notes_${user.replace(/-/g, '_')}`);
+    return createSqliteNodePersister(createMergeableStore(), db, tableOf(user));
   },
 });
 
 server.listen(PORT, () => {
-  const users = Object.keys(loadUsers());
+  const all = loadUsers();
+  const users = Object.keys(all).filter((n) => isActive(all[n]));
   console.log(`Blau Notes server on :${server.address().port} · data ${DATA_DIR} · web ${WEB_DIR}`);
   if (!users.length) console.log('No users yet. Create one with: node index.mjs add-user <name>');
+  // Created before add-user refused such names: these users already share one set of notes.
+  const shared = Object.keys(all).filter((n) => sharingTable(all, n).length);
+  if (shared.length) console.warn(`Warning: these users share one set of notes ("-" and "_" count as the same): ${shared.join(', ')}`);
 });
 
 const shutdown = async () => {

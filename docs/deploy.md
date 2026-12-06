@@ -105,7 +105,16 @@ docker compose exec notes node index.mjs add-user alice
 docker compose exec notes node index.mjs list-users
 docker compose exec notes node index.mjs reset-key alice     # new key, old one stops working
 docker compose exec notes node index.mjs remove-user alice   # revoke access, notes stay in the DB
+docker compose exec notes node index.mjs add-user alice      # after remove-user: access again, notes are back
 ```
+
+User names may use lowercase letters, digits, `-` and `_` – but `-` and `_` count as the same for storage
+(`a-b` and `a_b` would share one set of notes), so `add-user` refuses a name that differs from an existing or
+removed user only in those. A removed user's name stays reserved for them (in `users.json`, without a key).
+Users removed with an older server version left no such entry; if their notes are still in `notes.db`,
+`add-user` with the same name asks you to confirm with `--reuse-notes` that this is the same person. If two
+existing users already share notes from before this rule, the server logs a warning at start; their notes are
+merged and can't be told apart.
 
 ## Connect a device
 
@@ -129,7 +138,7 @@ git pull && docker compose pull notes && docker compose up -d
 Everything lives in `./data` next to `docker-compose.yml`:
 
 - `notes.db` – all users' notes (SQLite, WAL mode)
-- `users.json` – user names and hashed access keys
+- `users.json` – user names and hashed access keys (removed users are kept without a key)
 
 Back up safely while running:
 

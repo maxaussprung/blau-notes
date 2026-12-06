@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
@@ -134,11 +135,39 @@ try {
   writeFileSync(usersFile, JSON.stringify(users));
   await alive('a damaged users.json entry');
 
+  // Names that would share a notes table ("a-b" and "a_b" both use notes_a_b) are refused.
+  check(cli('add-user', 'a-b').status === 0, 'add-user a-b');
+  const clash = cli('add-user', 'a_b');
+  check(clash.status === 1 && /"a-b"/.test(clash.out), 'add-user a_b is refused while a-b exists', clash.out);
+  check(cli('remove-user', 'a-b').status === 0, 'remove-user a-b');
+  const clash2 = cli('add-user', 'a_b');
+  check(clash2.status === 1 && /removed/.test(clash2.out), 'add-user a_b is still refused after a-b was removed (its notes stay)', clash2.out);
+  const back = cli('add-user', 'a-b');
+  check(back.status === 0 && !!back.key, 'a removed user can be added again (gets their notes back)', back.out);
+  check((await connect(port, `/u/a-b?key=${back.key}`)) === 'connected', 'the re-added user connects');
+  check((await connect(port, `/u/a_b?key=${back.key}`)) === 'refused', "a-b's key does not open a_b");
+  check(!/a_b/.test(cli('list-users').out), 'list-users has no a_b');
+  check(cli('add-user', 'a-b-c').status === 0 && cli('add-user', 'a_b_c').status === 1, 'a-b-c and a_b_c cannot both exist');
+
+  // Tables left by users removed before removed names were kept: only taken over on purpose.
+  const db = new DatabaseSync(join(DATA_DIR, 'notes.db'));
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name);
+  check(tables.includes('notes_a_b') && tables.includes('notes_alice'), 'notes keep the existing table names (notes_a_b, notes_alice)', tables.join(', '));
+  db.exec('CREATE TABLE IF NOT EXISTS notes_old_user (x)');
+  db.close();
+  const orphan = cli('add-user', 'old-user');
+  check(orphan.status === 1 && /--reuse-notes/.test(orphan.out), 'add-user over leftover notes asks for --reuse-notes', orphan.out);
+  const reuse = cli('add-user', 'old-user', '--reuse-notes');
+  check(reuse.status === 0 && !!reuse.key, 'add-user old-user --reuse-notes works', reuse.out);
+  check(cli('add-user', 'old_user', '--reuse-notes').status === 1, '--reuse-notes never takes another current user\'s notes');
+
   // A removed user can no longer connect.
   const carol = cli('add-user', 'carol');
   cli('remove-user', 'carol');
   check((await connect(port, `/u/carol?key=${carol.key}`)) === 'refused', 'a removed user is refused');
   check(!/carol/.test(cli('list-users').out), 'list-users hides removed users');
+  check(cli('reset-key', 'carol').status === 1, 'reset-key for a removed user is refused');
+  check(cli('remove-user', 'nobody').status === 1, 'remove-user for an unknown user is refused');
   await alive('all checks');
 } finally {
   proc.kill('SIGTERM');
