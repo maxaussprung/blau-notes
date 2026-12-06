@@ -5,7 +5,7 @@
  *   While editing it is also the mirror under the field, whose own text is then transparent (see `codeOverlay`).
  * - The language label sits in the top band of the block (it never covers code). Desktop: shown on hover and
  *   while editing; phone: while editing, and faintly on blocks that have a language. A press opens the dropdown
- *   under the block, at its right edge; the code keeps the keyboard focus, so ↑/↓, Enter / Tab and Esc are handled by the block's own key
+ *   floating under the block (above it without room below), at its right edge; the code keeps the keyboard focus, so ↑/↓, Enter / Tab and Esc are handled by the block's own key
  *   handler (`useLanguageMenu().onKey`), like the `/` menu and the page picker.
  * - Keyboard: block menu (⌘/Ctrl+.) → Language… opens the same dropdown (`openLanguageMenu`).
  */
@@ -18,7 +18,7 @@ import { webData } from '@/lib/desktop';
 import { CheckIcon, ChevronIcon, useIconScale } from '@/ui/icons';
 import { Theme, useTheme } from '@/ui/theme';
 import { afterModalsClose } from './focus';
-import { recheckVisible, useKeepVisible } from './keepVisible';
+import { type Anchor, FloatingMenu } from './Floating';
 import { breakUndoStep } from './undo';
 
 const web = Platform.OS === 'web' && typeof document !== 'undefined';
@@ -236,15 +236,14 @@ export function LanguageLabel({ lang, menu, shown, wide }: { lang: string; menu:
 }
 
 /**
- * The dropdown, in the page right under the code block at its right edge (under the label) – like the other
- * pickers it pushes the blocks below down instead of covering them.
+ * The dropdown, floating over the page under the code block (`anchor`) at its right edge, under the label – or above
+ * the block when there is no room below. It never moves the blocks below (./Floating).
  */
-export function LanguageDropdown({ lang, menu, wide }: { lang: string; menu: LanguageMenu; wide: boolean }) {
+export function LanguageDropdown({ lang, menu, wide, anchor }: { lang: string; menu: LanguageMenu; wide: boolean; anchor: Anchor }) {
   const t = useTheme();
   const k = useIconScale(1.5);
   const id = menu.id;
   const rootRef = useRef<any>(null);
-  useKeepVisible(rootRef, true);
   const closeRef = useRef(menu.close);
   useLayoutEffect(() => {
     closeRef.current = menu.close;
@@ -263,27 +262,15 @@ export function LanguageDropdown({ lang, menu, wide }: { lang: string; menu: Lan
   }, [id]);
 
   return (
-    <View
-      ref={rootRef}
-      onLayout={recheckVisible}
-      accessibilityRole="menu"
-      accessibilityLabel="Language"
-      {...({ onMouseDown: (e: any) => e.preventDefault() } as any)}
-      style={{
-        alignSelf: 'flex-end',
-        marginTop: 4,
-        marginBottom: 4,
-        minWidth: 180,
-        backgroundColor: t.card,
-        borderWidth: 1,
-        borderColor: t.border,
-        borderRadius: 8,
-        paddingVertical: 4,
-        shadowColor: '#000',
-        shadowOpacity: 0.08,
-        shadowRadius: 10,
-        elevation: 3,
-      }}
+    <FloatingMenu
+      anchor={anchor}
+      align="right"
+      minWidth={180}
+      // Phone: the code block stays in sight above the keyboard.
+      keep
+      boxRef={rootRef}
+      dataSet={{ langmenu: id }}
+      boxProps={{ accessibilityRole: 'menu', accessibilityLabel: 'Language' }}
     >
       <Text style={{ color: t.muted, fontSize: 11, fontWeight: '600', paddingHorizontal: 10, paddingTop: 2, paddingBottom: 4 }}>LANGUAGE</Text>
       {ENTRIES.map((e, i) => {
@@ -293,6 +280,7 @@ export function LanguageDropdown({ lang, menu, wide }: { lang: string; menu: Lan
             key={e.id || 'plain'}
             onPress={() => menu.pick(i)}
             {...({ onPointerEnter: () => menu.setActive(i) } as any)}
+            {...webData(i === menu.active ? { menuactive: '' } : undefined)}
             tabIndex={-1}
             accessibilityRole="menuitem"
             accessibilityState={{ selected: chosen }}
@@ -310,6 +298,6 @@ export function LanguageDropdown({ lang, menu, wide }: { lang: string; menu: Lan
           </Pressable>
         );
       })}
-    </View>
+    </FloatingMenu>
   );
 }

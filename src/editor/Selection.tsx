@@ -4,6 +4,7 @@ import { allPages, expandSelection, getBlock, moveBlocksToPage, pagePath, trashB
 import { Button } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
 import { LinkOption, SearchMenu } from './LinkPicker';
+import { type Anchor } from './Floating';
 
 const blocks = (n: number) => (n === 1 ? '1 block' : `${n} blocks`);
 
@@ -18,7 +19,7 @@ export function SelectionBar({
   selected: string[];
   floating: boolean;
   onDone: (message?: string) => void;
-  /** Opens the "Move to…" dropdown (MovePrompt, in the page under the selection). */
+  /** Opens the "Move to…" dropdown (MovePrompt, floating under the selection). */
   onMoveTo: () => void;
   /** Bumped by "New sub-page here" in that dropdown: name the new page here. */
   nameRequest?: number;
@@ -104,7 +105,7 @@ export function SelectionBar({
 }
 
 /**
- * "Move to…": the link dropdown (header MOVE TO), in the page under the last selected block. Pages of
+ * "Move to…": the link dropdown (header MOVE TO), floating under the last selected block. Pages of
  * every space match on their path, except this page and the selected sub-pages (and theirs); the last
  * row makes a new sub-page here with the blocks (named in the selection bar).
  */
@@ -114,12 +115,17 @@ export function MovePrompt({
   onDone,
   onNewPage,
   onClose,
+  anchor,
+  dx,
 }: {
   pageId: string;
   selected: string[];
   onDone: (message?: string) => void;
   onNewPage: () => void;
   onClose: () => void;
+  /** Under the last selected block, `dx` in (the first one's indent). */
+  anchor: Anchor;
+  dx: number;
 }) {
   const options = (query: string): LinkOption[] => {
     const q = query.trim().toLowerCase();
@@ -150,6 +156,7 @@ export function MovePrompt({
       options={options}
       onPick={pick}
       onClose={onClose}
+      place={{ anchor, dx }}
     />
   );
 }

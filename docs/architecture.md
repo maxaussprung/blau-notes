@@ -20,6 +20,9 @@
 - `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.
   `undo.ts` keeps one undo history of this device's edits (told apart by their HLC stamps; synced and loaded changes
   are never undone) – `npm run test:undo`.
+- Dropdowns under a block (`/` menu, page picker, ⌘K, Move to…, code language, table cell picker) are
+  `FloatingMenu`s (`src/editor/Floating.tsx`): PageEditor draws them in one layer over the page content, under their
+  anchor or above it without room below, capped to the visible page (above the keyboard on phones). Web and native alike.
 - Code blocks: the block row's optional `lang` cell (`html`, `css`, `js`, `ts`, `xml`, `java`; empty = plain text).
   `src/lib/codeLangs.ts` (ids, labels, aliases, fence parsing), `src/lib/codeHighlight.ts` (Prism core with only
   those grammars, tokens memoised, nothing over 20,000 characters), `src/editor/CodeBlock.tsx` (coloured text, the

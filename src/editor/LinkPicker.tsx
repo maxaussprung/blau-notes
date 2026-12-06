@@ -10,8 +10,9 @@ import { addSubpage, getBlock, pageHref, searchPages, wrapLink } from '@/data/mo
 import { asLooseUrl } from '@/lib/links';
 import { LinkIcon, PageIcon, PlusIcon, useIconScale } from '@/ui/icons';
 import { Theme, useTheme } from '@/ui/theme';
+import { webData } from '@/lib/desktop';
 import { afterModalsClose } from './focus';
-import { recheckVisible, useKeepVisible } from './keepVisible';
+import { type Anchor, FloatingMenu } from './Floating';
 
 export type LinkOption =
   | { kind: 'url'; href: string }
@@ -65,6 +66,7 @@ export function LinkOptionsList({
           onPress={() => onPick(o)}
           {...({ onPointerEnter: () => onHover?.(i) } as any)}
           accessibilityRole="button"
+          {...webData(i === active ? { menuactive: '' } : undefined)}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
@@ -100,12 +102,15 @@ function OptionIcon({ o, t }: { o: LinkOption; t: Theme }) {
   );
 }
 
+/** Where a dropdown hangs: under (or above) `anchor`, `dx` in from its left edge. */
+type Place = { anchor: Anchor; dx?: number; keep?: boolean; dataSet?: Record<string, string> };
+
 /**
- * The dropdown's one look (for `[[` / `@`, ⌘K and Move to…): a header, an optional field, the options.
- * Web: a click in it must not move keyboard focus (out of the block's text, or the field) before the pick.
+ * The dropdown's one look (for `[[` / `@`, ⌘K and Move to…): a header, an optional field, the options – floating
+ * over the page under its block (./Floating). Web: a click in it doesn't move keyboard focus before the pick.
  */
 export function LinkMenu({
-  header, options, active, onPick, onHover, empty, input, rootRef,
+  header, options, active, onPick, onHover, empty, input, rootRef, place,
 }: {
   header: string;
   options: LinkOption[];
@@ -115,38 +120,21 @@ export function LinkMenu({
   empty: string;
   input?: ReactNode;
   rootRef?: React.Ref<View>;
+  place: Place;
 }) {
   const t = useTheme();
   return (
-    <View
-      ref={rootRef}
-      // Phone: the list changes height with the query – it stays above the keyboard.
-      onLayout={recheckVisible}
-      {...({ onMouseDown: (e: any) => e.target?.tagName !== 'INPUT' && e.preventDefault() } as any)}
-      style={{
-        marginTop: 4,
-        backgroundColor: t.card,
-        borderWidth: 1,
-        borderColor: t.border,
-        borderRadius: 8,
-        paddingVertical: 4,
-        maxWidth: 360,
-        shadowColor: '#000',
-        shadowOpacity: 0.08,
-        shadowRadius: 10,
-        elevation: 3,
-      }}
-    >
+    <FloatingMenu anchor={place.anchor} dx={place.dx} keep={place.keep} dataSet={place.dataSet} width={360} boxRef={rootRef}>
       <Text style={{ color: t.muted, fontSize: 11, fontWeight: '600', paddingHorizontal: 10, paddingTop: 2, paddingBottom: 4 }}>{header}</Text>
       {input}
       <LinkOptionsList options={options} active={active} onPick={onPick} onHover={onHover} empty={empty} />
-    </View>
+    </FloatingMenu>
   );
 }
 
-/** Dropdown under a block while typing `[[query` or `@query`. */
-export function PagePicker(p: { options: LinkOption[]; active: number; onPick: (o: LinkOption) => void; onHover: (i: number) => void }) {
-  return <LinkMenu header="LINK TO PAGE" empty="Type to search pages" {...p} />;
+/** Dropdown under a block (or table cell) while typing `[[query` or `@query`. */
+export function PagePicker({ anchor, ...p }: { options: LinkOption[]; active: number; onPick: (o: LinkOption) => void; onHover: (i: number) => void; anchor: Anchor }) {
+  return <LinkMenu header="LINK TO PAGE" empty="Type to search pages" place={{ anchor }} {...p} />;
 }
 
 /** What ⌘K edits: a text (block or table cell), the selection, and how to write the result back. */
@@ -162,13 +150,14 @@ export type LinkTarget = {
 const web = Platform.OS === 'web' && typeof document !== 'undefined';
 
 /**
- * The dropdown with a search field on top (⌘K link, Move to…), shown in the page flow under a block:
+ * The dropdown with a search field on top (⌘K link, Move to…), floating under a block (`place`):
  * ↑/↓ choose, Enter or Tab picks (`onPick`, then `onClose`), Esc cancels (`onClose`, then `onCancel`),
  * a press outside (native: the field losing focus) just closes. `options` gets the query on each render.
  */
 export function SearchMenu({
-  header, placeholder, hint, options: optionsFor, onPick, onClose, onCancel,
+  header, placeholder, hint, options: optionsFor, onPick, onClose, onCancel, place,
 }: {
+  place: Place;
   header: string;
   placeholder: string;
   /** Screen-reader hint for the field. */
@@ -188,7 +177,6 @@ export function SearchMenu({
   const options = optionsFor(query);
   const inputRef = useRef<any>(null);
   const rootRef = useRef<any>(null);
-  useKeepVisible(rootRef, true);
   /** Closed already (pick, Esc, press outside): later blurs and keys do nothing. */
   const done = useRef(false);
   const close = () => {
@@ -209,7 +197,6 @@ export function SearchMenu({
             const el = inputRef.current as HTMLElement | null;
             if (done.current || !el) return;
             if (document.activeElement !== el) el.focus({ preventScroll: true });
-            if (!ms) (rootRef.current as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' });
           }, ms),
         );
       }
@@ -288,6 +275,8 @@ export function SearchMenu({
   return (
     <LinkMenu
       rootRef={rootRef}
+      // The block stays in sight (phone: above the keyboard); the menu takes the room under or above it.
+      place={{ ...place, keep: true, dataSet: { linkmenu: '' } }}
       header={header}
       input={input}
       options={options}
@@ -303,7 +292,7 @@ export function SearchMenu({
  * ⌘/Ctrl+K: the link dropdown with a field on top – paste a URL or search pages; wraps the selection
  * (or inserts the link at the caret). Esc puts the caret and selection back; a press outside just closes.
  */
-export function LinkPrompt({ target, onClose }: { target: LinkTarget; onClose: () => void }) {
+export function LinkPrompt({ target, onClose, anchor, dx }: { target: LinkTarget; onClose: () => void; anchor: Anchor; dx?: number }) {
   /** Esc: put the caret and selection back where ⌘K was pressed. */
   const cancel = () => {
     const tg = target;
@@ -335,6 +324,7 @@ export function LinkPrompt({ target, onClose }: { target: LinkTarget; onClose: (
       onPick={pick}
       onClose={onClose}
       onCancel={cancel}
+      place={{ anchor, dx }}
     />
   );
 }

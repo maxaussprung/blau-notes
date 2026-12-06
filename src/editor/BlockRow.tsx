@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { CheckBox } from '@/ui/CheckBox';
-import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, Text, TextInput, TextStyle, useColorScheme, View, ViewStyle } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
 import {
@@ -29,7 +29,8 @@ import { spaceKey } from '@/ui/primitives';
 import { tabbables } from './focus';
 import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
 import { useEditor } from './EditorContext';
-import { recheckVisible, useKeepVisible } from './keepVisible';
+import { useKeepVisible } from './keepVisible';
+import { type Anchor, FloatingMenu } from './Floating';
 import { clearFormatTarget, type FormatAction, formatSelectionChanged, type FormatTarget, setFormatTarget } from './formatting';
 import { breakUndoStep } from './undo';
 import { tokenizeCode } from '@/lib/codeHighlight';
@@ -121,31 +122,17 @@ function SubpageLink({ pageId, t, onLongPress }: { pageId: string; t: Theme; onL
   );
 }
 
-function SlashMenu({ query, active, onPick, t }: { query: string; active: number; onPick: (type: BlockType) => void; t: Theme }) {
+function SlashMenu({ query, active, onPick, anchor, t }: { query: string; active: number; onPick: (type: BlockType) => void; anchor: Anchor; t: Theme }) {
   const options = filterOptions(query);
   const k = useIconScale(1.5);
   return (
-    <View
-      // Phone: filtering changes its height – it stays above the keyboard.
-      onLayout={recheckVisible}
-      style={{
-        marginTop: 4,
-        backgroundColor: t.card,
-        borderWidth: 1,
-        borderColor: t.border,
-        borderRadius: 8,
-        paddingVertical: 4,
-        maxWidth: 320,
-        shadowColor: '#000',
-        shadowOpacity: 0.08,
-        shadowRadius: 10,
-        elevation: 3,
-      }}
-    >
+    <FloatingMenu anchor={anchor} width={320}>
       {options.map((o, i) => (
         <Pressable
           key={o.type}
           onPress={() => onPick(o.type)}
+          accessibilityRole="button"
+          {...webData(i === active ? { menuactive: '' } : undefined)}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
@@ -164,7 +151,7 @@ function SlashMenu({ query, active, onPick, t }: { query: string; active: number
           </View>
         </Pressable>
       ))}
-    </View>
+    </FloatingMenu>
   );
 }
 
@@ -270,6 +257,11 @@ export const BlockRow = memo(function BlockRow({
   // Phone: the block's text with its open menu stays above the keyboard.
   const textBox = useRef<any>(null);
   useKeepVisible(textBox, slashOpen || pickerOpen);
+  /** The block's text: the `/` menu and the page picker float under it (or above, without room below). */
+  const textAnchor = useCallback(() => textBox.current, []);
+  /** The code block's box: its language dropdown floats under its right edge. */
+  const codeBox = useRef<any>(null);
+  const codeAnchor = useCallback(() => codeBox.current, []);
   const pickerKey = trigger ? `${trigger.start}:${trigger.query}` : '';
   const [seenPickerKey, setSeenPickerKey] = useState('');
   if (pickerKey !== seenPickerKey) {
@@ -881,8 +873,8 @@ export const BlockRow = memo(function BlockRow({
           </Pressable>
         )}
         {footer}
-        {slashOpen && <SlashMenu query={slashQuery} active={slashIndex} onPick={pick} t={t} />}
-        {pickerOpen && <PagePicker options={pickOptions} active={pickIndex} onPick={pickPage} onHover={setPickIndex} />}
+        {slashOpen && <SlashMenu query={slashQuery} active={slashIndex} onPick={pick} anchor={textAnchor} t={t} />}
+        {pickerOpen && <PagePicker options={pickOptions} active={pickIndex} onPick={pickPage} onHover={setPickIndex} anchor={textAnchor} />}
       </View>
     );
   };
@@ -1009,12 +1001,12 @@ export const BlockRow = memo(function BlockRow({
     default:
       body = (
         <>
-          <View style={wrap}>
+          <View ref={type === 'code' ? codeBox : undefined} style={wrap}>
             {marker}
             {renderText(footer)}
             {extra}
           </View>
-          {type === 'code' && langMenu.open && <LanguageDropdown lang={lang} menu={langMenu} wide={editor.isWide} />}
+          {type === 'code' && langMenu.open && <LanguageDropdown lang={lang} menu={langMenu} wide={editor.isWide} anchor={codeAnchor} />}
         </>
       );
   }

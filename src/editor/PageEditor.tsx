@@ -10,7 +10,7 @@ import {
 import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
 import { MovePrompt, SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
-import { setHistoryMenuHandler, webData } from '@/lib/desktop';
+import { setHistoryMenuHandler } from '@/lib/desktop';
 import { BlockTypeIcon, CheckboxIcon, CodeIcon, GripIcon, IndentIcon, ItalicIcon, LinkIcon, MoreIcon, OutdentIcon, PageIcon, RedoIcon, ReturnIcon, TaskIcon, UndoIcon, useIconScale } from '@/ui/icons';
 import { sidebarDropTarget } from '@/ui/pageTreeDrag';
 import { useShell } from '@/ui/shell';
@@ -23,6 +23,7 @@ import { FocusRequest, focusReq, indent, lastSelection, moveBlocksBy } from './e
 import { afterModalsClose, tabbables, tabFrom } from './focus';
 import { keptView, setKeepVisibleRunner } from './keepVisible';
 import { KeyboardRoom } from './KeyboardRoom';
+import { createFloatStore, FloatingLayer, FloatProvider } from './Floating';
 import { tableCell, tableLinkTarget } from './TableBlock';
 import { EditorApi, EditorContext } from './EditorContext';
 import { LinkPrompt, LinkTarget } from './LinkPicker';
@@ -396,7 +397,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       const el = e.target as Element | null;
       if (!node || !el?.closest || !node.contains(el) || e.metaKey || e.ctrlKey) return false;
       // The empty hover gutter beside a block counts as empty space.
-      if ((rowAt(el) && !el.matches('[data-gutter]')) || titleBoxRef.current?.contains?.(el) || el.closest('input, textarea, a, [contenteditable="true"]')) return false;
+      if ((rowAt(el) && !el.matches('[data-gutter]')) || titleBoxRef.current?.contains?.(el) || el.closest('input, textarea, a, [contenteditable="true"], [data-floatmenu]')) return false;
       const r = node.getBoundingClientRect();
       marq = {
         x0: e.clientX - r.left + node.scrollLeft,
@@ -584,6 +585,9 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const scrollY = useRef(0);
   const contentH = useRef(0);
   const viewport = useRef({ top: 0, height: 0, left: 0 });
+  /** The dropdowns floating over the page (./Floating): the `/` menu, pickers, ⌘K, Move to…, languages. */
+  const [floating] = useState(createFloatStore);
+  useLayoutEffect(() => floating.attach(() => scrollRef.current, () => viewport.current), [floating]);
   const pointer = useRef({ pageY: 0, pageX: NaN });
   /** Auto-scroll of the running drag: where it started, and which edges may scroll already. */
   const edges = useRef({ startY: 0, top: false, bottom: false, holdUntil: 0 });
@@ -818,6 +822,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const measureViewport = (then?: () => void) => {
     scrollRef.current?.measureInWindow?.((x: number, y: number, _w: number, h: number) => {
       viewport.current = { top: y, height: h, left: x };
+      floating.changed();
       then?.();
     });
   };
@@ -1098,184 +1103,192 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
 
   return (
     <EditorContext.Provider value={api}>
-      <KeyboardRoom offset={insets.top}>
-        {reorderMode && (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              paddingHorizontal: 16,
-              paddingVertical: 10,
-              backgroundColor: t.accentSoft,
-              borderBottomWidth: 1,
-              borderBottomColor: t.border,
-            }}
-          >
-            <GripIcon size={16} color={t.muted} />
-            <Text style={{ color: t.text, fontSize: 14, flex: 1, marginLeft: 6 }}>Drag the handles to reorder blocks</Text>
-            <Pressable onPress={() => setReorderMode(false)} hitSlop={8}>
-              <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>
-            </Pressable>
-          </View>
-        )}
-        <ScrollView
-          ref={scrollRef}
-          style={{ flex: 1 }}
-          scrollEnabled={!dragGroup}
-          scrollEventThrottle={16}
-          onScroll={(e) => {
-            scrollY.current = e.nativeEvent.contentOffset.y;
-            if (drag.current) updateDrag();
-          }}
-          onContentSizeChange={(_w, h) => (contentH.current = h)}
-          // The keyboard, the toolbar or the reorder bar came or went: the drag's edge zones follow.
-          onLayout={() => measureViewport()}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: isWide ? 72 : 18, paddingTop: isWide ? 40 : 16, paddingBottom: 40, flexGrow: 1 }}
-        >
-          <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', flexGrow: 1 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-            <View ref={titleBoxRef} style={{ marginBottom: 12 }}>
-              {/* Hidden mirror sizes the multi-line title on every platform. */}
-              <Text style={[titleStyle, { opacity: 0 }]}>{title || 'Untitled'}</Text>
-              <TextInput
-                ref={titleRef}
-                value={title}
-                onChangeText={(v) => {
-                  if (v.includes('\n')) {
-                    setPageTitle(pageId, v.replace(/\n/g, ''));
-                    focusFirstOrCreate();
-                  } else setPageTitle(pageId, v);
-                }}
-                submitBehavior={Platform.OS === 'web' ? 'newline' : 'submit'}
-                onSubmitEditing={Platform.OS === 'web' ? undefined : focusFirstOrCreate}
-                placeholder="Untitled"
-                placeholderTextColor={t.faint}
-                multiline
-                scrollEnabled={false}
-                style={[
-                  titleStyle,
-                  { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, padding: 0, textAlignVertical: 'top' },
-                  Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none', overflow: 'hidden' } as any) : null,
-                ]}
-              />
+      <FloatProvider value={floating}>
+        <KeyboardRoom offset={insets.top}>
+          {reorderMode && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                backgroundColor: t.accentSoft,
+                borderBottomWidth: 1,
+                borderBottomColor: t.border,
+              }}
+            >
+              <GripIcon size={16} color={t.muted} />
+              <Text style={{ color: t.text, fontSize: 14, flex: 1, marginLeft: 6 }}>Drag the handles to reorder blocks</Text>
+              <Pressable onPress={() => setReorderMode(false)} hitSlop={8}>
+                <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Done</Text>
+              </Pressable>
             </View>
-            <View ref={rowsRef}>
-              {blockIds.map((id) => (
-                <React.Fragment key={id}>
-                  <BlockRow id={id} number={numbers[id] ?? 0} containerWidth={contentWidth} />
-                  {linkTarget?.afterBlockId === id && (
-                    // ⌘/Ctrl+K / "Link…": the link dropdown, in the page right under its block (or table).
-                    <View {...webData({ linkmenu: '' })} style={{ paddingLeft: (getBlock(id)?.indent ?? 0) * INDENT, marginBottom: 4 }}>
-                      <LinkPrompt target={linkTarget} onClose={() => setLinkTarget(null)} />
-                    </View>
-                  )}
-                  {moveAfter === id && (
-                    // "Move to…" for the selected blocks: the same dropdown, under the selection.
-                    <View {...webData({ linkmenu: '' })} style={{ paddingLeft: (getBlock(moveSel[0])?.indent ?? 0) * INDENT, marginBottom: 4 }}>
+          )}
+          <ScrollView
+            ref={scrollRef}
+            style={{ flex: 1 }}
+            scrollEnabled={!dragGroup}
+            scrollEventThrottle={16}
+            onScroll={(e) => {
+              scrollY.current = e.nativeEvent.contentOffset.y;
+              if (drag.current) updateDrag();
+              if (Platform.OS !== 'web') floating.changed(); // web: the menus listen to scroll events themselves
+            }}
+            onContentSizeChange={(_w, h) => (contentH.current = h)}
+            // The keyboard, the toolbar or the reorder bar came or went: the drag's edge zones follow.
+            onLayout={() => measureViewport()}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingHorizontal: isWide ? 72 : 18, paddingTop: isWide ? 40 : 16, paddingBottom: 40, flexGrow: 1 }}
+          >
+            <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', flexGrow: 1 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+              <View ref={titleBoxRef} style={{ marginBottom: 12 }}>
+                {/* Hidden mirror sizes the multi-line title on every platform. */}
+                <Text style={[titleStyle, { opacity: 0 }]}>{title || 'Untitled'}</Text>
+                <TextInput
+                  ref={titleRef}
+                  value={title}
+                  onChangeText={(v) => {
+                    if (v.includes('\n')) {
+                      setPageTitle(pageId, v.replace(/\n/g, ''));
+                      focusFirstOrCreate();
+                    } else setPageTitle(pageId, v);
+                  }}
+                  submitBehavior={Platform.OS === 'web' ? 'newline' : 'submit'}
+                  onSubmitEditing={Platform.OS === 'web' ? undefined : focusFirstOrCreate}
+                  placeholder="Untitled"
+                  placeholderTextColor={t.faint}
+                  multiline
+                  scrollEnabled={false}
+                  style={[
+                    titleStyle,
+                    { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, padding: 0, textAlignVertical: 'top' },
+                    Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none', overflow: 'hidden' } as any) : null,
+                  ]}
+                />
+              </View>
+              <View ref={rowsRef}>
+                {blockIds.map((id) => (
+                  <React.Fragment key={id}>
+                    <BlockRow id={id} number={numbers[id] ?? 0} containerWidth={contentWidth} />
+                    {linkTarget?.afterBlockId === id && (
+                      // ⌘/Ctrl+K / "Link…": the link dropdown, floating under its block (or table).
+                      <LinkPrompt
+                        target={linkTarget}
+                        onClose={() => setLinkTarget(null)}
+                        anchor={() => rowViews.current[id]}
+                        dx={(getBlock(id)?.indent ?? 0) * INDENT}
+                      />
+                    )}
+                    {moveAfter === id && (
+                      // "Move to…" for the selected blocks: the same dropdown, under the selection.
                       <MovePrompt
                         pageId={pageId}
                         selected={selected}
                         onDone={clearSelection}
                         onNewPage={() => setNameRequest((n) => n + 1)}
                         onClose={closeMove}
+                        anchor={() => rowViews.current[id]}
+                        dx={(getBlock(moveSel[0])?.indent ?? 0) * INDENT}
                       />
-                    </View>
-                  )}
-                </React.Fragment>
-              ))}
-              {ghost && <DragGhost id={ghost.id} top={ghost.top} count={ghost.count} />}
-              {dropBox && (
-                <View
-                  pointerEvents="none"
-                  style={{ position: 'absolute', left: -4, right: -4, top: dropBox.y - 1, height: dropBox.h + 2, borderRadius: 6, borderWidth: 2, borderColor: t.accent }}
-                />
-              )}
-              {dropLineY !== null && (
-                <View
-                  pointerEvents="none"
-                  style={{ position: 'absolute', left: 0, right: 0, top: dropLineY, height: 3, borderRadius: 2, backgroundColor: t.accent }}
-                />
-              )}
+                    )}
+                  </React.Fragment>
+                ))}
+                {ghost && <DragGhost id={ghost.id} top={ghost.top} count={ghost.count} />}
+                {dropBox && (
+                  <View
+                    pointerEvents="none"
+                    style={{ position: 'absolute', left: -4, right: -4, top: dropBox.y - 1, height: dropBox.h + 2, borderRadius: 6, borderWidth: 2, borderColor: t.accent }}
+                  />
+                )}
+                {dropLineY !== null && (
+                  <View
+                    pointerEvents="none"
+                    style={{ position: 'absolute', left: 0, right: 0, top: dropLineY, height: 3, borderRadius: 2, backgroundColor: t.accent }}
+                  />
+                )}
+              </View>
+              <Pressable
+                onPress={clickBelow}
+                // A click here starts typing in a block below: an I-beam, not a hand.
+                style={[{ flexGrow: 1, minHeight: 160 }, Platform.OS === 'web' ? ({ cursor: 'text' } as any) : null]}
+                accessibilityLabel="Add a block"
+              />
+              <Backlinks pageId={pageId} />
+              {/* Last, so the menus in it are drawn over every block and the "Add a block" area. */}
+              <FloatingLayer store={floating} />
             </View>
-            <Pressable
-              onPress={clickBelow}
-              // A click here starts typing in a block below: an I-beam, not a hand.
-              style={[{ flexGrow: 1, minHeight: 160 }, Platform.OS === 'web' ? ({ cursor: 'text' } as any) : null]}
-              accessibilityLabel="Add a block"
-            />
-            <Backlinks pageId={pageId} />
-          </View>
-          {marquee && (
-            <View
-              pointerEvents="none"
-              style={{
-                position: 'absolute',
-                ...marquee,
-                backgroundColor: t.accentSoft,
-                borderWidth: 1,
-                borderColor: t.accent,
-                borderRadius: 2,
-                opacity: 0.6,
-                zIndex: 10,
-              }}
+            {marquee && (
+              <View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  ...marquee,
+                  backgroundColor: t.accentSoft,
+                  borderWidth: 1,
+                  borderColor: t.accent,
+                  borderRadius: 2,
+                  opacity: 0.6,
+                  zIndex: 10,
+                }}
+              />
+            )}
+          </ScrollView>
+          {(selected.length > 0 || selecting) && (
+            <SelectionBar
+              selected={selected}
+              floating={isWide}
+              onDone={clearSelection}
+              onMoveTo={() => setMoving(true)}
+              nameRequest={nameRequest}
             />
           )}
-        </ScrollView>
-        {(selected.length > 0 || selecting) && (
-          <SelectionBar
-            selected={selected}
-            floating={isWide}
-            onDone={clearSelection}
-            onMoveTo={() => setMoving(true)}
-            nameRequest={nameRequest}
-          />
-        )}
-        {!!toast && (
-          <View
-            pointerEvents="none"
-            style={{ position: 'absolute', top: 12, alignSelf: 'center', backgroundColor: t.text, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 }}
-          >
-            <Text style={{ color: t.bg, fontSize: 14 }}>{toast}</Text>
-          </View>
-        )}
-        {showToolbar && focusedBlock && !selecting && (
-          <EditToolbar
-            onIndent={() => indent(focus!.id, 1)}
-            onOutdent={() => indent(focus!.id, -1)}
-            onToggleCheckbox={() => {
-              const b = getBlock(focus!.id)!;
-              if (isTextType(b.type)) updateBlock(focus!.id, { type: b.type === 'todo' ? 'text' : 'todo' });
-            }}
-            onToggleTask={() => {
-              const b = getBlock(focus!.id)!;
-              if (isTextType(b.type)) updateBlock(focus!.id, { type: b.type === 'task' ? 'text' : 'task' });
-            }}
-            onNewBelow={() => {
-              const b = getBlock(focus!.id)!;
-              setFocus(focusReq(addBlock(pageId, focus!.id, { indent: b.indent }), 0));
-            }}
-            onLink={(isTextType(focusedBlock.type) && focusedBlock.type !== 'code') || focusedBlock.type === 'table' ? () => openBlockLink(focus!.id) : undefined}
-            onMenu={() => setMenuFor(focus!.id)}
-            onUndo={() => runHistory('undo')}
-            onRedo={() => runHistory('redo')}
-            onDone={() => setFocus(null)}
-          />
-        )}
-      </KeyboardRoom>
-      <BlockMenu
-        blockIds={menu?.ids ?? null}
-        onClose={closeMenu}
-        instant={menuInstant}
-        onMoveTo={menu?.restore?.kind === 'select' ? () => setMoving(true) : undefined}
-        onReorder={!isWide ? startReorder : undefined}
-        onLink={openBlockLink}
-        onSelect={(id) => {
-          setFocus(null);
-          if (!isWide) setSelecting(true);
-          selectBlock(id, 'only');
-        }}
-      />
-      {Platform.OS === 'web' && isWide && <SelectionToolbar />}
+          {!!toast && (
+            <View
+              pointerEvents="none"
+              style={{ position: 'absolute', top: 12, alignSelf: 'center', backgroundColor: t.text, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 8 }}
+            >
+              <Text style={{ color: t.bg, fontSize: 14 }}>{toast}</Text>
+            </View>
+          )}
+          {showToolbar && focusedBlock && !selecting && (
+            <EditToolbar
+              onIndent={() => indent(focus!.id, 1)}
+              onOutdent={() => indent(focus!.id, -1)}
+              onToggleCheckbox={() => {
+                const b = getBlock(focus!.id)!;
+                if (isTextType(b.type)) updateBlock(focus!.id, { type: b.type === 'todo' ? 'text' : 'todo' });
+              }}
+              onToggleTask={() => {
+                const b = getBlock(focus!.id)!;
+                if (isTextType(b.type)) updateBlock(focus!.id, { type: b.type === 'task' ? 'text' : 'task' });
+              }}
+              onNewBelow={() => {
+                const b = getBlock(focus!.id)!;
+                setFocus(focusReq(addBlock(pageId, focus!.id, { indent: b.indent }), 0));
+              }}
+              onLink={(isTextType(focusedBlock.type) && focusedBlock.type !== 'code') || focusedBlock.type === 'table' ? () => openBlockLink(focus!.id) : undefined}
+              onMenu={() => setMenuFor(focus!.id)}
+              onUndo={() => runHistory('undo')}
+              onRedo={() => runHistory('redo')}
+              onDone={() => setFocus(null)}
+            />
+          )}
+        </KeyboardRoom>
+        <BlockMenu
+          blockIds={menu?.ids ?? null}
+          onClose={closeMenu}
+          instant={menuInstant}
+          onMoveTo={menu?.restore?.kind === 'select' ? () => setMoving(true) : undefined}
+          onReorder={!isWide ? startReorder : undefined}
+          onLink={openBlockLink}
+          onSelect={(id) => {
+            setFocus(null);
+            if (!isWide) setSelecting(true);
+            selectBlock(id, 'only');
+          }}
+        />
+        {Platform.OS === 'web' && isWide && <SelectionToolbar />}
+      </FloatProvider>
     </EditorContext.Provider>
   );
 }

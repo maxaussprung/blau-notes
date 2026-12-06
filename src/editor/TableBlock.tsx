@@ -19,7 +19,7 @@
  * column for the active cell) next to the add-row bar, inside the table's own space – it never
  * covers the block above. Phone: long-press a cell or the toolbar's ⋯ → block menu items.
  */
-import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
 import { useCell, useSliceRowIds } from 'tinybase/ui-react';
 import {
@@ -42,7 +42,6 @@ import { useKeepVisible } from './keepVisible';
 import { clearFormatTarget, type FormatAction, formatSelectionChanged, type FormatTarget, setFormatTarget } from './formatting';
 import { breakUndoStep } from './undo';
 import { LinkOption, linkOptions, LinkTarget, optionHref, PagePicker } from './LinkPicker';
-import { WebPortal } from './WebPortal';
 
 type CellPos = { r: string; c: string };
 type Caret = number | 'end';
@@ -142,7 +141,7 @@ const cellText = (header: boolean, t: Theme): TextStyle => ({
 type KeyInfo = { key: string; shift: boolean; mod: boolean; alt?: boolean; start: number; end: number; text: string };
 
 const Cell = memo(function Cell({
-  blockId, r, c, width, header, active, caret, n, tableRef, onKey, onSubmit, onPress, onLongPress, onFocusChange, onHover, onPasteGrid, onTrigger,
+  blockId, r, c, width, header, active, caret, n, tableRef, onView, onKey, onSubmit, onPress, onLongPress, onFocusChange, onHover, onPasteGrid, onTrigger,
 }: {
   blockId: string;
   r: string;
@@ -154,6 +153,8 @@ const Cell = memo(function Cell({
   n: number;
   /** The table's view (phone: shown with the edited cell, above the keyboard). */
   tableRef: React.RefObject<any>;
+  /** The cell's view came or went (the page picker floats under the active cell). */
+  onView: (pos: CellPos, view: any) => void;
   /** Returns true when the key was handled (default prevented). */
   onKey: (pos: CellPos, k: KeyInfo) => boolean;
   onSubmit: (pos: CellPos) => void;
@@ -325,7 +326,10 @@ const Cell = memo(function Cell({
 
   return (
     <Pressable
-      ref={cellRef}
+      ref={(v) => {
+        cellRef.current = v;
+        onView({ r, c }, v);
+      }}
       // Pointer events, not onHoverIn: a hovered Pressable ends its parents' hover (RNW "contain").
       {...({ onPointerEnter: () => onHover(pos) } as any)}
       {...webData({ tablecell: '' })}
@@ -449,9 +453,13 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
   const [trig, setTrig] = useState<(CellPos & Trigger) | null>(null);
   const [pickIndex, setPickIndex] = useState(0);
   const [dismissed, setDismissed] = useState('');
-  /** Where the picker goes: the table (web: measured) and the horizontal scroll (native). */
   const rootRef = useRef<any>(null);
-  const scrollX = useRef(0);
+  /** The cells' views: the page picker floats under the active cell. */
+  const cellViews = useRef<Record<string, any>>({});
+  const onCellView = useCallback((p: CellPos, v: any) => {
+    if (v) cellViews.current[`${p.r}:${p.c}`] = v;
+    else delete cellViews.current[`${p.r}:${p.c}`];
+  }, []);
 
   // The active cell: the one picked in the table, else (focus came from a neighbour block via ↑/↓)
   // the first cell or, coming from below, the last row's first cell. If its row/column was removed
@@ -482,19 +490,6 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
   const pickerOpen =
     !!trigOn && trigId !== dismissed &&
     (trigOn.kind === '[[' || pickOptions.some((o) => o.kind === 'page') || !trigOn.query.includes(' '));
-
-  // Web: the fixed picker follows the cell when the page scrolls or the window resizes.
-  const [, reposition] = useState(0);
-  useEffect(() => {
-    if (!pickerOpen || Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const on = () => reposition((n) => n + 1);
-    window.addEventListener('scroll', on, true);
-    window.addEventListener('resize', on);
-    return () => {
-      window.removeEventListener('scroll', on, true);
-      window.removeEventListener('resize', on);
-    };
-  }, [pickerOpen]);
 
   const onTrigger = (pos: CellPos, tr: Trigger | null) => {
     setTrig(tr ? { ...pos, ...tr } : null);
@@ -731,46 +726,16 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
     );
   }
 
-  // The picker opens under the active cell (clamped to the table's width; the grid may be scrolled).
-  // Web: fixed over the page in a portal – inside the block it would sit under the blocks below.
-  let picker: React.ReactNode = null;
-  if (pickerOpen && trigOn) {
-    const pickW = Math.min(360, width);
-    const list = <PagePicker options={pickOptions} active={pickIndex} onPick={pickPage} onHover={setPickIndex} />;
-    const root = rootRef.current as HTMLElement | null;
-    const cellEl = Platform.OS === 'web' && typeof document !== 'undefined'
-      ? (document.activeElement as HTMLElement | null)?.closest?.('[data-tablecell]')
-      : null;
-    if (Platform.OS === 'web') {
-      if (root?.getBoundingClientRect && cellEl && root.contains(cellEl)) {
-        const a = root.getBoundingClientRect();
-        const b = cellEl.getBoundingClientRect();
-        const left = Math.max(a.left, Math.min(b.left, a.left + width - pickW));
-        // Not enough room below and more above: open upwards.
-        const up = window.innerHeight - b.bottom < 240 && b.top > window.innerHeight - b.bottom;
-        picker = (
-          <WebPortal>
-            <View
-              // A click in the list must not blur the cell (that would end editing before the pick).
-              {...({ onMouseDown: (e: any) => e.preventDefault() } as any)}
-              style={{
-                position: 'fixed',
-                left,
-                width: pickW,
-                zIndex: 1000,
-                ...(up ? { bottom: window.innerHeight - b.top + 4 } : { top: b.bottom }),
-              } as any}
-            >
-              {list}
-            </View>
-          </WebPortal>
-        );
-      }
-    } else {
-      const left = Math.max(0, Math.min(cols.indexOf(trigOn.c) * colW - scrollX.current, width - pickW));
-      picker = <View style={{ marginLeft: left, width: pickW }}>{list}</View>;
-    }
-  }
+  // The picker floats under the active cell (./Floating), over the blocks below.
+  const picker = pickerOpen && trigOn && (
+    <PagePicker
+      options={pickOptions}
+      active={pickIndex}
+      onPick={pickPage}
+      onHover={setPickIndex}
+      anchor={() => cellViews.current[`${trigOn.r}:${trigOn.c}`] ?? rootRef.current}
+    />
+  );
 
   const toolbar = showControls && (
     <View
@@ -802,8 +767,6 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
         horizontal
         keyboardShouldPersistTaps="handled"
         showsHorizontalScrollIndicator={gridW + BAR > width}
-        onScroll={(e) => (scrollX.current = e.nativeEvent.contentOffset.x)}
-        scrollEventThrottle={32}
       >
         <View style={{ flexDirection: 'row' }}>
           <View style={{ borderTopWidth: HAIR, borderLeftWidth: HAIR, borderColor: t.border }}>
@@ -821,6 +784,7 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
                     caret={active?.caret ?? 0}
                     n={active?.r === r && active?.c === c ? active.n : 0}
                     tableRef={rootRef}
+                    onView={onCellView}
                     onKey={onKey}
                     onSubmit={onSubmit}
                     onPress={(p) => go(p.r, p.c, 'end')}
