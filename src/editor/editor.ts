@@ -22,7 +22,8 @@ export const focusReq = (id: string, caret: number | 'end', cell?: { r: string; 
 
 /**
  * Keyboard "Move up / down" (⌘/Ctrl+Shift+↑/↓, Alt+Shift+↑/↓): the blocks (with the blocks indented under
- * them) move past the block above / below. Returns false when they're already at the top / bottom.
+ * them) move past the block above / below – together with that block's own indented blocks, so they never land
+ * between a block and its children. Returns false when they're already at the top / bottom.
  */
 export function moveBlocksBy(ids: string[], dir: -1 | 1): boolean {
   const first = getBlock(ids[0] ?? '');
@@ -34,10 +35,16 @@ export function moveBlocksBy(ids: string[], dir: -1 | 1): boolean {
   if (i0 < 0 || iN < 0) return false;
   if (dir < 0) {
     if (i0 === 0) return false;
-    moveGroup(group, all[i0 - 1]);
+    // Before the start of the group the row above belongs to: the nearest block above that isn't indented deeper.
+    const indent = getBlock(group[0])?.indent ?? 0;
+    let j = i0 - 1;
+    while (j > 0 && (getBlock(all[j])?.indent ?? 0) > indent) j--;
+    moveGroup(group, all[j]);
   } else {
     if (iN >= all.length - 1) return false;
-    moveGroup(group, all[iN + 2] ?? null);
+    // After the block below and everything indented under it.
+    const below = blockGroup(all[iN + 1]).length;
+    moveGroup(group, all[iN + 1 + below] ?? null);
   }
   return true;
 }

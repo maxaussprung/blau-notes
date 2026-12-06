@@ -33,7 +33,21 @@
 
 - `server/` – self-hosted sync server (Node, TinyBase WsServer + SQLite). One isolated store per user, access keys,
   serves the web build. Deploy with Docker + Caddy: see [deploy.md](deploy.md).
-- `src/data/sync.ts` – client side of sync; settings live in a device-local store (`src/data/local.ts`).
+- `src/data/sync.ts` – client side of sync; settings live in a device-local store (`src/data/local.ts`). After
+  each (re)connect it exchanges everything (load, then save); if that fails the status turns offline ("Can't reach
+  … – retrying") and it reconnects, so it never stays on "Syncing…".
+- First run (`src/data/firstRun.ts`, `npm run test:firstrun`): a new device seeds a welcome space and is `pristine`
+  (device-local) until its first **local** edit – told apart from merged-in changes by the HLC stamp, like undo;
+  tree repairs don't count. After the first successful sync, a still-pristine device whose account brought other
+  spaces moves the welcome space to the Trash (not deleted for good). The flag is read at that moment, so editing
+  the welcome space while sync is still connecting keeps it.
+
+## Startup
+
+- `startPersistence()` rejects when the saved notes can't be read or nothing can be written (TinyBase only reports
+  load errors, so `persist.web.ts` collects them; a brand-new, empty database is not an error). The app then shows
+  "Your notes couldn't be opened" with Try again – no welcome space, no sync, no editor, so nothing is saved over
+  the notes.
 
 ## Known limits
 

@@ -22,7 +22,9 @@ How Blau Notes is organised and what each feature does. Keys are listed in full 
 ## Blocks
 
 Text, H1–H3, bulleted/numbered lists, checkbox, **to-do**, quote, code, divider, image (drag the right edge to
-resize), table, sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile toolbar).
+resize), table, sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile toolbar). Move up / down (block
+menu, ⌘/Ctrl+Shift or Alt+Shift + ↑/↓) takes a block's indented blocks along and steps past the neighbouring block
+together with its own indented blocks – never between a block and its children.
 
 A code block can have a **language** – Plain text, HTML, CSS, JavaScript, TypeScript, XML or Java – picked from the
 label in its top-right corner (desktop: on hover or while editing; phone: while editing, faint otherwise), from the
@@ -94,6 +96,8 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
 
 - Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder (iOS: Files app →
   Blau Notes → Backups, on by default; desktop/Chromium: switch it on, then choose a folder). Keeps the last 30.
+  Checked a few seconds after start, whenever the window or tab is shown again and once an hour, so an app left open
+  for days still backs up once a day.
 - "Backup due" (Settings row in the sidebar) only shows while daily backups are switched on.
 - A backup is a `.zip` holding one `blau-notes-backup.json` (the same JSON format as before); older plain `.json`
   backups still import.

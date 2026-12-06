@@ -1,10 +1,11 @@
 import { router, Slot, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider, useValue } from 'tinybase/ui-react';
-import { addSubpage, ensureSpaceColors, isPageAlive, liveSpaceIds, repairTree, seedIfEmpty } from '@/data/model';
+import { seedFirstRun, watchFirstEdit } from '@/data/firstRun';
+import { addSubpage, ensureSpaceColors, isPageAlive, liveSpaceIds, repairTree } from '@/data/model';
 import { startPersistence } from '@/data/persist';
 import { indexes, store } from '@/data/store';
 import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
@@ -18,6 +19,7 @@ import { installErrorBuffer } from '@/lib/appInfo';
 import { checkForUpdate } from '@/lib/updater';
 import { FeedbackModal } from '@/ui/FeedbackModal';
 import { ShortcutsModal } from '@/ui/ShortcutsModal';
+import { Button } from '@/ui/primitives';
 import { ShellContext } from '@/ui/shell';
 import { Sidebar } from '@/ui/Sidebar';
 import { UpdateBanner } from '@/ui/UpdateBanner';
@@ -33,47 +35,60 @@ installDesktopFeel();
 // Last few errors (in memory only) for "Include app info" in feedback.
 installErrorBuffer();
 
+type Load = 'loading' | 'ready' | 'failed';
+
 export default function RootLayout() {
-  const [ready, setReady] = useState(false);
+  const [load, setLoad] = useState<Load>('loading');
+  // Bumped by "Try again" on the error screen: loads again.
+  const [attempt, setAttempt] = useState(0);
   const t = useTheme();
 
   useEffect(() => {
+    let cancelled = false;
     let persister: { destroy: () => unknown } | undefined;
+    let stopWatching: (() => void) | undefined;
     startPersistence()
       .then((p) => {
+        if (cancelled) return void p.destroy();
         persister = p;
-        const seeded = seedIfEmpty();
-        if (seeded) localStore.setValues({ ...localStore.getValues(), pristine: true, seedSpaceId: seeded });
+        seedFirstRun();
         ensureSpaceColors();
         repairTree(); // leftovers of merges (sync, backup import) from older versions
-        // First open of the day: back up (after sync had a moment to bring in other devices' changes).
-        setTimeout(() => runDailyBackup().catch(() => {}), 4000);
-        // The first real edit makes this device's data worth keeping.
-        store.addDidFinishTransactionListener(() => {
-          if (!localStore.getValue('pristine')) return;
-          const [changedCells] = store.getTransactionChanges();
-          if (Object.keys(changedCells).length) localStore.setValue('pristine', false);
-        });
+        // The first edit made on this device makes its data worth keeping (src/data/firstRun.ts).
+        stopWatching = watchFirstEdit();
+        setLoad('ready');
       })
       .catch((e) => {
+        if (cancelled) return;
+        // Nothing would be saved: don't seed, sync or show the editor – say so and offer to try again.
         console.error('Failed to load notes', e);
-        seedIfEmpty();
-      })
-      .finally(() => setReady(true));
+        setLoad('failed');
+      });
     return () => {
+      cancelled = true;
+      stopWatching?.();
       persister?.destroy();
     };
-  }, []);
+  }, [attempt]);
+
+  useDailyBackups(load === 'ready');
 
   return (
     <SafeAreaProvider>
       <StatusBar style="auto" />
       <Provider store={store} indexes={indexes} storesById={{ [LOCAL]: localStore, [STATUS]: statusStore }}>
-        {ready ? (
+        {load === 'ready' ? (
           <>
             <SyncManager />
             <Shell />
           </>
+        ) : load === 'failed' ? (
+          <LoadFailed
+            onRetry={() => {
+              setLoad('loading');
+              setAttempt((n) => n + 1);
+            }}
+          />
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.bg }}>
             <ActivityIndicator color={t.muted} />
@@ -82,6 +97,60 @@ export default function RootLayout() {
       </Provider>
     </SafeAreaProvider>
   );
+}
+
+/** Shown instead of the app when the saved notes couldn't be opened; nothing was changed or saved. */
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  const t = useTheme();
+  return (
+    <View role="alert" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: t.bg }}>
+      <View style={{ maxWidth: 420, width: '100%', gap: 12 }}>
+        <Text role="heading" aria-level={1} style={{ color: t.text, fontSize: 22, fontWeight: '700' }}>
+          Your notes couldn’t be opened
+        </Text>
+        <Text style={{ color: t.muted, fontSize: 15, lineHeight: 22 }}>
+          Blau Notes couldn’t read the notes stored on this device, so it hasn’t opened them and nothing was changed.
+          Close other Blau Notes windows or tabs, then try again.
+        </Text>
+        <View style={{ flexDirection: 'row', marginTop: 8 }}>
+          <Button label="Try again" kind="primary" onPress={onRetry} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** How often an open app checks whether today's backup is still due. */
+const BACKUP_CHECK_MS = 60 * 60 * 1000;
+
+/**
+ * Daily backup: a few seconds after start (sync gets a moment to bring in other devices' changes), then whenever
+ * the window or tab is shown again and once an hour – an app left open for days still backs up every day.
+ * runDailyBackup() does nothing once today's backup exists.
+ */
+function useDailyBackups(ready: boolean) {
+  useEffect(() => {
+    if (!ready) return;
+    const run = () => void runDailyBackup().catch(() => {});
+    const first = setTimeout(run, 4000);
+    const hourly = setInterval(run, BACKUP_CHECK_MS);
+    let stopVisible = () => {};
+    if (Platform.OS === 'web') {
+      if (typeof document !== 'undefined') {
+        const onVisible = () => document.visibilityState === 'visible' && run();
+        document.addEventListener('visibilitychange', onVisible);
+        stopVisible = () => document.removeEventListener('visibilitychange', onVisible);
+      }
+    } else {
+      const sub = AppState.addEventListener('change', (state) => state === 'active' && run());
+      stopVisible = () => sub.remove();
+    }
+    return () => {
+      clearTimeout(first);
+      clearInterval(hourly);
+      stopVisible();
+    };
+  }, [ready]);
 }
 
 /** Starts/stops sync whenever the sync settings change. */
