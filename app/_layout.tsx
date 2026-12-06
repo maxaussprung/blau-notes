@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider, useValue } from 'tinybase/ui-react';
+import { seedFirstRun, watchFirstEdit } from '@/data/firstRun';
 import { addSubpage, ensureSpaceColors, isPageAlive, liveSpaceIds, repairTree, seedIfEmpty } from '@/data/model';
 import { startPersistence } from '@/data/persist';
 import { indexes, store } from '@/data/store';
@@ -39,21 +40,17 @@ export default function RootLayout() {
 
   useEffect(() => {
     let persister: { destroy: () => unknown } | undefined;
+    let stopWatching: (() => void) | undefined;
     startPersistence()
       .then((p) => {
         persister = p;
-        const seeded = seedIfEmpty();
-        if (seeded) localStore.setValues({ ...localStore.getValues(), pristine: true, seedSpaceId: seeded });
+        seedFirstRun();
         ensureSpaceColors();
         repairTree(); // leftovers of merges (sync, backup import) from older versions
         // First open of the day: back up (after sync had a moment to bring in other devices' changes).
         setTimeout(() => runDailyBackup().catch(() => {}), 4000);
-        // The first real edit makes this device's data worth keeping.
-        store.addDidFinishTransactionListener(() => {
-          if (!localStore.getValue('pristine')) return;
-          const [changedCells] = store.getTransactionChanges();
-          if (Object.keys(changedCells).length) localStore.setValue('pristine', false);
-        });
+        // The first edit made on this device makes its data worth keeping (src/data/firstRun.ts).
+        stopWatching = watchFirstEdit();
       })
       .catch((e) => {
         console.error('Failed to load notes', e);
@@ -61,6 +58,7 @@ export default function RootLayout() {
       })
       .finally(() => setReady(true));
     return () => {
+      stopWatching?.();
       persister?.destroy();
     };
   }, []);

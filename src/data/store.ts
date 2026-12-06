@@ -22,7 +22,7 @@
  *             feedback in the app. No longer written; leftovers are listed in the Feedback dialog
  *             (src/data/legacyFeedback.ts) until sent to GitHub or removed.
  */
-import { createIndexes, createMergeableStore, getUniqueId } from 'tinybase';
+import { createIndexes, createMergeableStore, getHlcFunctions, getUniqueId } from 'tinybase';
 import { compareOrderKeys, orderKey } from './order';
 
 /**
@@ -33,6 +33,30 @@ export const STORE_UNIQUE_ID = getUniqueId();
 export const store = createMergeableStore(STORE_UNIQUE_ID);
 export const indexes = createIndexes(store);
 
+const [, , , decodeHlc, , , getClientId] = getHlcFunctions(STORE_UNIQUE_ID);
+const OWN_CLIENT = getClientId();
+
+/**
+ * Inside a did-finish-transaction listener: the "table\0row\0cell" keys whose stamp in this transaction was made
+ * here (written by this session), as opposed to changes merged in from storage, another tab or sync.
+ */
+export function localCells(): Set<string> {
+  const out = new Set<string>();
+  const [[tables]] = store.getTransactionMergeableChanges();
+  for (const [t, [rows]] of Object.entries(tables ?? {})) {
+    for (const [r, [cells]] of Object.entries(rows ?? {})) {
+      for (const [c, [, hlc]] of Object.entries(cells ?? {})) {
+        if (hlc && decodeHlc(hlc)[2] === OWN_CLIENT) out.add(`${t}\u0000${r}\u0000${c}`);
+      }
+    }
+  }
+  return out;
+}
+
+let housekeeping = 0;
+/** Inside a did-finish-transaction listener: the transaction is a withoutUndo() one (repair), not an edit. */
+export const isHousekeeping = () => housekeeping > 0;
+
 /**
  * Housekeeping writes (tree repair after sync/import) aren't the person's edits, so undo must skip them.
  * Marks the transaction that is running – or the next one to finish – as not undoable; undo.ts clears it.
@@ -41,9 +65,14 @@ export const undoSkip = { next: false };
 export function withoutUndo<T>(fn: () => T): T {
   undoSkip.next = true;
   let out!: T;
-  store.transaction(() => {
-    out = fn();
-  });
+  housekeeping++;
+  try {
+    store.transaction(() => {
+      out = fn();
+    });
+  } finally {
+    housekeeping--;
+  }
   return out;
 }
 

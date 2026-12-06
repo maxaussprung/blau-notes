@@ -4,7 +4,8 @@
  */
 import ReconnectingWebSocket from 'reconnecting-websocket';
 import { createWsSynchronizer } from 'tinybase/synchronizers/synchronizer-ws-client';
-import { deleteSpaceForever, liveSpaceIds, repairTree, treeNeedsRepair } from './model';
+import { dropPristineSeed } from './firstRun';
+import { repairTree, treeNeedsRepair } from './model';
 import { localStore, setSyncStatus } from './local';
 import { store } from './store';
 
@@ -68,17 +69,6 @@ export function syncUrl(c: SyncConfig): string | null {
   return base && `${base}/u/${encodeURIComponent(c.user)}?key=${encodeURIComponent(c.key)}`;
 }
 
-/**
- * A fresh device seeds a welcome space. When it first connects to an account that already has
- * notes, that untouched welcome space is removed so it doesn't show up on every device.
- */
-function dropPristineSeed(wasPristine: boolean) {
-  const seedSpaceId = String(localStore.getValue('seedSpaceId') ?? '');
-  if (!wasPristine || !seedSpaceId) return;
-  const others = liveSpaceIds().filter((id) => id !== seedSpaceId);
-  if (others.length > 0) deleteSpaceForever(seedSpaceId);
-}
-
 /** How long a connection attempt may take before the status says the server can't be reached. */
 const CONNECT_TIMEOUT_MS = 8000;
 
@@ -127,7 +117,6 @@ export function startSync(c: SyncConfig): () => void {
   }
   const host = url.replace(/^wss?:\/\//, '').split('/')[0];
   setSyncStatus('connecting');
-  const wasPristine = !!localStore.getValue('pristine');
 
   const ws = new ReconnectingWebSocket(url, [], {
     minReconnectionDelay: 1000,
@@ -162,7 +151,8 @@ export function startSync(c: SyncConfig): () => void {
         repairTree();
         if (first) {
           first = false;
-          dropPristineSeed(wasPristine);
+          // A fresh device's untouched welcome space makes way for the account's notes (src/data/firstRun.ts).
+          dropPristineSeed();
         }
         setSyncStatus('synced');
       })

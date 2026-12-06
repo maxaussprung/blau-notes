@@ -10,8 +10,8 @@
  * Steps: typing in one field coalesces per word (and breaks after a short pause); transactions in
  * the same tick (e.g. an update followed by an insert) form one step.
  */
-import { getHlcFunctions, type CellOrUndefined as Cell } from 'tinybase';
-import { store, STORE_UNIQUE_ID, undoSkip } from '@/data/store';
+import type { CellOrUndefined as Cell } from 'tinybase';
+import { localCells, store, undoSkip } from '@/data/store';
 
 type Change = { t: string; r: string; c: string; old: Cell; new: Cell };
 type Typing = { key: string; mode: 'ins' | 'del'; space: boolean };
@@ -101,23 +101,6 @@ function record(changes: Map<string, Change>) {
   barrier = false;
   undoStack.push({ changes, at: now, typing, focus: focusSource() });
   if (undoStack.length > MAX_STEPS) undoStack.shift();
-}
-
-const [, , , decodeHlc, , , getClientId] = getHlcFunctions(STORE_UNIQUE_ID);
-const OWN_CLIENT = getClientId();
-
-/** Table/row/cell ids whose stamp in this transaction was made here (not merged in). */
-function localCells(): Set<string> {
-  const out = new Set<string>();
-  const [[tables]] = store.getTransactionMergeableChanges();
-  for (const [t, [rows]] of Object.entries(tables ?? {})) {
-    for (const [r, [cells]] of Object.entries(rows ?? {})) {
-      for (const [c, [, hlc]] of Object.entries(cells ?? {})) {
-        if (hlc && decodeHlc(hlc)[2] === OWN_CLIENT) out.add(`${t}\u0000${r}\u0000${c}`);
-      }
-    }
-  }
-  return out;
 }
 
 /** Start a new step with the next change (e.g. after keeping the text typed before a Markdown shortcut). */
