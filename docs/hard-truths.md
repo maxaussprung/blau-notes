@@ -32,8 +32,9 @@ true, strike it through and say what replaced it – don't delete it.
 ## Releases
 
 - **2026-12-06 – Whatever is on `main` reaches installed desktop apps within a day, without a human looking at
-  it.** The only gate is the checks run before a push. A bad push is fixed by pushing a fix, not by pulling a
-  release.
+  it.** ~~The only gate is the checks run before a push.~~ Since 2026-12-06 the release itself runs typecheck,
+  lint, the unit checks and the browser tests first and releases nothing when one fails – but nobody looks at
+  the app before it ships. A bad push is fixed by pushing a fix, not by pulling a release.
 - **2026-12-06 – The "nightly" release runs around 12:00 UTC, not at night.** It is scheduled for 03:17 UTC, but
   GitHub started the runs of 5 and 6 December at about 12:00 UTC. It does run every day; the time is not ours to
   control.

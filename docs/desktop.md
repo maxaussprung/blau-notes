@@ -37,15 +37,20 @@ mise run desktop:build  # release build → src-tauri/target/release/bundle/
 ## Releasing a version
 
 Releases happen by themselves (`.github/workflows/desktop.yml`): every night (03:17 UTC) GitHub Actions checks
-whether `main` has new commits since the last version tag. If not, nothing happens. If so, it tags the next patch
-version (`v0.1.3` → `v0.1.4`), builds installers for macOS (universal), Windows and Linux, signs them for the updater
-and publishes the release – at most one per day (free runners: the repo is public). The release stays a draft until
-all three builds succeed, so a failed build never reaches anyone.
+whether `main` has new commits since the last version tag. If not, nothing happens. If so, it first runs the checks
+on that commit – typecheck, lint, the unit checks (`test:*` except the slow `test:model`, including `test:server`)
+and the browser tests. Only when they pass does it tag the next patch version (`v0.1.3` → `v0.1.4`), build
+installers for macOS (universal), Windows and Linux, sign them for the updater and publish the release – at most
+one per day (free runners: the repo is public). A failed check leaves no tag and no draft release behind, so the
+next night simply tries again. The release stays a draft until all three builds succeed, so a failed build never
+reaches anyone.
 
-- Bigger step: push a tag yourself, e.g. `git tag v0.2.0 && git push origin v0.2.0` – it's built and published the
-  same way, and the nightly versions continue from it (`v0.2.1`, …).
-- Right now: Actions → **Desktop release** → **Run workflow** (the same check as the nightly run: it releases only
-  when there are new commits since the last tag).
+- Bigger step: push a tag yourself, e.g. `git tag v0.2.0 && git push origin v0.2.0` – the same checks run, then it's
+  built and published the same way, and the nightly versions continue from it (`v0.2.1`, …). If the checks fail,
+  nothing is built or released, but your tag stays: fix `main` and the next night releases `v0.2.1`, or delete the
+  tag and push it again on the fixed commit.
+- Right now: Actions → **Desktop release** → **Run workflow** (the same as the nightly run: it releases only when
+  there are new commits since the last tag, and only after the checks pass).
 - The version comes from the tag; `package.json` / `app.json` are set from it during the build, so the `version` in
   the repo is only the starting point.
 
