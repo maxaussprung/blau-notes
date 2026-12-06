@@ -96,6 +96,8 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
 
 - Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder (iOS: Files app →
   Blau Notes → Backups, on by default; desktop/Chromium: switch it on, then choose a folder). Keeps the last 30.
+  Checked a few seconds after start, whenever the window or tab is shown again and once an hour, so an app left open
+  for days still backs up once a day.
 - "Backup due" (Settings row in the sidebar) only shows while daily backups are switched on.
 - A backup is a `.zip` holding one `blau-notes-backup.json` (the same JSON format as before); older plain `.json`
   backups still import.

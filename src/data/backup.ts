@@ -272,7 +272,18 @@ export function autoBackupOn(value: unknown = localStore.getValue('autoBackup'))
   return value === undefined ? io.folderKind === 'fixed' : value === true;
 }
 
-export async function runDailyBackup() {
+let dailyRun: Promise<void> | null = null;
+
+/** Today's automatic backup, if it is on and still due. Called at start, hourly and when the app is shown again. */
+export function runDailyBackup(): Promise<void> {
+  // A check that overlaps one still running (e.g. the window shown while the hourly one writes) joins it.
+  dailyRun ??= dailyBackup().finally(() => {
+    dailyRun = null;
+  });
+  return dailyRun;
+}
+
+async function dailyBackup() {
   if (!autoBackupOn()) return;
   if (localStore.getValue('lastAutoDay') === dayKey()) return;
   if (store.getRowCount('blocks') === 0) return;

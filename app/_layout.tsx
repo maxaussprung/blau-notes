@@ -1,7 +1,7 @@
 import { router, Slot, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider, useValue } from 'tinybase/ui-react';
 import { seedFirstRun, watchFirstEdit } from '@/data/firstRun';
@@ -54,8 +54,6 @@ export default function RootLayout() {
         seedFirstRun();
         ensureSpaceColors();
         repairTree(); // leftovers of merges (sync, backup import) from older versions
-        // First open of the day: back up (after sync had a moment to bring in other devices' changes).
-        setTimeout(() => runDailyBackup().catch(() => {}), 4000);
         // The first edit made on this device makes its data worth keeping (src/data/firstRun.ts).
         stopWatching = watchFirstEdit();
         setLoad('ready');
@@ -72,6 +70,8 @@ export default function RootLayout() {
       persister?.destroy();
     };
   }, [attempt]);
+
+  useDailyBackups(load === 'ready');
 
   return (
     <SafeAreaProvider>
@@ -118,6 +118,39 @@ function LoadFailed({ onRetry }: { onRetry: () => void }) {
       </View>
     </View>
   );
+}
+
+/** How often an open app checks whether today's backup is still due. */
+const BACKUP_CHECK_MS = 60 * 60 * 1000;
+
+/**
+ * Daily backup: a few seconds after start (sync gets a moment to bring in other devices' changes), then whenever
+ * the window or tab is shown again and once an hour – an app left open for days still backs up every day.
+ * runDailyBackup() does nothing once today's backup exists.
+ */
+function useDailyBackups(ready: boolean) {
+  useEffect(() => {
+    if (!ready) return;
+    const run = () => void runDailyBackup().catch(() => {});
+    const first = setTimeout(run, 4000);
+    const hourly = setInterval(run, BACKUP_CHECK_MS);
+    let stopVisible = () => {};
+    if (Platform.OS === 'web') {
+      if (typeof document !== 'undefined') {
+        const onVisible = () => document.visibilityState === 'visible' && run();
+        document.addEventListener('visibilitychange', onVisible);
+        stopVisible = () => document.removeEventListener('visibilitychange', onVisible);
+      }
+    } else {
+      const sub = AppState.addEventListener('change', (state) => state === 'active' && run());
+      stopVisible = () => sub.remove();
+    }
+    return () => {
+      clearTimeout(first);
+      clearInterval(hourly);
+      stopVisible();
+    };
+  }, [ready]);
 }
 
 /** Starts/stops sync whenever the sync settings change. */
