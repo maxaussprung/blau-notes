@@ -49,6 +49,8 @@ More in [docs/development.md](docs/development.md).
   signing key, old-name identifiers.
 - [docs/architecture.md](docs/architecture.md) – code layout, data store, sync, known limits and roadmap hooks.
 - [docs/deploy.md](docs/deploy.md) – running your own sync server with Docker + Caddy.
+- [docs/hard-truths.md](docs/hard-truths.md) – what is parked, what is not tested and what the project knowingly
+  lives with.
 
 ## License
 

@@ -83,6 +83,13 @@ Refuse or ask, even when an issue requests it:
 - No plugin system, theme editor or settings for things a good default can decide.
 - No second way to do the same thing unless phone and desktop really need different ones.
 
+### Hard truths
+
+Scope and reality – what is parked, what is not tested, what we knowingly live with – are kept in
+`docs/hard-truths.md`. Read it before planning or reporting; add an entry in the same commit whenever Max parks or
+narrows something ("ignore X for now"), or when a limit turns out to be real. Currently: the native phone app is
+parked, and changes are verified in the browser at phone width and desktop width only (no simulator, no Android).
+
 ### Decisions
 
 One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (source)`. Add a line in the same commit
