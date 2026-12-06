@@ -126,25 +126,45 @@ const TYPES = {
 };
 
 function sendFile(res, path, immutable) {
-  res.writeHead(200, {
-    'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream',
-    'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
-    'X-Content-Type-Options': 'nosniff',
+  const stream = createReadStream(path);
+  // A file that vanished or can't be read must not take the process down.
+  stream.on('error', (err) => {
+    console.warn(`Could not read ${path}: ${err.code ?? err.message}`);
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('Could not read file');
+    } else res.destroy();
   });
-  createReadStream(path).pipe(res);
+  stream.once('open', () => {
+    res.writeHead(200, {
+      'Content-Type': TYPES[extname(path)] ?? 'application/octet-stream',
+      'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    stream.pipe(res);
+  });
+  res.on('close', () => stream.destroy());
 }
 
-const server = createServer((req, res) => {
+function plain(res, status, text) {
+  res.writeHead(status, { 'Content-Type': 'text/plain' });
+  res.end(text);
+}
+
+function handleRequest(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
-  if (url.pathname === '/healthz') {
-    res.writeHead(200, { 'Content-Type': 'text/plain' });
-    return res.end('ok');
-  }
+  if (url.pathname === '/healthz') return plain(res, 200, 'ok');
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405);
     return res.end();
   }
-  const rel = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    return plain(res, 400, 'Bad request'); // malformed %-escape, e.g. GET /%
+  }
+  const rel = normalize(pathname).replace(/^([/\\])+/, '');
   const file = resolve(WEB_DIR, rel);
   if (file.startsWith(WEB_DIR) && existsSync(file) && statSync(file).isFile()) {
     return sendFile(res, file, rel.startsWith('_expo/static/'));
@@ -152,8 +172,18 @@ const server = createServer((req, res) => {
   // Single-page app: every other route renders index.html.
   const index = join(WEB_DIR, 'index.html');
   if (existsSync(index)) return sendFile(res, index, false);
-  res.writeHead(404, { 'Content-Type': 'text/plain' });
-  res.end('Web app not built. Run: npx expo export --platform web');
+  plain(res, 404, 'Web app not built. Run: npx expo export --platform web');
+}
+
+// No single request may take the server (and everyone's sync) down.
+const server = createServer((req, res) => {
+  try {
+    handleRequest(req, res);
+  } catch (err) {
+    console.error(`Request ${req.method} ${req.url} failed:`, err);
+    if (!res.headersSent) plain(res, 500, 'Internal error');
+    else res.destroy();
+  }
 });
 
 const wsServer = createWsServer(new WebSocketServer({ server, maxPayload: 32 * 1024 * 1024 }), {
@@ -174,7 +204,7 @@ const wsServer = createWsServer(new WebSocketServer({ server, maxPayload: 32 * 1
 
 server.listen(PORT, () => {
   const users = Object.keys(loadUsers());
-  console.log(`Blau Notes server on :${PORT} · data ${DATA_DIR} · web ${WEB_DIR}`);
+  console.log(`Blau Notes server on :${server.address().port} · data ${DATA_DIR} · web ${WEB_DIR}`);
   if (!users.length) console.log('No users yet. Create one with: node index.mjs add-user <name>');
 });
 

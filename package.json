@@ -57,7 +57,8 @@
     "test:model": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-model.ts",
     "lint": "expo lint",
     "test:undo": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-undo.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:server": "node server/test.mjs"
   },
   "private": true,
   "license": "AGPL-3.0-or-later"

@@ -21,7 +21,9 @@ The desktop app (Tauri) needs a few more system pieces: see [desktop.md](desktop
 ## Tests
 
 The logic checks run in Node: `npm run test:model`, `test:undo`, `test:keys`, `test:links`, `test:markdown`,
-`test:linkcolors`, `test:paste`, `test:tables`, `test:backup`, `test:code`.
+`test:linkcolors`, `test:paste`, `test:tables`, `test:backup`, `test:code`. `npm run test:server` starts the sync
+server (`server/`, needs `cd server && npm ci` once) on a free port with a temporary data folder and checks that
+bad requests are refused without taking it down.
 
 Browser end-to-end tests ([Playwright](https://playwright.dev), Chromium, specs in `e2e/`) drive the web build:
 
