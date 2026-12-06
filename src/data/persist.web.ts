@@ -62,16 +62,41 @@ export function saveNow(): Promise<void> {
   return flushAllNow();
 }
 
+/**
+ * Starts loading and saving. Rejects when the saved notes can't be read or nothing can be written (storage
+ * blocked, broken or full): the app must then not start as if it were empty, or the welcome space would be
+ * saved over the notes.
+ */
 export async function startPersistence() {
+  // TinyBase doesn't throw when a load fails: it reports the error here and carries on with an empty store.
+  let starting = true;
+  let failure: unknown;
+  const onIgnoredError = (e: unknown) => {
+    // A brand-new database has no object stores yet: that's "nothing saved yet", not a failure.
+    if (starting && (e as { name?: string } | null)?.name !== 'NotFoundError') failure ??= e;
+  };
   // Database names predate the Blau Notes name; changing them would orphan everyone's notes.
-  const persister = createIndexedDbPersister(store, 'notes-app');
-  const localPersister = createIndexedDbPersister(localStore, 'notes-app-local');
-  // Load (and keep picking up other tabs' writes), then save on every change.
-  await persister.startAutoLoad();
-  await localPersister.startAutoLoad();
-  const savers = [coalescingSaver(store, persister), coalescingSaver(localStore, localPersister)];
+  const persister = createIndexedDbPersister(store, 'notes-app', undefined, onIgnoredError);
+  const localPersister = createIndexedDbPersister(localStore, 'notes-app-local', undefined, onIgnoredError);
+  const savers: ReturnType<typeof coalescingSaver>[] = [];
   const flushAll = () => Promise.all(savers.map((s) => s.flush())).then(() => {});
-  await flushAll();
+  try {
+    if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is not available');
+    // Load (and keep picking up other tabs' writes), then save on every change.
+    await persister.startAutoLoad();
+    await localPersister.startAutoLoad();
+    if (failure) throw failure;
+    savers.push(coalescingSaver(store, persister), coalescingSaver(localStore, localPersister));
+    await flushAll();
+    if (failure) throw failure;
+  } catch (e) {
+    savers.forEach((s) => s.destroy());
+    persister.destroy();
+    localPersister.destroy();
+    throw e;
+  } finally {
+    starting = false;
+  }
   flushAllNow = flushAll;
 
   // Leaving the page (reload, tab close, app switch on phones): write right away. A write started

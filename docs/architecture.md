@@ -42,6 +42,13 @@
   spaces moves the welcome space to the Trash (not deleted for good). The flag is read at that moment, so editing
   the welcome space while sync is still connecting keeps it.
 
+## Startup
+
+- `startPersistence()` rejects when the saved notes can't be read or nothing can be written (TinyBase only reports
+  load errors, so `persist.web.ts` collects them; a brand-new, empty database is not an error). The app then shows
+  "Your notes couldn't be opened" with Try again – no welcome space, no sync, no editor, so nothing is saved over
+  the notes.
+
 ## Known limits
 
 - **Phone, the instant after Return or a tap on another block** (the keyboard is still moving to the new block, well
