@@ -37,6 +37,23 @@ test('Shift+Enter keeps one block; Enter splits at the caret; ⌘/Ctrl+Z undoes'
   await expect.poll(() => blockTexts(page)).toHaveLength(before + 1);
 });
 
+test('⌘/Ctrl+Shift+↓/↑ moves a block past a whole group, never between a block and its children', async ({ page }) => {
+  const todo = 'Checkboxes stay on their page';
+  const parent = 'Press Tab / Shift+Tab (or the toolbar on mobile) to indent';
+  const child = 'Like this';
+  const around = async () => {
+    const texts = await blockTexts(page);
+    const i = texts.indexOf(parent);
+    return texts.slice(i - 1, i + 2);
+  };
+  expect(await around()).toEqual([todo, parent, child]);
+  await page.getByText(todo).click();
+  await page.keyboard.press('ControlOrMeta+Shift+ArrowDown');
+  await expect.poll(() => blockTexts(page).then((t) => t.slice(t.indexOf(parent), t.indexOf(parent) + 3))).toEqual([parent, child, todo]);
+  await page.keyboard.press('ControlOrMeta+Shift+ArrowUp');
+  await expect.poll(around).toEqual([todo, parent, child]);
+});
+
 test('the first edit after a reload can be undone', async ({ page }) => {
   await page.reload();
   await expect(page.getByText('Welcome 👋')).toBeVisible();

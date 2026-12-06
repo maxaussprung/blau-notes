@@ -179,6 +179,30 @@ async function assertions() {
     M.moveGroup(g, M.liveBlockIds(Q)[0]);
     eq('moveGroup to top', texts(Q).slice(0, 3), g.map((id) => cell('blocks', id, 'text')));
   }
+  // Move up / down (⌘/Ctrl+Shift+↑/↓) past a block with indented children: never between a block and its children.
+  {
+    const { rootPageId: Q } = M.createSpace('moves');
+    const shape = () => M.liveBlockIds(Q).map((id) => `${cell('blocks', id, 'text')}${cell('blocks', id, 'indent') ? `:${cell('blocks', id, 'indent')}` : ''}`);
+    const add = (text: string, indent = 0) => M.addBlock(Q, M.liveBlockIds(Q).at(-1), { text, indent });
+    const a = add('A');
+    const b = add('B');
+    add('B1', 1);
+    eq('move down past a block with children: after its children', [E.moveBlocksBy([a], 1), shape()], [true, ['B', 'B1:1', 'A']]);
+    eq('move down at the bottom: false', [E.moveBlocksBy([a], 1), shape()], [false, ['B', 'B1:1', 'A']]);
+    eq('move up past a block with children: before the block', [E.moveBlocksBy([a], -1), shape()], [true, ['A', 'B', 'B1:1']]);
+    eq('move up at the top: false', E.moveBlocksBy([a], -1), false);
+    eq('move down again', [E.moveBlocksBy([a], 1), shape()], [true, ['B', 'B1:1', 'A']]);
+    eq('move a block with children down: they come along', [E.moveBlocksBy([b], 1), shape()], [true, ['A', 'B', 'B1:1']]);
+    const c = add('C');
+    add('C1', 1);
+    add('C1a', 2);
+    eq('move up past a nested group: before its top block', [E.moveBlocksBy([c], -1), shape()], [true, ['A', 'C', 'C1:1', 'C1a:2', 'B', 'B1:1']]);
+    eq('move down past a nested group', [E.moveBlocksBy([a], 1), shape()], [true, ['C', 'C1:1', 'C1a:2', 'A', 'B', 'B1:1']]);
+    const c1 = M.liveBlockIds(Q)[1];
+    eq('a child stays among its siblings: up at the first child leaves the parent', [E.moveBlocksBy([c1], -1), shape()], [true, ['C1', 'C1a:1', 'C', 'A', 'B', 'B1:1']]);
+    const two = M.liveBlockIds(Q).slice(3, 5); // A, B (+B1)
+    eq('a selection moves up past a group', [E.moveBlocksBy(two, -1), shape()], [true, ['C1', 'C1a:1', 'A', 'B', 'B1:1', 'C']]);
+  }
   // #3 table rows inserted repeatedly after row 0
   {
     const t = M.addTableBlock(P, undefined, [['r0'], ['last']]);
