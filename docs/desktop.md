@@ -9,6 +9,14 @@ menu bar and in a menu bar inside the window on Linux. Windows shows no menu bar
 itself and Settings → About has **Check for updates** (`NATIVE_MENU` in `src-tauri/src/lib.rs`, `hasNativeMenu` in
 `src/lib/desktop.ts`).
 
+## Files and folders (backups)
+
+The app may only touch files it is allowed to (`src-tauri/capabilities/default.json`): anything under the home
+folder and, on macOS, `/Volumes/**`. A backup folder picked in Settings can be anywhere else too (`D:\Backups`,
+`/mnt/backup`): the folder dialog allows that folder, and `tauri-plugin-persisted-scope` (registered after the fs
+plugin in `src-tauri/src/lib.rs`) remembers it across restarts in `.persisted-scope` in the app's data folder.
+Without it the daily backup to such a folder would fail from the second launch on. Not yet tried on Windows.
+
 ## Prerequisites
 
 mise provides Node and Rust (see [development.md](development.md#dev-setup)); Tauri also needs system pieces mise

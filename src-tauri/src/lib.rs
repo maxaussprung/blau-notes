@@ -177,6 +177,11 @@ pub fn run() {
     // Backups: folder picker + writing backup files.
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
+    // Remembers folders picked in the dialog across restarts. The capability file only allows $HOME and
+    // /Volumes; a backup folder elsewhere (D:\Backups, /mnt/x) is allowed by the dialog for the running
+    // session only, so without this the daily backup there fails after the next launch.
+    // Must come after the fs plugin.
+    .plugin(tauri_plugin_persisted_scope::init())
     // Updates from GitHub Releases, signed with the key in TAURI_SIGNING_PRIVATE_KEY (see docs/desktop.md).
     .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(PendingUpdate::default())
