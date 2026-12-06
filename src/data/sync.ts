@@ -156,7 +156,14 @@ export function startSync(c: SyncConfig): () => void {
         }
         setSyncStatus('synced');
       })
-      .catch(() => {});
+      .catch(() => {
+        // The exchange failed (timeout, connection dropped half-way): don't stay on "Syncing…" – say so and
+        // reconnect, which exchanges everything again.
+        if (stopped || refused) return;
+        unreachable();
+        // A closed socket is already reconnecting on its own.
+        if (ws.readyState === 1) ws.reconnect();
+      });
   };
   // TinyBase closes the socket for good if it fails while the synchronizer is being created, so
   // create it only once the socket is open (the server may be down at first).
