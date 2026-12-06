@@ -33,10 +33,18 @@ mkdirSync(DATA_DIR, { recursive: true });
 
 const hash = (key) => createHash('sha256').update(key).digest();
 
+const KEY_HASH = /^[0-9a-f]{64}$/; // hex SHA-256
+
+/** users.json as an object without a prototype: a name like "constructor" is never an inherited property. */
 function loadUsers() {
-  if (!existsSync(USERS_FILE)) return {};
-  return JSON.parse(readFileSync(USERS_FILE, 'utf8'));
+  const users = Object.create(null);
+  if (!existsSync(USERS_FILE)) return users;
+  for (const [name, user] of Object.entries(JSON.parse(readFileSync(USERS_FILE, 'utf8')) ?? {})) users[name] = user;
+  return users;
 }
+
+/** The user's own entry, never something inherited. */
+const getUser = (users, name) => (Object.hasOwn(users, name) ? users[name] : undefined);
 
 function saveUsers(users) {
   writeFileSync(USERS_FILE, JSON.stringify(users, null, 2) + '\n', { mode: 0o600 });
@@ -45,16 +53,18 @@ function saveUsers(users) {
 function issueKey(name) {
   const users = loadUsers();
   const key = randomBytes(24).toString('base64url');
-  users[name] = { keyHash: hash(key).toString('hex'), createdAt: users[name]?.createdAt ?? new Date().toISOString() };
+  users[name] = { keyHash: hash(key).toString('hex'), createdAt: getUser(users, name)?.createdAt ?? new Date().toISOString() };
   saveUsers(users);
   return key;
 }
 
 function checkKey(name, key) {
-  const user = loadUsers()[name];
-  if (!user || typeof key !== 'string' || !key) return false;
+  const user = getUser(loadUsers(), name);
+  if (typeof user?.keyHash !== 'string' || !KEY_HASH.test(user.keyHash)) return false;
+  if (typeof key !== 'string' || !key) return false;
   const expected = Buffer.from(user.keyHash, 'hex');
-  return timingSafeEqual(expected, hash(key));
+  const actual = hash(key);
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
 // ---------- CLI ----------
@@ -70,7 +80,7 @@ if (cmd) {
   };
   if (cmd === 'add-user' || cmd === 'reset-key') {
     needName();
-    const exists = !!loadUsers()[name];
+    const exists = !!getUser(loadUsers(), name);
     if (cmd === 'add-user' && exists) {
       console.error(`User "${name}" already exists. Use reset-key to issue a new key.`);
       process.exit(1);
@@ -188,9 +198,13 @@ const server = createServer((req, res) => {
 
 const wsServer = createWsServer(new WebSocketServer({ server, maxPayload: 32 * 1024 * 1024 }), {
   authorize: (pathId, request) => {
-    const user = userOfPath(pathId);
-    const key = new URL(request.url ?? '/', 'http://localhost').searchParams.get('key');
-    if (user && checkKey(user, key)) return {};
+    try {
+      const user = userOfPath(pathId);
+      const key = new URL(request.url ?? '/', 'http://localhost').searchParams.get('key');
+      if (user && checkKey(user, key)) return {};
+    } catch (err) {
+      console.error(`Key check failed for path "${pathId}":`, err); // e.g. users.json unreadable
+    }
     console.warn(`Refused sync connection for path "${pathId}"`);
     return undefined;
   },

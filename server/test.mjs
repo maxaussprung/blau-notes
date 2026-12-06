@@ -5,7 +5,7 @@
 // Needs server/node_modules (cd server && npm ci). Never uses port 8081 (the Expo dev server).
 
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -116,8 +116,23 @@ try {
   check((await connect(port, `/u/bob?key=${alice.key}`)) === 'refused', "alice's key does not open an unknown user");
   await alive('refused connections');
 
+  // "constructor" is an ordinary name.
+  const ctor = cli('add-user', 'constructor');
+  check(ctor.status === 0 && !!ctor.key, 'add-user constructor works', ctor.out);
+  check((await connect(port, `/u/constructor?key=${ctor.key}`)) === 'connected', 'constructor connects with its key');
+  check((await connect(port, '/u/constructor?key=x')) === 'refused', 'constructor with a wrong key is refused');
+  check(cli('reset-key', 'constructor').status === 0, 'reset-key constructor works');
   check(cli('add-user', 'alice').status === 1, 'add-user alice again says it exists');
   check(cli('reset-key', 'nobody').status === 1, 'reset-key for an unknown user is refused');
+  check(cli('reset-key', 'tostring').status === 1, 'reset-key tostring (no such user) is refused');
+
+  // A damaged entry in users.json (short hash) refuses the user instead of throwing.
+  const usersFile = join(DATA_DIR, 'users.json');
+  const users = JSON.parse(readFileSync(usersFile, 'utf8'));
+  writeFileSync(usersFile, JSON.stringify({ ...users, broken: { keyHash: 'abcd', createdAt: 'x' } }));
+  check((await connect(port, '/u/broken?key=x')) === 'refused', 'a user with a damaged key hash is refused');
+  writeFileSync(usersFile, JSON.stringify(users));
+  await alive('a damaged users.json entry');
 
   // A removed user can no longer connect.
   const carol = cli('add-user', 'carol');
