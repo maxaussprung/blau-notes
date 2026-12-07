@@ -23,8 +23,17 @@ const eq = (name: string, got: unknown, want: unknown) => {
 };
 /** Next event: separate edits are separate steps (one tick's transactions form one step). */
 const tick = () => new Promise((r) => setTimeout(r, 0));
-/** Longer than the typing pause, so typing starts a new step. */
-const pause = () => new Promise((r) => setTimeout(r, 1100));
+/**
+ * Longer than the typing pause, so typing starts a new step. The clock is moved on instead of waited for (the
+ * check runs once per mutant in `npm run mutation`); it only ever moves forward, so store stamps stay in order.
+ */
+let clockAhead = 0;
+const realNow = Date.now;
+Date.now = () => realNow() + clockAhead;
+const pause = () => {
+  clockAhead += 1100;
+  return tick();
+};
 const block = (id: string) => ({ type: store.getCell('blocks', id, 'type'), text: store.getCell('blocks', id, 'text') });
 
 /** A copy of the store edited elsewhere, merged back like sync (or the persister for another tab) does. */

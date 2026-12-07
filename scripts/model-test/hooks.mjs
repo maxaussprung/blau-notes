@@ -9,18 +9,22 @@ const stub = (src) => 'data:text/javascript,' + encodeURIComponent(src);
 const STUBS = {
   'react-native': stub(`export const Platform = { OS: 'web', select: (o) => ('web' in o ? o.web : o.default) }; export const useColorScheme = () => 'light'; export const Linking = { openURL: async () => {} };`),
   'tinybase/ui-react': stub(`export const useCell = () => undefined;`),
+  // A check can swap any of these for its own through globalThis.__backupIO (see scripts/check-data.ts), and the
+  // folder kind through globalThis.__setBackupFolderKind.
   '@/lib/backupIO': stub(`
-    export async function collectImages() { return {}; }
-    export async function prepareImport(b) { return b.tables; }
-    export async function saveSafetyBackup() { return { ok: true, location: 'memory' }; }
-    export async function exportFile() { return { ok: true, location: 'memory' }; }
-    export async function writeToBackupFolder() { return { ok: true, location: 'memory' }; }
-    export const folderKind = 'fixed';
-    export async function backupFolderReady() { return true; }
-    export async function chooseFolder() { return null; }
-    export async function requestFolderPermission() { return true; }
-    export function currentFolderLabel() { return ''; }
-    export async function pickFile() { return null; }`),
+    const use = (name, fallback) => (...args) => (globalThis.__backupIO?.[name] ?? fallback)(...args);
+    export const collectImages = use('collectImages', async () => ({}));
+    export const prepareImport = use('prepareImport', async (b) => b.tables);
+    export const saveSafetyBackup = use('saveSafetyBackup', async () => ({ ok: true, location: 'memory' }));
+    export const exportFile = use('exportFile', async () => ({ ok: true, location: 'memory' }));
+    export const writeToBackupFolder = use('writeToBackupFolder', async () => ({ ok: true, location: 'memory' }));
+    export let folderKind = 'fixed';
+    globalThis.__setBackupFolderKind = (kind) => { folderKind = kind; };
+    export const backupFolderReady = use('backupFolderReady', async () => true);
+    export const chooseFolder = use('chooseFolder', async () => null);
+    export const requestFolderPermission = use('requestFolderPermission', async () => true);
+    export const currentFolderLabel = use('currentFolderLabel', () => '');
+    export const pickFile = use('pickFile', async () => null);`),
   // For check-backup-folder.ts, which runs the real backupIO files against an in-memory folder.
   'expo-document-picker': stub(`export async function getDocumentAsync() { return { canceled: true, assets: null }; }`),
   'expo-sharing': stub(`export async function isAvailableAsync() { return false; } export async function shareAsync() {}`),

@@ -43,3 +43,7 @@ run = "npx expo-doctor"
 [tasks.check]
 description = "Lint + typecheck"
 depends = ["lint", "typecheck"]
+
+[tasks.mutation]
+description = "Mutation testing of src/data (StrykerJS) → reports/mutation/index.html"
+run = "npm run mutation"

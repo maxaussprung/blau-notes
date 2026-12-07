@@ -51,3 +51,7 @@ yarn-error.*
 server/node_modules
 .claude/*.lock
 .claude/worktrees/
+
+# Mutation testing (npm run mutation)
+reports/mutation/
+.stryker-tmp/

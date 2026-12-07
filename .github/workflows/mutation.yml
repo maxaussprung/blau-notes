@@ -1,0 +1,92 @@
+# Mutation testing of the data module (src/data) with StrykerJS – see docs/architecture.md → "Mutation testing".
+# Answers "would the unit checks catch a bug that loses or corrupts notes?" with a number; the run fails when the
+# score drops below the `break` threshold in stryker.config.mjs.
+name: Mutation
+
+on:
+  schedule:
+    # Mondays 09:30 UTC – well away from the nightly desktop release (02:00 UTC).
+    - cron: '30 9 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - 'src/data/**'
+      - 'scripts/test-model.ts'
+      - 'scripts/test-undo.ts'
+      - 'scripts/check-first-run.ts'
+      - 'scripts/check-primary.ts'
+      - 'scripts/check-backup-folder.ts'
+      - 'scripts/model-test/**'
+      - 'scripts/mutation/**'
+      - 'stryker.config.mjs'
+      - '.github/workflows/mutation.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/data/**'
+      - 'scripts/test-model.ts'
+      - 'scripts/test-undo.ts'
+      - 'scripts/check-first-run.ts'
+      - 'scripts/check-primary.ts'
+      - 'scripts/check-backup-folder.ts'
+      - 'scripts/model-test/**'
+      - 'scripts/mutation/**'
+      - 'stryker.config.mjs'
+      - '.github/workflows/mutation.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Mutation run
+        run: npm run mutation -- --concurrency 4
+      - name: Score in the job summary
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const f = "reports/mutation/mutation.json";
+            if (!fs.existsSync(f)) { console.log("No mutation report was written."); process.exit(0); }
+            const files = JSON.parse(fs.readFileSync(f, "utf8")).files;
+            const rows = [];
+            const all = {};
+            for (const [name, { mutants }] of Object.entries(files)) {
+              const c = {};
+              for (const m of mutants) { c[m.status] = (c[m.status] ?? 0) + 1; all[m.status] = (all[m.status] ?? 0) + 1; }
+              rows.push([name, c]);
+            }
+            const score = (c) => {
+              const detected = (c.Killed ?? 0) + (c.Timeout ?? 0);
+              const undetected = (c.Survived ?? 0) + (c.NoCoverage ?? 0);
+              return detected + undetected ? ((100 * detected) / (detected + undetected)).toFixed(1) : "–";
+            };
+            const line = (name, c) => `| ${name} | ${score(c)} % | ${(c.Killed ?? 0) + (c.Timeout ?? 0)} | ${c.Survived ?? 0} | ${c.NoCoverage ?? 0} |`;
+            console.log([
+              `### Mutation score (src/data): ${score(all)} %`,
+              "",
+              "| File | Score | Killed | Survived | No coverage |",
+              "|---|---|---|---|---|",
+              ...rows.map(([n, c]) => line(n, c)),
+              line("**All**", all),
+              "",
+              "The full report (which mutants survived, and where) is the `mutation-report` artifact: open index.html.",
+            ].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-report
+          path: reports/mutation/
+          retention-days: 30

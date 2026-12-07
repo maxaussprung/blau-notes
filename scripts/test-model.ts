@@ -5,6 +5,7 @@
  *
  *   npm run test:model                 # assertions + seeds 1–5 × 3000 steps
  *   npm run test:model -- 10000 7      # assertions + seed 7 × 10000 steps
+ *   npm run test:model -- 500 1,2      # assertions + seeds 1 and 2 × 500 steps (the mutation run uses this)
  *
  * Runs the app's TypeScript through scripts/model-test/register.mjs (transpile, `@/` paths, native stubs).
  */
@@ -780,7 +781,7 @@ async function fuzz(steps: number, seedArg: number): Promise<string[]> {
 
 await assertions();
 const steps = Number(process.argv[2] ?? 3000);
-const seeds = process.argv[3] ? [Number(process.argv[3])] : [1, 2, 3, 4, 5];
+const seeds = process.argv[3] ? process.argv[3].split(',').map(Number) : [1, 2, 3, 4, 5];
 for (const s of seeds) {
   const problems = await fuzz(steps, s);
   eq(`fuzz seed ${s} × ${steps} steps: no invariant breaks`, problems, []);

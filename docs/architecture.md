@@ -63,6 +63,29 @@
   reaches the new block directly while passed-on keys are still on their way, the passed-on keys can be dropped.
   Both were found by reading the code, not seen in tests. Web and desktop are not affected.
 
+## Mutation testing
+
+`npm run mutation` (`mise run mutation`) measures whether the unit checks would catch a bug in the data code – one
+that loses or corrupts notes. [StrykerJS](https://stryker-mutator.io) makes small changes to `src/data/` (a flipped
+condition, a removed line, another constant: "mutants") and runs the checks against each; a mutant no check
+notices "survived". The score is the share of mutants that were caught. The run fails below 80 %
+(`thresholds.break` in `stryker.config.mjs`).
+
+- Mutated: `model.ts`, `tables.ts`, `order.ts`, `store.ts`, `backup.ts`, `firstRun.ts`. Not mutated: `sync.ts`
+  (the WebSocket client; the repair and first-sync logic it calls lives in `model.ts` / `firstRun.ts`),
+  `persist*.ts` (SQLite / IndexedDB glue), `local.ts`, `legacyFeedback.ts` (old feedback rows, not notes).
+- The checks it runs: `scripts/mutation/*.tap.mjs`, one per unit check that touches `src/data` (`test:data`,
+  `test:model` with a shorter fuzz run, `test:undo`, `test:primary`, `test:firstrun`, part of `test:backup`).
+  `scripts/mutation/tap-wrap.mjs` turns their ✓/✗ lines into TAP for Stryker's tap runner, which runs only the
+  checks that reach a mutant's code. `scripts/check-data.ts` (`npm run test:data`) holds the behaviour checks
+  written against survivors: where blocks and pages land, what Trash and Delete forever remove, what an import keeps,
+  what a repair fixes.
+- Report: `reports/mutation/index.html` (open it in a browser: every surviving mutant, in the code). CI
+  (`.github/workflows/mutation.yml`) runs it weekly, on pushes and pull requests to main that touch `src/data/` or
+  these checks, and by hand; the score is in the job summary, the report is the `mutation-report` artifact.
+- A survivor that is a real risk gets a check in `test:data`. One that can't change behaviour (an equivalent mutant)
+  is left alone; a survivor that only a check pinning implementation details would kill is left too.
+
 ## Roadmap hooks
 
 - **End-to-end encryption** of note contents before they reach the server.
