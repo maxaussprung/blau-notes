@@ -161,6 +161,15 @@ export function pageTrigger(value: string, caret: number): { start: number; quer
   return null;
 }
 
+/**
+ * What the `[[` / `@` picker does for a trigger, given how many existing pages match its query:
+ * `[[` stays open and may offer "New page …" (it creates the page and links it); `@` only links existing pages,
+ * so it has no create row and is open only while a page matches (otherwise the "@" was just text).
+ */
+export function triggerPicker(kind: '[[' | '@', matches: number): { create: boolean; open: boolean } {
+  return kind === '[[' ? { create: true, open: true } : { create: false, open: matches > 0 };
+}
+
 /** Simple ranking for the page picker: prefix of the title, then a word start, then anywhere. */
 export function matchScore(title: string, query: string): number {
   const t = title.toLowerCase();

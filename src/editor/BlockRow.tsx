@@ -4,7 +4,7 @@ import React, { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, u
 import { Keyboard, Platform, Pressable, Text, TextInput, TextStyle, useColorScheme, View, ViewStyle } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
 import {
-  addBlock, addSubpage, Block, BlockType, ClipBlock, convertToSubpage, convertToTable, getBlock, insertPasted, isTextType, pasteClipBlocks, PasteBlock, removeBlock,
+  addBlock, Block, BlockType, ClipBlock, convertToSubpage, convertToTable, getBlock, insertPasted, isTextType, pasteClipBlocks, PasteBlock, removeBlock,
   updateBlock,
 } from '@/data/model';
 import { readBlocks } from './clipboard';
@@ -12,7 +12,7 @@ import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
 import { selectableText, webData } from '@/lib/desktop';
 import { pickImage } from '@/lib/images';
-import { asUrl, inlineText, linkMarkdown, pageIdOf, pageTrigger, parseInline, safeHref, wrapLink } from '@/lib/links';
+import { asUrl, inlineText, linkMarkdown, pageIdOf, pageTrigger, parseInline, safeHref, triggerPicker, wrapLink } from '@/lib/links';
 import { openUrl } from '@/lib/openUrl';
 import { InlineMarkdown } from '@/lib/markdown';
 import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
@@ -249,11 +249,10 @@ export const BlockRow = memo(function BlockRow({
     focused && !slashOpen && isTextType(type) && type !== 'code' && (text.includes('[[') || text.includes('@'))
       ? pageTrigger(text, Math.min(caretPos, text.length))
       : null;
-  const pickOptions: LinkOption[] = trigger && trigger.start !== dismissedAt ? linkOptions(trigger.query, { create: true }) : [];
-  // `@` closes when nothing matches and a space was typed (it was just an "@" in a sentence).
-  const pickerOpen =
-    !!trigger && trigger.start !== dismissedAt &&
-    (trigger.kind === '[[' || pickOptions.some((o) => o.kind === 'page') || !trigger.query.includes(' '));
+  const triggerOn = trigger && trigger.start !== dismissedAt ? trigger : null;
+  const pickOptions: LinkOption[] = triggerOn ? linkOptions(triggerOn.query, { create: triggerPicker(triggerOn.kind, 0).create }) : [];
+  // `@` links existing pages only: it is open while a page matches (else it was just an "@" in a sentence).
+  const pickerOpen = !!triggerOn && triggerPicker(triggerOn.kind, pickOptions.filter((o) => o.kind === 'page').length).open;
   // Phone: the block's text with its open menu stays above the keyboard.
   const textBox = useRef<any>(null);
   useKeepVisible(textBox, slashOpen || pickerOpen);
@@ -273,33 +272,13 @@ export const BlockRow = memo(function BlockRow({
   }
 
   /**
-   * Replace the trigger text with a link to the chosen page. `@Name` for a page that doesn't exist yet
-   * creates the page itself instead (a sub-page block, no link): on a line of its own the block becomes
-   * that page; inside a sentence the name stays as plain text and the page goes right below.
-   * `[[Name` always links (a new page is created first, as its owner block).
+   * Replace the trigger text with a link to the chosen page (`[[Name` for a page that doesn't exist yet
+   * creates it first, as a sub-page block after this one; `@` only offers existing pages).
    */
   function pickPage(o: LinkOption | undefined) {
     if (!trigger || !o) return;
     const cur = draftRef.current;
     const end = Math.min(caretPos, cur.length);
-    if (trigger.kind === '@' && o.kind === 'new') {
-      const before = cur.slice(0, trigger.start);
-      const tail = cur.slice(end);
-      const b = getBlock(id);
-      if (!b) return;
-      if (!before.trim() && !tail.trim()) {
-        convertToSubpage(id, o.title);
-        const next = addBlock(b.pageId, id, { indent: b.indent });
-        editor.setFocus(focusReq(next, 0));
-      } else {
-        addSubpage(b.pageId, id, o.title);
-        writeText(before + o.title + tail);
-        const caret = before.length + o.title.length;
-        setCaretPos(caret);
-        editor.setFocus(focusReq(id, caret));
-      }
-      return;
-    }
     const link = optionHref(o, id);
     if (!link) return;
     const md = linkMarkdown(link.label, link.href);

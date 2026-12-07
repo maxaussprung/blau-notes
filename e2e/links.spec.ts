@@ -24,16 +24,27 @@ test('⌘/Ctrl+K links the selected word to a page', async ({ page }) => {
   await expect.poll(lastBlocks(page, 1)).toEqual([expect.stringMatching(/^read the \[guide\]\(page:[\w-]+\) first$/)]);
 });
 
-test('@New name alone on a line creates a sub-page', async ({ page }) => {
+test('@ only links existing pages: no "New page" row, and nothing to link keeps it closed', async ({ page }) => {
+  await addBlock(page);
+  await page.keyboard.type('@Getting');
+  const picker = page.getByText('LINK TO PAGE');
+  await expect(picker).toBeVisible();
+  await expect(page.getByRole('button', { name: /Getting started/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /New page/ })).toHaveCount(0);
+
+  // A name no page has: no picker, no create row – Enter is a plain new line, no page appears.
+  await page.keyboard.press('Escape');
   await addBlock(page);
   await page.keyboard.type('@Recipes');
-  await expect(page.getByRole('button', { name: /New page “Recipes”/ })).toBeVisible();
+  await expect(picker).toBeHidden();
+  await expect(page.getByRole('button', { name: /New page/ })).toHaveCount(0);
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('treeitem', { name: 'Recipes' })).toHaveCount(0);
+  await expect.poll(lastBlocks(page, 2)).toEqual(['@Recipes', '']);
 
-  // The block itself became the sub-page (no "@" text left), shown on the page and in the sidebar.
-  await expect(page.getByRole('link', { name: 'Recipes' })).toBeVisible();
-  await expect(page.getByRole('treeitem', { name: 'Recipes' })).toBeVisible();
-  await expect(page.getByText('@Recipes')).toHaveCount(0);
+  // `[[` still offers to create the page and link it.
+  await page.keyboard.type('[[Recipes');
+  await expect(page.getByRole('button', { name: /New page “Recipes”/ })).toBeVisible();
 });
 
 /** Text colour (rgb) of the first link whose text contains `name`, and the stroke of its page mark. */
@@ -84,4 +95,53 @@ test('page links are drawn in the colour of the space their page lives in, and f
   // The page moves into space A: it takes A's colour.
   await page.evaluate(({ spaceA }) => (globalThis as any).__notesDev.store.setCell('pages', 'e2eGarden', 'spaceId', spaceA), ids);
   await expect.poll(() => linkColors(page, 'Garden')).toEqual({ text: rgb(blueText), icon: rgb(blueText) });
+});
+
+/** Two spaces: the welcome page's (blue) and "Garden" (pink) with a sub-page "Roses". */
+async function twoSpaces(page: Page) {
+  await page.evaluate(() => {
+    const store = (globalThis as any).__notesDev.store;
+    const welcome = decodeURIComponent(location.pathname.split('/').pop() ?? '');
+    store.setCell('spaces', String(store.getCell('pages', welcome, 'spaceId')), 'color', 'blue');
+    const now = Date.now();
+    store.setRow('pages', 'e2eGarden', { spaceId: 'e2eSpaceB', parentBlockId: '', title: 'Garden', createdAt: now, updatedAt: now });
+    store.setRow('spaces', 'e2eSpaceB', { rootPageId: 'e2eGarden', order: 99, color: 'pink', trashedAt: 0, createdAt: now });
+    store.setRow('blocks', 'e2eRosesBlock', { pageId: 'e2eGarden', type: 'page', childPageId: 'e2eRoses', text: '', order: 1, indent: 0, trashedAt: 0, createdAt: now, updatedAt: now });
+    store.setRow('pages', 'e2eRoses', { spaceId: 'e2eSpaceB', parentBlockId: 'e2eRosesBlock', title: 'Roses', createdAt: now, updatedAt: now });
+  });
+}
+
+/** The path line of the picker row for `title`: its text and colour, and the colour of the row's page mark. */
+async function pickerRow(page: Page, title: string) {
+  const row = page.getByRole('button', { name: new RegExp(`^${title}`) }).last();
+  await expect(row).toBeVisible();
+  return row.evaluate((el) => {
+    const path = el.querySelector('[data-pagepath]') as HTMLElement;
+    return {
+      path: path.textContent,
+      color: getComputedStyle(path).color,
+      icon: getComputedStyle(el.querySelector('svg [stroke]') ?? el.querySelector('svg')!).stroke,
+    };
+  });
+}
+
+test('the page pickers show each page’s path in the colour of its space', async ({ page }) => {
+  await twoSpaces(page);
+  const blueText = '#1e6cc5'; // as page links: blue's readable text variant
+  const pinkText = '#962a67';
+
+  // @: a page in the pink space and one in the blue space.
+  await addBlock(page);
+  await page.keyboard.type('@Ros');
+  await expect.poll(() => pickerRow(page, 'Roses')).toEqual({ path: 'Garden', color: rgb(pinkText), icon: rgb(pinkText) });
+  await page.keyboard.press('Escape');
+  await addBlock(page);
+  await page.keyboard.type('@Getting');
+  await expect.poll(() => pickerRow(page, 'Getting started')).toEqual({ path: 'My Space', color: rgb(blueText), icon: rgb(blueText) });
+  await page.keyboard.press('Escape');
+
+  // ⌘K shows the same rows.
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByLabel('Search pages or paste a link').fill('Roses');
+  await expect.poll(() => pickerRow(page, 'Roses')).toEqual({ path: 'Garden', color: rgb(pinkText), icon: rgb(pinkText) });
 });

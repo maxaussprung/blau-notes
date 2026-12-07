@@ -135,7 +135,7 @@ export function MovePrompt({
       .filter((p) => !moved.length || !pagePath(p.id).some((id) => moved.includes(id)))
       .slice(0, 8);
     return [
-      ...pages.map((p): LinkOption => ({ kind: 'page', id: p.id, title: p.path[p.path.length - 1], path: p.path })),
+      ...pages.map((p): LinkOption => ({ kind: 'page', id: p.id, title: p.path[p.path.length - 1], path: p.path, spaceId: p.spaceId })),
       { kind: 'new', title: '', label: 'New sub-page here', hint: 'With the selected blocks' },
     ];
   };
