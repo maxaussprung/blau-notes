@@ -18,7 +18,6 @@ export const BACKUP_FORMAT = 1;
 // backups and older backups that contain it still restore. `tableRows/Cols/Cells` hold table blocks'
 // content (older versions ignore them on import).
 const TABLES = ['spaces', 'pages', 'blocks', 'tableRows', 'tableCols', 'tableCells', 'feedback'] as const;
-const KEEP_AUTO_BACKUPS = 30;
 
 type Rows = Record<string, Record<string, string | number | boolean>>;
 
@@ -252,10 +251,10 @@ function recordBackup(location: string) {
   });
 }
 
-/** Write a backup into the backup folder now. */
+/** Write a backup into the backup folder now. Automatic backups are all kept: the app never deletes one. */
 export async function backUpNow(): Promise<{ ok: true; location: string } | { ok: false; reason: string }> {
   const b = await createBackup();
-  const res = await io.writeToBackupFolder(zipBackup(JSON.stringify(b)), backupFileName('auto'), KEEP_AUTO_BACKUPS);
+  const res = await io.writeToBackupFolder(zipBackup(JSON.stringify(b)), backupFileName('auto'));
   if (res.ok) recordBackup(res.location);
   else localStore.setValue('backupDue', true);
   return res;

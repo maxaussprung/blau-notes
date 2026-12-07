@@ -4,7 +4,6 @@
 //  - Other browsers: no folder access – backups are downloaded instead.
 import * as DocumentPicker from 'expo-document-picker';
 import type { Backup } from '@/data/backup';
-import { autoBackupsToPrune } from './backupNames';
 import { APP_NAME } from '@/config';
 import { localStore } from '@/data/local';
 import { isDesktopApp } from './openUrl';
@@ -58,20 +57,6 @@ function download(data: Uint8Array, name: string) {
 
 const desktopDir = () => String(localStore.getValue('backupDir') ?? '');
 const join = (dir: string, name: string) => `${dir.replace(/[\\/]+$/, '')}/${name}`;
-
-async function pruneDesktop(dir: string, keep: number) {
-  const entries: { name: string; isFile: boolean }[] = await tauri().fs.readDir(dir);
-  const names = entries.filter((e) => e.isFile).map((e) => e.name);
-  for (const name of autoBackupsToPrune(names, keep)) await tauri().fs.remove(join(dir, name));
-}
-
-async function pruneBrowser(handle: any, keep: number) {
-  const names: string[] = [];
-  for await (const [name, entry] of handle.entries()) {
-    if (entry.kind === 'file') names.push(name);
-  }
-  for (const name of autoBackupsToPrune(names, keep)) await handle.removeEntry(name);
-}
 
 // ---------- API (same shape as backupIO.ts) ----------
 
@@ -140,12 +125,12 @@ export async function chooseFolder(): Promise<string | null> {
   return null;
 }
 
-export async function writeToBackupFolder(data: Uint8Array, name: string, keep: number): Promise<Result> {
+/** Adds the file to the backup folder; nothing else in it is touched (older backups are all kept). */
+export async function writeToBackupFolder(data: Uint8Array, name: string): Promise<Result> {
   if (folderKind === 'desktop') {
     const dir = desktopDir();
     if (!dir) return { ok: false, reason: 'no backup folder chosen' };
     await tauri().fs.writeFile(join(dir, name), data);
-    await pruneDesktop(dir, keep).catch(() => {});
     return { ok: true, location: dir };
   }
   if (folderKind === 'browser') {
@@ -156,7 +141,6 @@ export async function writeToBackupFolder(data: Uint8Array, name: string, keep: 
     const w = await file.createWritable();
     await w.write(data);
     await w.close();
-    await pruneBrowser(handle, keep).catch(() => {});
     return { ok: true, location: handle.name };
   }
   return { ok: false, reason: 'this browser cannot write to folders' };
@@ -180,7 +164,7 @@ export async function exportFile(data: Uint8Array, name: string): Promise<Result
 /** Before "Replace": keep the current notes somewhere safe. */
 export async function saveSafetyBackup(data: Uint8Array, name: string): Promise<Result> {
   if (await backupFolderReady()) {
-    const res = await writeToBackupFolder(data, name, Number.MAX_SAFE_INTEGER);
+    const res = await writeToBackupFolder(data, name);
     if (res.ok) return { ok: true, location: `${res.location}/${name}` };
   }
   if (folderKind === 'desktop') return exportFile(data, name);

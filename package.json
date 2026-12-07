@@ -53,7 +53,7 @@
     "test:markdown": "node --experimental-strip-types --no-warnings scripts/check-markdown.ts",
     "test:linkcolors": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-link-colors.ts",
     "test:keys": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-keys.ts",
-    "test:backup": "node --experimental-strip-types --no-warnings scripts/check-backup-zip.ts",
+    "test:backup": "node --experimental-strip-types --no-warnings scripts/check-backup-zip.ts && for p in browser desktop native; do node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-backup-folder.ts $p || exit 1; done",
     "test:model": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-model.ts",
     "lint": "expo lint",
     "test:undo": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-undo.ts",

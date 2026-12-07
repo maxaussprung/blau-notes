@@ -111,7 +111,7 @@ export function BackupSection() {
               if (!v) localStore.setValue('backupDue', false);
             }}
             accessibilityLabel="Daily automatic backup"
-            label={<Text style={{ color: t.text, fontSize: 14, flexShrink: 1 }}>Back up automatically once a day (keeps the last 30)</Text>}
+            label={<Text style={{ color: t.text, fontSize: 14, flexShrink: 1 }}>Back up automatically every morning (keeps all backups)</Text>}
           />
         </View>
       )}

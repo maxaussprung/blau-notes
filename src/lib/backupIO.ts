@@ -3,7 +3,6 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { Backup } from '@/data/backup';
-import { autoBackupsToPrune } from './backupNames';
 
 type Rows = Record<string, Record<string, string | number | boolean>>;
 type Result = { ok: true; location: string } | { ok: false; reason: string };
@@ -63,12 +62,9 @@ export async function saveSafetyBackup(data: Uint8Array, name: string): Promise<
   return { ok: true, location: `${FOLDER_LABEL}/${name}` };
 }
 
-export async function writeToBackupFolder(data: Uint8Array, name: string, keep: number): Promise<Result> {
-  const dir = backupDir();
-  writeFile(dir, name, data);
-  const files = dir.list().filter((e): e is File => e instanceof File);
-  const prune = new Set(autoBackupsToPrune(files.map((f) => f.name), keep));
-  for (const old of files) if (prune.has(old.name)) old.delete();
+/** Adds the file to the backup folder; nothing else in it is touched (older backups are all kept). */
+export async function writeToBackupFolder(data: Uint8Array, name: string): Promise<Result> {
+  writeFile(backupDir(), name, data);
   return { ok: true, location: FOLDER_LABEL };
 }
 

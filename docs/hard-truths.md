@@ -50,5 +50,9 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Known flaws we live with
 
+- **2026-12-07 – The backup folder grows without limit.** Automatic backups are never deleted by the app any more:
+  one file per day the app is opened (plus one each time "Back up now" or a new folder is chosen), all kept. Max
+  chose this over "keeps the last 30" so no backup is ever lost by the app. Cleaning the folder up is the user's
+  job. *Changes when:* Max wants the app to tidy up again (e.g. thin out old ones), or a folder gets too big.
 - **2026-12-04 – On a phone, a key pressed in the instant after Return can be lost**, and Backspace in that instant
   is ignored. Details under "Known limits" in [architecture.md](architecture.md).

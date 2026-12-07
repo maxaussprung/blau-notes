@@ -25,28 +25,6 @@
       ]
     },
     {
-      "identifier": "fs:allow-read-dir",
-      "allow": [
-        {
-          "path": "$HOME/**"
-        },
-        {
-          "path": "/Volumes/**"
-        }
-      ]
-    },
-    {
-      "identifier": "fs:allow-remove",
-      "allow": [
-        {
-          "path": "$HOME/**"
-        },
-        {
-          "path": "/Volumes/**"
-        }
-      ]
-    },
-    {
       "identifier": "fs:allow-exists",
       "allow": [
         {

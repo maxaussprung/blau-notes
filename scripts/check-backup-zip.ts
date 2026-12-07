@@ -1,7 +1,6 @@
-// Backup files: zip packing/unpacking (src/lib/backupZip.ts) and auto-backup pruning (src/lib/backupNames.ts).
+// Backup files: zip packing/unpacking (src/lib/backupZip.ts). That automatic backups are all kept: check-backup-folder.ts.
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { BACKUP_ENTRY_NAME, readBackupFile, zipBackup } from '../src/lib/backupZip.ts';
-import { autoBackupsToPrune, isAutoBackupName } from '../src/lib/backupNames.ts';
 let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
   const g = JSON.stringify(got), w = JSON.stringify(want);
@@ -73,20 +72,6 @@ const prettyFull = JSON.stringify(sampleBackup(), null, 1);
 const prettyRatio = zipBackup(prettyFull).length / strToU8(prettyFull).length;
 console.log(`  exported (indented) backup: ${(strToU8(prettyFull).length / 1024).toFixed(0)} KB JSON → ${(zipBackup(prettyFull).length / 1024).toFixed(0)} KB zip (${Math.round((1 - prettyRatio) * 100)}% smaller)`);
 eq('indented export zip is much smaller too (< 30%)', prettyRatio < 0.3, true);
-
-// auto-backup names and pruning
-eq('auto backup names', ['blau-notes-auto-2026-12-03-101500.zip', 'blau-notes-auto-2026-12-03-101500.json', 'simple-notes-auto-2025-01-01-000000.json', 'blau-notes-manual-2026-12-03-101500.zip', 'blau-notes-auto-notes.txt', 'blau-notes-before-import-2026-12-03-101500.zip', 'my-notes.zip'].map(isAutoBackupName), [true, true, true, false, false, false, false]);
-eq('pruning keeps the newest across .json and .zip and old names; other files untouched', autoBackupsToPrune([
-  'blau-notes-auto-2026-12-01-080000.json',
-  'blau-notes-auto-2026-12-03-080000.zip',
-  'simple-notes-auto-2025-06-01-080000.json',
-  'blau-notes-auto-2026-12-02-080000.zip',
-  'blau-notes-manual-2020-01-01-000000.zip',
-  'blau-notes-before-import-2020-01-01-000000.zip',
-  'holiday.zip',
-  'blau-notes-auto-2026-11-30-080000.json',
-], 2), ['blau-notes-auto-2026-12-01-080000.json', 'blau-notes-auto-2026-11-30-080000.json', 'simple-notes-auto-2025-06-01-080000.json']);
-eq('pruning with room to spare deletes nothing', autoBackupsToPrune(['blau-notes-auto-2026-12-01-080000.json', 'x.zip'], 30), []);
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

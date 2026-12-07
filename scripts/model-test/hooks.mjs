@@ -21,6 +21,10 @@ const STUBS = {
     export async function requestFolderPermission() { return true; }
     export function currentFolderLabel() { return ''; }
     export async function pickFile() { return null; }`),
+  // For check-backup-folder.ts, which runs the real backupIO files against an in-memory folder.
+  'expo-document-picker': stub(`export async function getDocumentAsync() { return { canceled: true, assets: null }; }`),
+  'expo-sharing': stub(`export async function isAvailableAsync() { return false; } export async function shareAsync() {}`),
+  'expo-file-system': stub(`const fs = globalThis.__expoFileSystem ?? {}; export const Directory = fs.Directory; export const File = fs.File; export const Paths = fs.Paths;`),
 };
 
 const tryFile = (p) => {
