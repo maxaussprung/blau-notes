@@ -1,6 +1,6 @@
 # Desktop releases for macOS, Windows and Linux.
 #
-# Daily: every evening (scheduled 21:17 UTC, see the cron line) this checks whether main has commits since the last version tag.
+# Daily: every night (scheduled 02:00 UTC, see the cron line) this checks whether main has commits since the last version tag.
 #   None → nothing happens. Some → the checks run (typecheck, lint, unit checks, sync server, browser
 #   tests); only if they pass is the next patch version tagged (v0.1.3 → v0.1.4), built, signed and
 #   published, so installed apps offer the update the same day. One release per day at most, however
@@ -23,10 +23,9 @@ name: Desktop release
 
 on:
   schedule:
-    # 21:17 UTC so the build is there in the morning (Central Europe) either way: GitHub started the
-    # 03:17 UTC runs about 8¾ hours late (≈12:00 UTC). On time this runs at 22:17 CET; equally late,
-    # at about 06:00 UTC. Off the full hour: GitHub skips or delays runs at busy times.
-    - cron: '17 21 * * *'
+    # 02:00 UTC = 3 am in Central Europe (4 am in summer time; cron is always UTC). GitHub may start it
+    # late: the 03:17 UTC runs of 5 and 6 December started at about 12:00 UTC.
+    - cron: '0 2 * * *'
   workflow_dispatch:
   push:
     tags: ['v*']

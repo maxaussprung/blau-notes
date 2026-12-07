@@ -37,9 +37,9 @@ true, strike it through and say what replaced it – don't delete it.
   the app before it ships. A bad push is fixed by pushing a fix, not by pulling a release.
 - **2026-12-07 – When the daily release starts is not ours to control.** Scheduled for 03:17 UTC, GitHub started
   the runs of 5 and 6 December at about 12:00 UTC – in the afternoon for Max, who wants the build in the morning.
-  The schedule is now 21:17 UTC: on time that is late evening (22:17 CET), with the same delay about 06:00 UTC.
-  Either way the build should be there in the morning, but work pushed after the run waits a day. *Check:* the
-  start times of the first runs after this change.
+  Max set it to 3 am his time (02:00 UTC; 4 am in summer time, cron is UTC only). If GitHub is as late as before,
+  it still lands around 11:00 UTC. *Check:* the start times of the first runs after this change; if they are
+  late again, schedule it earlier by the delay.
 - **2026-12-04 – The installers are not code-signed.** macOS asks on first launch (right-click → Open) and Windows
   may warn. Updates are signed with the project's own updater key, which is what keeps them safe. *Changes when:*
   someone pays for Apple and Windows signing certificates.
