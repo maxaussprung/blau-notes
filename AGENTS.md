@@ -19,7 +19,7 @@ mise run lint               # expo lint, warnings fail
 mise run typecheck          # tsc --noEmit
 mise run knip               # unused files, exports and dependencies (knip.jsonc)
 mise run check              # lint + typecheck + knip
-mise run coverage           # unit checks with coverage of src/; fails below the floor in .c8rc.json
+mise run coverage           # unit checks with coverage of src/data + src/lib; fails below the floor in .c8rc.json
 mise run doctor             # expo-doctor: diagnose dependency and config issues
 npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
 npx expo install --fix      # fix incompatible package versions

@@ -31,8 +31,9 @@ pull request to main; the nightly release gate in `desktop.yml` runs the same):
   `knip.jsonc` only when it is used in a way knip can't see, with a comment why.
 - **Coverage floor** – `npm run coverage` runs the unit checks (`npm run test:unit`: every `test:*` above except the
   slow `test:model` fuzz run and `test:server`) under [c8](https://github.com/bcoe/c8) and prints line coverage of
-  `src/`, counting files no check loads as 0 %. It fails below the floor: `"lines"` in `.c8rc.json` (25 % on
-  2026-12-07). Raise the floor when tests are added; lower it only on purpose. `npx c8 report --reporter text`
+  the logic code (`src/data/`, `src/lib/`), counting files no check loads as 0 %. Screens and the editor
+  (`src/ui/`, `src/editor/`, `app/`) are covered by the browser tests instead. It fails below the floor: `"lines"`
+  in `.c8rc.json` (60 % on 2026-12-07). Raise the floor when tests are added; lower it only on purpose. `npx c8 report --reporter text`
   afterwards shows it per file.
 
 `mise run check` = lint + typecheck + knip (a few seconds); `mise run coverage` takes about 20 s.

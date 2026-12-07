@@ -1,11 +1,22 @@
 {
   "all": true,
-  "src": ["src"],
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
-  "exclude": ["**/*.d.ts"],
-  "reporter": ["text-summary"],
+  "src": [
+    "src"
+  ],
+  "include": [
+    "src/data/**/*.ts",
+    "src/data/**/*.tsx",
+    "src/lib/**/*.ts",
+    "src/lib/**/*.tsx"
+  ],
+  "exclude": [
+    "**/*.d.ts"
+  ],
+  "reporter": [
+    "text-summary"
+  ],
   "reportsDirectory": "coverage",
   "tempDirectory": "coverage/tmp",
   "check-coverage": true,
-  "lines": 25
+  "lines": 60
 }
