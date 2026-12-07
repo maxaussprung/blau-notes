@@ -646,13 +646,13 @@ export function backlinks(pageId: string): { id: string; path: string[] }[] {
 }
 
 /** Live pages matching a title query (any space), best matches first – for the link picker. */
-export function searchPages(query: string, limit = 8): { id: string; title: string; path: string[] }[] {
+export function searchPages(query: string, limit = 8): { id: string; title: string; path: string[]; spaceId: string }[] {
   return allPages()
     .map((p) => ({ ...p, title: p.path[p.path.length - 1], score: matchScore(p.path[p.path.length - 1], query) }))
     .filter((p) => p.score > 0)
     .sort((a, b) => b.score - a.score || a.path.length - b.path.length || a.title.localeCompare(b.title))
     .slice(0, limit)
-    .map(({ id, title, path }) => ({ id, title, path }));
+    .map(({ id, title, path, spaceId }) => ({ id, title, path, spaceId }));
 }
 
 export type PasteBlock = {

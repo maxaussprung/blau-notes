@@ -23,12 +23,12 @@ import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState 
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
 import { useCell, useSliceRowIds } from 'tinybase/ui-react';
 import {
-  addBlock, addSubpage, Axis, cellKey, deleteTableAxis, getBlock, insertTableAxis, setCellText, setTableHeader,
+  addBlock, Axis, cellKey, deleteTableAxis, getBlock, insertTableAxis, setCellText, setTableHeader,
 } from '@/data/model';
 import { indexes, store, TABLE_COLS, TABLE_ROWS } from '@/data/store';
 import { pastedGrid } from '@/lib/cellPaste';
 import { selectableText, webData } from '@/lib/desktop';
-import { asUrl, linkMarkdown, pageTrigger, wrapLink } from '@/lib/links';
+import { asUrl, linkMarkdown, pageTrigger, triggerPicker, wrapLink } from '@/lib/links';
 import { InlineMarkdown } from '@/lib/markdown';
 import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
 import { isApple } from '@/lib/shortcuts';
@@ -485,33 +485,22 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
 
   const trigOn = trig && active && trig.r === active.r && trig.c === active.c ? trig : null;
   const trigId = trigOn ? `${trigOn.r}:${trigOn.c}:${trigOn.start}` : '';
-  const pickOptions: LinkOption[] = trigOn && trigId !== dismissed ? linkOptions(trigOn.query, { create: true }) : [];
-  // As in blocks: `@` closes when nothing matches and a space was typed (just an "@" in a sentence).
-  const pickerOpen =
-    !!trigOn && trigId !== dismissed &&
-    (trigOn.kind === '[[' || pickOptions.some((o) => o.kind === 'page') || !trigOn.query.includes(' '));
+  const trigLive = trigOn && trigId !== dismissed ? trigOn : null;
+  const pickOptions: LinkOption[] = trigLive ? linkOptions(trigLive.query, { create: triggerPicker(trigLive.kind, 0).create }) : [];
+  // As in blocks: `@` links existing pages only and is open while a page matches.
+  const pickerOpen = !!trigLive && triggerPicker(trigLive.kind, pickOptions.filter((o) => o.kind === 'page').length).open;
 
   const onTrigger = (pos: CellPos, tr: Trigger | null) => {
     setTrig(tr ? { ...pos, ...tr } : null);
     setPickIndex(0);
   };
 
-  /** Replace the trigger text in the cell with a link to the chosen page ("New page": a sub-page here). */
+  /** Replace the trigger text in the cell with a link to the chosen page (`[[` "New page": a sub-page below the table). */
   function pickPage(o: LinkOption | undefined) {
     if (!trigOn || !o) return;
     const { r, c, start } = trigOn;
     const cur = cellValue(r, c);
     const end = Math.min(start + trigOn.kind.length + trigOn.query.length, cur.length);
-    if (trigOn.kind === '@' && o.kind === 'new') {
-      // As in blocks: `@Name` for a new page creates the page (below the table); the name stays as text.
-      const b = getBlock(id);
-      if (!b) return;
-      addSubpage(b.pageId, id, o.title);
-      setCellText(id, r, c, cur.slice(0, start) + o.title + cur.slice(end));
-      setTrig(null);
-      go(r, c, start + o.title.length);
-      return;
-    }
     const link = optionHref(o, id);
     if (!link) return;
     const md = linkMarkdown(link.label, link.href);

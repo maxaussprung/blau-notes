@@ -72,6 +72,13 @@ export function useSpaceColor(spaceId: string | undefined): string {
   return resolveSpaceColor(color, dark);
 }
 
+/** Text colour (page links, the link picker's paths) of a space (reactive). */
+export function useSpaceTextColor(spaceId: string | undefined): string {
+  const dark = useColorScheme() === 'dark';
+  const color = useCell('spaces', spaceId ?? '__none__', 'color');
+  return resolveSpaceTextColor(color, dark);
+}
+
 /**
  * The colour id of the space a page belongs to (reactive). Two cell listeners – the page's `spaceId` and that
  * space's `color` – which fire only when one of those two cells changes.

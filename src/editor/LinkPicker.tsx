@@ -9,6 +9,7 @@ import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { addSubpage, getBlock, pageHref, searchPages, wrapLink } from '@/data/model';
 import { asLooseUrl } from '@/lib/links';
 import { LinkIcon, PageIcon, PlusIcon, useIconScale } from '@/ui/icons';
+import { useSpaceTextColor } from '@/ui/spaceColors';
 import { Theme, useTheme } from '@/ui/theme';
 import { webData } from '@/lib/desktop';
 import { afterModalsClose } from './focus';
@@ -16,11 +17,11 @@ import { type Anchor, FloatingMenu } from './Floating';
 
 export type LinkOption =
   | { kind: 'url'; href: string }
-  | { kind: 'page'; id: string; title: string; path: string[] }
+  | { kind: 'page'; id: string; title: string; path: string[]; spaceId: string }
   /** "New page '<title>'" – or another create row with its own `label` / `hint` (Move to…: "New sub-page here"). */
   | { kind: 'new'; title: string; label?: string; hint?: string };
 
-/** Options for a query: a URL (dialog only), matching pages, then "New page '<query>'". */
+/** Options for a query: a URL (⌘K only), matching pages, then "New page '<query>'" (with `create`; not for `@`). */
 export function linkOptions(query: string, opts: { url?: boolean; create?: boolean } = {}): LinkOption[] {
   const out: LinkOption[] = [];
   const href = opts.url ? asLooseUrl(query) : null;
@@ -76,25 +77,52 @@ function LinkOptionsList({
             backgroundColor: i === active ? t.hover : 'transparent',
           }}
         >
-          <OptionIcon o={o} t={t} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ color: t.text, fontSize: 14 }}>
-              {o.kind === 'url' ? o.href : o.kind === 'page' ? o.title || 'Untitled' : (o.label ?? `New page “${o.title}”`)}
-            </Text>
-            <Text numberOfLines={1} style={{ color: t.muted, fontSize: 12 }}>
-              {o.kind === 'url' ? 'Link to web page' : o.kind === 'page' ? o.path.slice(0, -1).join(' / ') || 'Space' : (o.hint ?? 'Sub-page of this page')}
-            </Text>
-          </View>
+          {o.kind === 'page' ? (
+            <PageOption o={o} t={t} />
+          ) : (
+            <>
+              <OptionIcon o={o} t={t} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ color: t.text, fontSize: 14 }}>
+                  {o.kind === 'url' ? o.href : (o.label ?? `New page “${o.title}”`)}
+                </Text>
+                <Text numberOfLines={1} style={{ color: t.muted, fontSize: 12 }}>
+                  {o.kind === 'url' ? 'Link to web page' : (o.hint ?? 'Sub-page of this page')}
+                </Text>
+              </View>
+            </>
+          )}
         </Pressable>
       ))}
     </>
   );
 }
 
-function OptionIcon({ o, t }: { o: LinkOption; t: Theme }) {
+/**
+ * A page row: its title, and its path (space / parents) in the colour of the space it lives in – the same text
+ * colour as a link to it (readable on the menu and its highlight), so where the page lives shows at a glance.
+ */
+function PageOption({ o, t }: { o: Extract<LinkOption, { kind: 'page' }>; t: Theme }) {
+  const spaceText = useSpaceTextColor(o.spaceId);
+  return (
+    <>
+      <OptionIcon o={o} t={t} color={spaceText} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ color: t.text, fontSize: 14 }}>
+          {o.title || 'Untitled'}
+        </Text>
+        <Text numberOfLines={1} {...webData({ pagepath: '' })} style={{ color: spaceText, fontSize: 12 }}>
+          {o.path.slice(0, -1).join(' / ') || 'Space'}
+        </Text>
+      </View>
+    </>
+  );
+}
+
+function OptionIcon({ o, t, color }: { o: LinkOption; t: Theme; color?: string }) {
   const k = useIconScale(1.5); // a menu: grows with the labels, within limits
   const box = Math.round(26 * k);
-  const p = { size: Math.round(14 * k), color: t.text };
+  const p = { size: Math.round(14 * k), color: color ?? t.text };
   return (
     <View style={{ width: box, height: box, borderRadius: 5, borderWidth: 1, borderColor: t.border, alignItems: 'center', justifyContent: 'center' }}>
       {o.kind === 'url' ? <LinkIcon {...p} /> : o.kind === 'page' ? <PageIcon {...p} /> : <PlusIcon {...p} />}
@@ -134,7 +162,7 @@ function LinkMenu({
 
 /** Dropdown under a block (or table cell) while typing `[[query` or `@query`. */
 export function PagePicker({ anchor, ...p }: { options: LinkOption[]; active: number; onPick: (o: LinkOption) => void; onHover: (i: number) => void; anchor: Anchor }) {
-  return <LinkMenu header="LINK TO PAGE" empty="Type to search pages" place={{ anchor }} {...p} />;
+  return <LinkMenu header="LINK TO PAGE" empty="No matching pages" place={{ anchor }} {...p} />;
 }
 
 /** What ⌘K edits: a text (block or table cell), the selection, and how to write the result back. */

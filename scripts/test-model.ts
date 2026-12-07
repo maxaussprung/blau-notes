@@ -324,6 +324,15 @@ async function assertions() {
     ok('sync: blocks of a vanished page are recovered', M.isPageAlive(M.getBlock(orphan)!.pageId), M.getBlock(orphan));
     eq('sync: invariants after recovery', invariants(), []);
   }
+  // The link picker colours each found page by its space: searchPages says which space a page lives in.
+  {
+    const a = M.createSpace('Pickspace A');
+    const b = M.createSpace('Pickspace B');
+    const { childPageId: pa } = M.addSubpage(a.rootPageId, undefined, 'Pickfind alpha');
+    const { childPageId: pb } = M.addSubpage(b.rootPageId, undefined, 'Pickfind beta');
+    const found = M.searchPages('Pickfind');
+    eq('searchPages: each page with its space', found.map((p) => [p.id, p.spaceId]), [[pa, a.spaceId], [pb, b.spaceId]]);
+  }
   // Live sync: a remote merge orphans a sub-page mid-session → the debounced check repairs it; two devices
   // repairing the same merge at once converge (same rows), so nothing is left to fix after they sync.
   {
