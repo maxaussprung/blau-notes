@@ -9,7 +9,7 @@
 import { createMergeableStore } from 'tinybase';
 import * as B from '@/data/backup';
 import { dropPristineSeed, seedFirstRun, watchFirstEdit } from '@/data/firstRun';
-import { localStore } from '@/data/local';
+import { localStore, setSyncStatus, statusStore } from '@/data/local';
 import * as M from '@/data/model';
 import { compareOrder, compareOrderKeys, MIN_GAP, orderBetween, orderKey, toOrder } from '@/data/order';
 import { indexes, isHousekeeping, LIVE_BLOCKS, PAGE_LINKS, store, TABLE_COLS, TABLE_ROWS, undoSkip, withoutUndo } from '@/data/store';
@@ -27,6 +27,7 @@ const eq = (name: string, got: unknown, want: unknown) => {
 };
 
 const cell = (t: string, id: string, c: string) => store.getCell(t, id, c) as any;
+const ordersOf = (pageId: string) => JSON.stringify(store.getRowIds('blocks').filter((id) => cell('blocks', id, 'pageId') === pageId).map((id) => [id, cell('blocks', id, 'order')]));
 const fresh = () => {
   store.setMergeableContent(createMergeableStore().getMergeableContent());
   localStore.delValues();
@@ -249,8 +250,10 @@ function abc() {
   M.moveBlock(c, -1);
   eq('moveBlock: up', texts(P), ['b', 'c', 'a']);
   M.trashBlock(b);
+  const beforeTrashedMove = ordersOf(P);
   M.moveBlock(b, 1);
-  eq('moveBlock: a trashed block does not move', [texts(P), cell('blocks', b, 'trashedAt') > 0], [['c', 'a'], true]);
+  M.moveBlock(b, -1);
+  eq('moveBlock: a trashed block does not move (nor does any other)', [ordersOf(P) === beforeTrashedMove, cell('blocks', b, 'trashedAt') > 0], [true, true]);
   M.moveBlock('nope', 1);
   M.restoreBlock(b);
 
@@ -272,8 +275,10 @@ function abc() {
   eq('moveGroup: a child moved out keeps its indent when it fits', shape(), ['a', 'a1:1', 'a2:2', 'c', 'b']);
   M.moveGroup([a2], s.a);
   eq('moveGroup: to the top, indents shift to fit', shape(), ['a2', 'a', 'a1:1', 'c', 'b']);
+  const beforeUnknown = ordersOf(s.P);
   M.moveGroup([s.c], 'not-there');
-  eq('moveGroup: an unknown target changes nothing', shape(), ['a2', 'a', 'a1:1', 'c', 'b']);
+  M.moveGroup([s.b], 'not-there');
+  eq('moveGroup: an unknown target changes nothing', [shape(), ordersOf(s.P) === beforeUnknown], [['a2', 'a', 'a1:1', 'c', 'b'], true]);
   M.moveGroup(['nope'], s.c);
   eq('moveGroup: a missing block changes nothing', shape(), ['a2', 'a', 'a1:1', 'c', 'b']);
   // Many moves to the same spot: the page is renumbered when the gap runs out; the order stays right.
@@ -284,10 +289,11 @@ function abc() {
   eq('moveGroup: a gap that holds just one block more', shape().slice(-2), ['b', 'c']);
   const o = (id: string) => cell('blocks', id, 'order');
   const [x, y] = M.liveBlockIds(s.P).slice(0, 2);
-  store.setCell('blocks', y, 'order', o(x) + 2.5e-9);
+  store.setCell('blocks', x, 'order', 2);
+  store.setCell('blocks', y, 'order', 2 * (1 + Number.EPSILON)); // the next number after 2: no room at all
   const z = M.liveBlockIds(s.P)[4];
   M.moveGroup([z], y);
-  eq('moveGroup: a gap too small for the group → renumbered, lands in place', [M.liveBlockIds(s.P).indexOf(z), M.liveBlockIds(s.P).map(o).every((v, i, all) => i === 0 || v > all[i - 1])], [1, true]);
+  eq('moveGroup: a gap too small for the group → renumbered, lands in place', [M.liveBlockIds(s.P).indexOf(z), M.liveBlockIds(s.P).map(o).every((v, i, all) => i === 0 || v > all[i - 1])], [2, true]);
 
   // moveBlockToPage: the block (and its sub-page tree) moves to the end of a live page, into its space.
   fresh();
@@ -326,6 +332,7 @@ function abc() {
   eq('moveBlocksToPage: left behind', texts(f.P), ['a', 'c']);
   eq('moveBlocksToPage: nothing selected', M.moveBlocksToPage([], t.P), false);
   eq('moveBlocksToPage: a page into itself refused', [M.moveBlocksToPage([sp.blockId], sp.childPageId), cell('blocks', sp.blockId, 'pageId')], [false, t.P]);
+  eq('moveBlocksToPage: …also with other blocks selected', [M.moveBlocksToPage([t.c, sp.blockId], sp.childPageId), cell('blocks', t.c, 'pageId')], [false, t.P]);
   M.trashSpace(f.spaceId);
   eq('moveBlocksToPage: into a trashed space refused', M.moveBlocksToPage([t.a], f.P), false);
 
@@ -343,12 +350,15 @@ function abc() {
   const first = M.turnIntoPage([u.a], 'first')!;
   eq('turnIntoPage: the first block of the page (with the indented page block under it)', [M.liveBlockIds(u.P).length, cell('blocks', M.liveBlockIds(u.P)[0], 'childPageId'), M.liveBlockIds(first).length], [2, first, 2]);
   eq('turnIntoPage: nothing selected', M.turnIntoPage([], 'x'), undefined);
-
   M.trashBlocks([u.c]);
   eq('trashBlocks', texts(u.P), ['']);
   const kid = M.addBlock(first, undefined, { text: 'kid', indent: 1 });
   M.trashBlocks([M.liveBlockIds(first)[0]]);
   eq('trashBlocks: with the blocks indented under it', [texts(first), cell('blocks', kid, 'trashedAt') > 0], [[], true]);
+  fresh();
+  const v = abc();
+  const mid = M.turnIntoPage([v.b], 'mid')!;
+  eq('turnIntoPage: in the middle of the page, where the block was', M.liveBlockIds(v.P).map((id) => cell('blocks', id, 'childPageId') || cell('blocks', id, 'text')), ['a', mid, 'c']);
 }
 
 // ---------- organising pages ----------
@@ -679,6 +689,11 @@ function abc() {
 {
   fresh();
   const seed = seedFirstRun()!;
+  eq('sync status: off until sync starts, no detail', [statusStore.getValue('status'), statusStore.getValue('detail')], ['off', '']);
+  setSyncStatus('refused', 'bad key');
+  setSyncStatus('synced');
+  eq('sync status: a new status clears the old detail', [statusStore.getValue('status'), statusStore.getValue('detail')], ['synced', '']);
+  setSyncStatus('off');
   eq('seedFirstRun: pristine, remembers the seed', [localStore.getValue('pristine'), localStore.getValue('seedSpaceId')], [true, seed]);
   localStore.setValue('keep', 'me');
   eq('seedFirstRun: not again', [seedFirstRun(), localStore.getValue('seedSpaceId')], [undefined, seed]);
@@ -785,6 +800,15 @@ function abc() {
   }, 2, (t) => [cell('pages', t.Bp.childPageId, 'parentBlockId'), store.hasRow('blocks', 'z2')], ['z1', false]);
   breaks('a loose page (no parent, not a root)', (t) => store.setRow('pages', 'loose', { spaceId: t.S, parentBlockId: '', title: 'loose' }), 1,
     (t) => [cell('blocks', cell('pages', 'loose', 'parentBlockId'), 'pageId'), M.isPageAlive('loose')], (t: T) => [t.R, true]);
+  breaks('a loose page of a second space goes to that space\'s root', (t) => {
+    const other = M.createSpace('Other');
+    store.setRow('pages', 'loose', { spaceId: other.spaceId, parentBlockId: '', title: 'loose' });
+  }, 1, (t) => [cell('blocks', cell('pages', 'loose', 'parentBlockId'), 'pageId') === t.R, M.isPageAlive('loose')], [false, true]);
+  breaks('…and the derived id and the next one are taken', (t) => {
+    store.delRow('blocks', t.Bp.blockId);
+    store.setRow('blocks', `${t.Bp.childPageId}-owner`, { pageId: t.R, type: 'text', text: 'taken', order: 99, indent: 0 });
+    store.setRow('blocks', `${t.Bp.childPageId}-owner-2`, { pageId: t.R, type: 'text', text: 'taken too', order: 100, indent: 0 });
+  }, 1, (t) => cell('pages', t.Bp.childPageId, 'parentBlockId'), (t: T) => `${t.Bp.childPageId}-owner-3`);
   breaks('a loose page of a space that is gone', (t) => store.setRow('pages', 'loose', { spaceId: 'gone', parentBlockId: '', title: 'loose' }), 2,
     (t) => [cell('blocks', cell('pages', 'loose', 'parentBlockId'), 'pageId'), M.spaceOf('loose')], (t: T) => [t.R, t.S]);
   breaks('a page in the wrong space', (t) => store.setCell('pages', t.Bp.childPageId, 'spaceId', 'other'), 1, (t) => M.spaceOf(t.Bp.childPageId), (t: T) => t.S);
