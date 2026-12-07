@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { CheckBox } from '@/ui/CheckBox';
-import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, Text, TextInput, TextStyle, useColorScheme, View, ViewStyle } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
 import {
@@ -339,9 +339,10 @@ export const BlockRow = memo(function BlockRow({
     };
   }, [handover]);
 
-  // Focus + caret placement whenever this block is asked to take focus.
-  useEffect(() => {
-    if (!focused || !editor.focus) return;
+  // Focus + caret placement whenever this block is asked to take focus (a new request has a new `n`);
+  // the request itself is read when the effect runs. Returns the retry timer.
+  const takeFocus = useEffectEvent(() => {
+    if (!editor.focus) return;
     nativeRef.current = draftRef.current;
     forwarded.current = null;
     const req = editor.focus;
@@ -357,9 +358,14 @@ export const BlockRow = memo(function BlockRow({
       sel.current = { start: caret, end: caret };
     };
     tryFocus(false);
-    const h = setTimeout(() => tryFocus(true), 30);
+    return setTimeout(() => tryFocus(true), 30);
+  });
+  const focusN = editor.focus?.n;
+  useEffect(() => {
+    if (!focused || focusN === undefined) return;
+    const h = takeFocus();
     return () => clearTimeout(h);
-  }, [focused, editor.focus?.n]);
+  }, [focused, focusN]);
 
   // Another query: the first match is highlighted again.
   const [slashFor, setSlashFor] = useState(slashQuery);
@@ -458,41 +464,43 @@ export const BlockRow = memo(function BlockRow({
   }
 
   // Web/desktop: intercept paste before the text lands in the field.
+  const onPaste = useEffectEvent((el: HTMLTextAreaElement, e: ClipboardEvent) => {
+    if (type === 'code') return; // code blocks take text as-is
+    const copied = e.clipboardData ? readBlocks(e.clipboardData) : null;
+    if (copied) {
+      e.preventDefault();
+      return pasteCopied(copied, !el.value);
+    }
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    const html = e.clipboardData?.getData('text/html') ?? '';
+    const before = el.value.slice(0, el.selectionStart ?? 0);
+    const after = el.value.slice(el.selectionEnd ?? 0);
+    // A URL pasted over selected text links that text.
+    const href = asUrl(text);
+    if (href && (el.selectionEnd ?? 0) > (el.selectionStart ?? 0) && !html.includes('<img')) {
+      e.preventDefault();
+      const r = wrapLink(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0, href);
+      writeText(r.text);
+      editor.setFocus(focusReq(id, r.caret));
+      return;
+    }
+    // Markdown in text/plain (Claude's copy button, .md files) or rich text/html (Jira,
+    // Confluence, a selection in Claude chat or a web page) – whichever kept more structure.
+    const choice = choosePaste(text, html ? htmlToBlocks(html) : null, before.trim() === '');
+    if (choice.kind === 'native') return; // normal inline paste
+    e.preventDefault();
+    if (choice.kind === 'inline') {
+      writeText(before + choice.text + after);
+      editor.setFocus(focusReq(id, before.length + choice.text.length));
+    } else pasteBlocks(choice.blocks as PasteBlock[], before, after);
+  });
+  // Re-attached when the type changes: the field may be a different element then.
   useEffect(() => {
     const el = inputRef.current;
     if (!focused || Platform.OS !== 'web' || !el?.addEventListener) return;
-    const onPaste = (e: ClipboardEvent) => {
-      if (type === 'code') return; // code blocks take text as-is
-      const copied = e.clipboardData ? readBlocks(e.clipboardData) : null;
-      if (copied) {
-        e.preventDefault();
-        return pasteCopied(copied, !el.value);
-      }
-      const text = e.clipboardData?.getData('text/plain') ?? '';
-      const html = e.clipboardData?.getData('text/html') ?? '';
-      const before = el.value.slice(0, el.selectionStart ?? 0);
-      const after = el.value.slice(el.selectionEnd ?? 0);
-      // A URL pasted over selected text links that text.
-      const href = asUrl(text);
-      if (href && (el.selectionEnd ?? 0) > (el.selectionStart ?? 0) && !html.includes('<img')) {
-        e.preventDefault();
-        const r = wrapLink(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0, href);
-        writeText(r.text);
-        editor.setFocus(focusReq(id, r.caret));
-        return;
-      }
-      // Markdown in text/plain (Claude's copy button, .md files) or rich text/html (Jira,
-      // Confluence, a selection in Claude chat or a web page) – whichever kept more structure.
-      const choice = choosePaste(text, html ? htmlToBlocks(html) : null, before.trim() === '');
-      if (choice.kind === 'native') return; // normal inline paste
-      e.preventDefault();
-      if (choice.kind === 'inline') {
-        writeText(before + choice.text + after);
-        editor.setFocus(focusReq(id, before.length + choice.text.length));
-      } else pasteBlocks(choice.blocks as PasteBlock[], before, after);
-    };
-    el.addEventListener('paste', onPaste);
-    return () => el.removeEventListener('paste', onPaste);
+    const listener = (e: ClipboardEvent) => onPaste(el, e);
+    el.addEventListener('paste', listener);
+    return () => el.removeEventListener('paste', listener);
   }, [focused, type]);
 
   function onChangeText(value: string) {

@@ -5,7 +5,7 @@ import { View } from 'react-native';
  * A drawn ✓ (two strokes of a rotated box) instead of the font glyph, which looks dated and
  * differs per platform. Sized to its box.
  */
-export function CheckMark({ size, color }: { size: number; color: string }) {
+function CheckMark({ size, color }: { size: number; color: string }) {
   const stroke = Math.max(1.5, Math.round(size / 9 * 2) / 2);
   return (
     <View

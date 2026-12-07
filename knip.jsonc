@@ -1,0 +1,20 @@
+// Unused files, exports and dependencies: `npm run knip` / `mise run knip` (part of `mise run check`).
+// Entry points are found by knip's plugins: Expo Router routes in app/, the scripts/ checks named in
+// package.json, Playwright specs in e2e/, the ESLint config. The sync server is its own package.
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "workspaces": {
+    ".": {
+      // Old-data fixtures: generate.mjs is run by hand after a release (`npm run olddata:generate`); it copies
+      // capture.mjs and sample.ts into an old version's source tree and runs them there, which knip can't follow.
+      // Mutation testing: Stryker's tap runner runs scripts/mutation/*.tap.mjs (stryker.config.mjs).
+      "entry": ["scripts/olddata/capture.mjs", "scripts/olddata/sample.ts", "scripts/mutation/*.tap.mjs"]
+    },
+    // Entry: its package.json `main` (index.mjs, started by the Dockerfile); test.mjs is `npm run test:server`.
+    "server": {}
+  },
+  // knip's Expo plugin expects these from app.json (system UI colour on Android, OTA updates). They only
+  // matter for native builds, which are parked (docs/hard-truths.md); the web and desktop app don't use them.
+  // knip's Stryker plugin reads testRunner 'tap-ordered' as a package; it is scripts/mutation/ordered-tap-runner.mjs.
+  "ignoreDependencies": ["expo-updates", "expo-system-ui", "@stryker-mutator/tap-ordered-runner"]
+}

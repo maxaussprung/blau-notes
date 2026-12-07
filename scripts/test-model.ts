@@ -418,7 +418,7 @@ async function assertions() {
     const code = blocksToMarkdown([{ type: 'code', text: 'a\n```\nb', indent: 0 }]);
     eq('code containing ``` round-trips', parseMarkdown(code).map((b) => [b.type, b.text]), [['code', 'a\n```\nb']]);
     const task = blocksToMarkdown([{ type: 'task', text: 'pay [bill](page:p1)', indent: 1, due: '2026-12-08', checked: false }]);
-    eq('to-do with due round-trips', parseMarkdown(task), [{ type: 'task', text: 'pay [bill](page:p1)', indent: 1, checked: false, due: '2026-12-08' }]);
+    eq('copied to-do as Markdown pastes as a checkbox with the due date in its text', parseMarkdown(task), [{ type: 'todo', text: 'pay [bill](page:p1) (due 2026-12-08)', indent: 1, checked: false }]);
     eq('checkbox stays a checkbox', parseMarkdown('- [x] done').map((b) => b.type), ['todo']);
     const ind = blocksToMarkdown([{ type: 'bullet', text: 'a', indent: 0 }, { type: 'code', text: 'x\n\n  y', indent: 1 }, { type: 'h2', text: 'h', indent: 1 }]);
     eq('indented code / heading keep indent', parseMarkdown(ind).map((b) => [b.type, b.text, b.indent]), [['bullet', 'a', 0], ['code', 'x\n\n  y', 1], ['h2', 'h', 1]]);
@@ -435,7 +435,8 @@ async function assertions() {
     // Markdown paste of a to-do through insertPasted
     const e = M.addBlock(Q, undefined, { text: '' });
     M.insertPasted(e, '', '', parseMarkdown(task) as M.PasteBlock[]);
-    eq('Markdown paste of a to-do keeps its due date', [M.getBlock(e)!.type, M.getBlock(e)!.due], ['task', '2026-12-08']);
+    eq('Markdown paste of a copied to-do gives a checkbox, text kept', [M.getBlock(e)!.type, M.getBlock(e)!.due, M.getBlock(e)!.text], ['todo', '', 'pay [bill](page:p1) (due 2026-12-08)']);
+    eq('in-app paste keeps a to-do a to-do', M.getBlock(r.ids[0])!.type, 'task');
   }
   // #11 due dates
   {
@@ -486,7 +487,7 @@ async function assertions() {
     const blocks = types.map((type, i) => ({ type, text: `${type} a\n${type} b`, indent: i % 2, ...(type === 'todo' ? { checked: true } : {}) }));
     eq('soft break: Markdown copy → paste round-trips', parseMarkdown(blocksToMarkdown(blocks)), blocks);
     const task = { type: 'task' as const, text: 'pay\nrent', indent: 0, checked: false, due: '2026-12-08' };
-    eq('soft break: to-do with due date round-trips', parseMarkdown(blocksToMarkdown([task])), [task]);
+    eq('soft break: copied to-do with a due date pastes as a checkbox, text kept', parseMarkdown(blocksToMarkdown([task])), [{ type: 'todo', text: 'pay\nrent (due 2026-12-08)', indent: 0, checked: false }]);
     eq('soft break: text keeps it in the store', M.getBlock(a)?.text, 'one\ntwo'); // the backup round trip below covers it too
   }
   // Enter at the very start of a to-do with a due date: the date stays with the text, not with the new empty to-do above

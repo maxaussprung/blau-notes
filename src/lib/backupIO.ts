@@ -83,6 +83,14 @@ export function currentFolderLabel() {
   return FOLDER_LABEL;
 }
 
+/** Not needed here: the Backups folder is always there, so the copy before an update goes into it. */
+export async function keepPreUpdateCopy(_data: Uint8Array): Promise<Result> {
+  return { ok: false, reason: 'no app storage for copies on this platform' };
+}
+export async function readPreUpdateCopy(): Promise<Uint8Array | null> {
+  return null;
+}
+
 /** The picked backup file's bytes (.zip, or an older .json); null if cancelled. */
 export async function pickFile(): Promise<Uint8Array | null> {
   const res = await DocumentPicker.getDocumentAsync({

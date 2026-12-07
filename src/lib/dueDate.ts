@@ -41,7 +41,7 @@ export function addDays(key: string, n: number): string {
 }
 
 /** Whole days from `from` to `to` (negative if `to` is earlier). */
-export function daysBetween(from: string, to: string): number {
+function daysBetween(from: string, to: string): number {
   return Math.round((fromKey(to).getTime() - fromKey(from).getTime()) / 86_400_000);
 }
 

@@ -21,6 +21,10 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Not tested
 
+- **2026-12-07 – Old data is tested on the web storage path only.** `test:olddata` opens notes saved by every
+  release as IndexedDB (web and desktop app) and as the sync server's SQLite table; the phone app's expo-sqlite
+  storage is not tested (the phone app is parked). Images are covered as web data URLs, not as phone image files
+  inside a backup.
 - **2026-12-06 – Android has never been run.** Not once, on any device or emulator.
 - **2026-12-06 – iOS has only ever run in the simulator**, never on a real iPhone, and since the entry above it is
   no longer checked there either. Native-only behaviour (keyboard, long-press drag, the floating menus other than
@@ -44,11 +48,24 @@ true, strike it through and say what replaced it – don't delete it.
   tagging.** GitHub refuses to let the run tag a commit that is no longer the tip of `main` when workflow files
   differ (seen once, v0.1.5, second attempt; the cause is inferred from one failure and one success). Nothing is
   published; the next run releases. Don't push workflow changes while a release run is going.
+- **2026-12-07 – Fixtures for a new release are made by hand.** `test:olddata` checks that notes saved by every
+  released version still open unchanged, but only for versions whose fixtures were generated and committed
+  (`npm run olddata:generate` after the tag exists). The nightly release can't do it itself: the tag is
+  made after the checks, and the run doesn't commit to `main`. Until someone runs the command, the newest
+  release is not covered (the check prints which tags are missing when run where tags are fetched; CI checks out
+  without tags, so it doesn't). Covered today: v0.1.0 – v0.1.5. *Changes when:* a job after the release
+  generates and commits them (or opens a PR).
 - **2026-12-04 – The installers are not code-signed.** macOS asks on first launch (right-click → Open) and Windows
   may warn. Updates are signed with the project's own updater key, which is what keeps them safe. *Changes when:*
   someone pays for Apple and Windows signing certificates.
 
 ## Known flaws we live with
+
+- **2026-12-07 – Without a backup folder, the copy made before an update lives next to the notes.** On desktop and
+  in browsers with no backup folder chosen (and in Chromium after a restart, until the browser gives its OK to the
+  folder again) the pre-update backup is kept in the app's own storage, and only the newest one. It protects
+  against an update that damages the notes, not against losing the app's data as a whole (cleared browser data, an
+  uninstall that removes app data). *Changes when:* a backup folder becomes the default, or Max wants more copies.
 
 - **2026-12-07 – The backup folder grows without limit.** Automatic backups are never deleted by the app any more:
   one file per day the app is opened (plus one each time "Back up now" or a new folder is chosen), all kept. Max

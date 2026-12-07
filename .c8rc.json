@@ -1,0 +1,23 @@
+{
+  "all": true,
+  "src": [
+    "src"
+  ],
+  "include": [
+    "src/data/**/*.ts",
+    "src/data/**/*.tsx",
+    "src/lib/**/*.ts",
+    "src/lib/**/*.tsx"
+  ],
+  "exclude": [
+    "**/*.d.ts",
+    "src/data/persist.ts"
+  ],
+  "reporter": [
+    "text-summary"
+  ],
+  "reportsDirectory": "coverage",
+  "tempDirectory": "coverage/tmp",
+  "check-coverage": true,
+  "lines": 80
+}

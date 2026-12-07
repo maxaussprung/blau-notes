@@ -16,7 +16,7 @@ const tauri = () => (window as any).__TAURI__;
 const hasFsAccess = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
 export const folderKind: FolderKind = isDesktopApp ? 'desktop' : hasFsAccess ? 'browser' : 'none';
 
-// ---------- folder handle storage (browser) ----------
+// ---------- small IndexedDB key-value store: the browser's backup folder handle, the pre-update copy ----------
 
 function handleDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -26,23 +26,26 @@ function handleDb(): Promise<IDBDatabase> {
     req.onerror = () => reject(req.error);
   });
 }
-async function getHandle(): Promise<any | undefined> {
+async function kvGet(key: string): Promise<any | undefined> {
   const db = await handleDb();
   return new Promise((resolve) => {
-    const req = db.transaction('kv').objectStore('kv').get('backupDir');
+    const req = db.transaction('kv').objectStore('kv').get(key);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => resolve(undefined);
   });
 }
-async function setHandle(handle: any) {
+async function kvSet(key: string, value: unknown) {
   const db = await handleDb();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction('kv', 'readwrite');
-    tx.objectStore('kv').put(handle, 'backupDir');
+    tx.objectStore('kv').put(value, key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
 }
+const getHandle = () => kvGet('backupDir');
+const setHandle = (handle: unknown) => kvSet('backupDir', handle);
 
 // ---------- helpers ----------
 
@@ -170,6 +173,25 @@ export async function saveSafetyBackup(data: Uint8Array, name: string): Promise<
   if (folderKind === 'desktop') return exportFile(data, name);
   download(data, name);
   return { ok: true, location: `Downloads/${name}` };
+}
+
+/**
+ * No backup folder (or it can't be written): keep the copy made before a new version's first start in the app's
+ * own storage (IndexedDB). Only the newest such copy is kept – it replaces the previous one.
+ */
+export async function keepPreUpdateCopy(data: Uint8Array): Promise<Result> {
+  try {
+    await kvSet('preUpdateCopy', data);
+    return { ok: true, location: 'the app' };
+  } catch (e: any) {
+    return { ok: false, reason: e?.message ?? String(e) };
+  }
+}
+
+/** The copy kept by keepPreUpdateCopy (zip bytes); null if there is none. */
+export async function readPreUpdateCopy(): Promise<Uint8Array | null> {
+  const v = await kvGet('preUpdateCopy').catch(() => undefined);
+  return v instanceof Uint8Array ? v : v instanceof ArrayBuffer ? new Uint8Array(v) : null;
 }
 
 /** The picked backup file's bytes (.zip, or an older .json); null if cancelled. */

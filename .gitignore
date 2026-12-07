@@ -26,6 +26,9 @@ test-results/
 playwright-report/
 blob-report/
 
+# Coverage (npm run coverage)
+coverage/
+
 # debug
 npm-debug.*
 yarn-debug.*

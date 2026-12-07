@@ -30,7 +30,7 @@ import { compareOrderKeys, orderKey } from './order';
  * This session's id in the store's clocks (new every launch, as before). Every cell written here is stamped with it;
  * cells merged in from storage or sync keep the stamp of the session that wrote them (undo relies on that).
  */
-export const STORE_UNIQUE_ID = getUniqueId();
+const STORE_UNIQUE_ID = getUniqueId();
 export const store = createMergeableStore(STORE_UNIQUE_ID);
 export const indexes = createIndexes(store);
 
@@ -81,8 +81,6 @@ export function withoutUndo<T>(fn: () => T): T {
 export const LIVE_BLOCKS = 'liveBlocksByPage';
 /** Live sub-page blocks of each page, ordered – drives the sidebar tree. */
 export const PAGE_LINKS = 'pageLinksByPage';
-/** All live to-dos (block type 'task'). */
-export const TASKS = 'tasks';
 /** Rows / columns of each table block, ordered. */
 export const TABLE_ROWS = 'tableRowsByBlock';
 export const TABLE_COLS = 'tableColsByBlock';
@@ -104,14 +102,6 @@ indexes.setIndexDefinition(
   'blocks',
   (getCell) =>
     getCell('type') === 'page' && !getCell('trashedAt') ? String(getCell('pageId')) : NONE,
-  byOrder,
-  undefined,
-  compareOrderKeys,
-);
-indexes.setIndexDefinition(
-  TASKS,
-  'blocks',
-  (getCell) => (getCell('type') === 'task' && !getCell('trashedAt') ? 'all' : NONE),
   byOrder,
   undefined,
   compareOrderKeys,

@@ -5,12 +5,14 @@ import { fenceLang } from './codeLangs.ts';
 import { isSeparatorRow, splitTableRow } from './markdownTable.ts';
 
 export type PastedBlock = {
-  type: 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'numbered' | 'todo' | 'task' | 'quote' | 'code' | 'divider' | 'image' | 'table';
+  /**
+   * `- [ ] text` is Markdown checkbox syntax and always pastes as a checkbox ('todo'), also with `(due …)` in the
+   * text; to-dos ('task') only come from `() `, /todo or the app's own clipboard format.
+   */
+  type: 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'numbered' | 'todo' | 'quote' | 'code' | 'divider' | 'image' | 'table';
   text: string;
   indent: number;
   checked?: boolean;
-  /** to-do ('task'): due date 'YYYY-MM-DD' – from `- [ ] text (due 2026-12-08)`, how to-dos are copied. */
-  due?: string;
   /** code: language id from the fence's info string (```ts) or a `language-ts` class – only the ones we highlight. */
   lang?: string;
   image?: string;
@@ -126,9 +128,6 @@ export function parseMarkdown(input: string): PastedBlock[] {
       b = { type: (`h${level}` as 'h1' | 'h2' | 'h3'), text: mm[2].replace(/\s+#+\s*$/, ''), indent };
     } else if (/^(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
       b = { type: 'divider', text: '', indent: 0 };
-    } else if ((mm = line.match(/^[-*+]\s+\[([ xX])\]\s*(.*?)\s+\(due (\d{4}-\d{2}-\d{2})\)\s*$/))) {
-      // A to-do as this app copies it (a plain checkbox has no due date).
-      b = { type: 'task', text: mm[2], indent, checked: mm[1].toLowerCase() === 'x', due: mm[3] };
     } else if ((mm = line.match(/^[-*+]\s+\[([ xX])\]\s*(.*)$/))) {
       b = { type: 'todo', text: mm[2], indent, checked: mm[1].toLowerCase() === 'x' };
     } else if ((mm = line.match(/^[-*+]\s+(.*)$/))) {
@@ -151,9 +150,6 @@ export function parseMarkdown(input: string): PastedBlock[] {
         b.text = (b.text.endsWith('\\') ? b.text.slice(0, -1) : b.text.trimEnd()) + '\n' + (b.type === 'quote' ? next.replace(/^>\s?/, '') : next);
         i++;
       }
-      // A to-do copied with a due date has it at the end of its last line.
-      const due = b.type === 'todo' && b.text.includes('\n') ? b.text.match(/\s+\(due (\d{4}-\d{2}-\d{2})\)\s*$/) : null;
-      if (due) b = { ...b, type: 'task', text: b.text.slice(0, due.index), due: due[1] };
     }
     out.push(b);
   }

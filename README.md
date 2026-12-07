@@ -34,7 +34,7 @@ Install [mise](https://mise.jdx.dev), then:
 mise trust && mise install && mise run install   # Node + Rust, npm dependencies
 mise run web                                     # Expo dev server for web on :8081
 mise run desktop                                 # desktop window (with `mise run web` running)
-mise run check                                   # lint + typecheck
+mise run check                                   # lint + typecheck + unused code (knip)
 ```
 
 More in [docs/development.md](docs/development.md).

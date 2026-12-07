@@ -12,7 +12,7 @@ import { dropPristineSeed, seedFirstRun, watchFirstEdit } from '@/data/firstRun'
 import { localStore } from '@/data/local';
 import * as M from '@/data/model';
 import { compareOrder, compareOrderKeys, MIN_GAP, orderBetween, orderKey, toOrder } from '@/data/order';
-import { indexes, isHousekeeping, LIVE_BLOCKS, PAGE_LINKS, store, TABLE_COLS, TABLE_ROWS, TASKS, undoSkip, withoutUndo } from '@/data/store';
+import { indexes, isHousekeeping, LIVE_BLOCKS, PAGE_LINKS, store, TABLE_COLS, TABLE_ROWS, undoSkip, withoutUndo } from '@/data/store';
 import { zipBackup } from '@/lib/backupZip';
 import { SPACE_COLOR_IDS } from '@/ui/spaceColors';
 
@@ -422,10 +422,8 @@ function abc() {
   const self = M.addBlock(plan.childPageId, undefined, { text: `[me](page:${plan.childPageId})` });
   const trashed = M.addBlock(w.rootPageId, undefined, { text: `[Plan](page:${plan.childPageId})` });
   M.trashBlock(trashed);
-  eq('pageLinksOf: live blocks and table cells', M.pageLinksOf(s.rootPageId).sort(), [plan.childPageId, w.rootPageId, untitled.childPageId].sort());
-  eq('pageLinksOf: not from trashed blocks, not from other pages', M.pageLinksOf(w.rootPageId), []);
   M.trashBlock(tbl);
-  eq('pageLinksOf: not from a trashed table', M.pageLinksOf(s.rootPageId).sort(), [plan.childPageId, w.rootPageId].sort());
+  eq('backlinks: not from a trashed table', M.backlinks(untitled.childPageId), []);
   M.restoreBlock(tbl);
   eq('backlinks: live pages linking here, not itself, not trashed blocks', M.backlinks(plan.childPageId), [{ id: s.rootPageId, path: ['Home'] }]);
   eq('backlinks: from table cells', M.backlinks(untitled.childPageId), [{ id: s.rootPageId, path: ['Home'] }]);
@@ -649,17 +647,16 @@ function abc() {
   fresh();
   const { P, a } = abc();
   const t1 = M.addBlock(P, undefined, { type: 'task', text: 't1' });
-  const t2 = M.addBlock(P, null, { type: 'task', text: 't2' });
+  M.addBlock(P, null, { type: 'task', text: 't2' });
   M.addBlock(P, undefined, { type: 'todo', text: 'checkbox' });
   const s = M.addSubpage(P, null, 's');
   const s2 = M.addSubpage(P, undefined, 's2');
   eq('index: live blocks of a page, in order', indexes.getSliceRowIds(LIVE_BLOCKS, P), M.liveBlockIds(P));
-  eq('index: to-dos (not checkboxes), in order', indexes.getSliceRowIds(TASKS, 'all'), [t2, t1]);
   eq('index: sub-page blocks of a page, in order', indexes.getSliceRowIds(PAGE_LINKS, P), [s.blockId, s2.blockId]);
   M.trashBlock(t1);
   M.trashBlock(s2.blockId);
-  eq('index: trashed to-dos and sub-pages leave', [indexes.getSliceRowIds(TASKS, 'all'), indexes.getSliceRowIds(PAGE_LINKS, P)], [[t2], [s.blockId]]);
-  eq('index: nothing filed under the "none" key', [indexes.getSliceRowIds(LIVE_BLOCKS, ''), indexes.getSliceRowIds(TASKS, ''), indexes.getSliceRowIds(PAGE_LINKS, '')], [[], [], []]);
+  eq('index: trashed blocks and sub-pages leave', [indexes.getSliceRowIds(LIVE_BLOCKS, P).includes(t1), indexes.getSliceRowIds(PAGE_LINKS, P)], [false, [s.blockId]]);
+  eq('index: nothing filed under the "none" key', [indexes.getSliceRowIds(LIVE_BLOCKS, ''), indexes.getSliceRowIds(PAGE_LINKS, '')], [[], []]);
   void a;
   // withoutUndo: marks the transaction as housekeeping while it runs, and the next finished one as not undoable.
   undoSkip.next = false;
@@ -867,10 +864,17 @@ const ioCalls: string[] = [];
   (globalThis as any).__images = { 'images/a.png': 'AAAA' };
   eq('createBackup: images when there are some', (await B.createBackup()).images, { 'images/a.png': 'AAAA' });
   delete (globalThis as any).__images;
-  eq('summarize', B.summarize({ ...created, tables: { ...created.tables, spaces: { ...created.tables.spaces, t: { rootPageId: 'none', trashedAt: 5 }, u: { rootPageId: 'nopage' } }, feedback: { f: { title: 'x' } } }, images: { a: 'x' } }, 3), {
-    createdAt: created.createdAt, spaces: ['S', 'Untitled'], pages: 1, blocks: 3, feedback: 1, images: 1, skipped: 3,
+  const summary = B.parseBackup(JSON.stringify({ ...created, tables: {
+    spaces: { s: { rootPageId: 'r', order: 1, trashedAt: 0 }, t: { rootPageId: 'r2', order: 2, trashedAt: 5 }, u: { rootPageId: 'r3', order: 3, trashedAt: 0 } },
+    pages: { r: { spaceId: 's', parentBlockId: '', title: 'S' }, r2: { spaceId: 't', parentBlockId: '', title: 'T' }, r3: { spaceId: 'u', parentBlockId: '', title: '' } },
+    blocks: { b: { pageId: 'r', type: 'text', text: 'x', order: 1, indent: 0 } },
+    feedback: { f: { title: 'x' } },
+  }, images: { a: 'x' } }));
+  eq('summary: live spaces by title (Untitled when empty), counts', summary.ok && summary.summary, {
+    createdAt: created.createdAt, spaces: ['S', 'Untitled'], pages: 3, blocks: 1, feedback: 1, images: 1, skipped: 0,
   });
-  eq('summarize: empty tables', B.summarize({ app: 'simple-notes', format: 1, createdAt: '', tables: {} }), { createdAt: '', spaces: [], pages: 0, blocks: 0, feedback: 0, images: 0, skipped: 0 });
+  const bare = B.parseBackup(JSON.stringify({ app: 'simple-notes', format: 1, tables: { spaces: { s: { rootPageId: 'r' } }, pages: { r: { spaceId: 's' } } } }));
+  eq('summary: tables left out count as empty', bare.ok && bare.summary, { createdAt: '', spaces: ['Untitled'], pages: 1, blocks: 0, feedback: 0, images: 0, skipped: 0 });
 
   // parseBackup: what is refused, what is repaired, what is kept
   const doc = (tables: object, extra: object = {}) => JSON.stringify({ app: 'blau-notes', format: 1, createdAt: 'when', tables, ...extra });
@@ -969,7 +973,7 @@ const ioCalls: string[] = [];
   ioCalls.length = 0;
   localStore.setValue('backupDue', true);
   eq('backUpNow: written to the folder and remembered', [await B.backUpNow(), ioCalls, localStore.getValue('lastBackupLocation'), localStore.getValue('lastAutoDay'), localStore.getValue('backupDue'), typeof localStore.getValue('lastBackupAt')],
-    [{ ok: true, location: 'folder/x.zip' }, ['auto blau-notes-auto-####-##-##-######.zip true'], 'folder/x.zip', B.dayKey(), false, 'number']);
+    [{ ok: true, location: 'folder/x.zip' }, ['auto blau-notes-auto-####-##-##-######.zip true'], 'folder/x.zip', B.backupFileName('auto').slice(16, 26), false, 'number']);
   (globalThis as any).__writeResult = { ok: false, reason: 'gone' };
   localStore.delValue('lastAutoDay');
   eq('backUpNow: a failed write leaves it due', [await B.backUpNow(), localStore.getValue('backupDue'), localStore.getValue('lastAutoDay')], [{ ok: false, reason: 'gone' }, true, undefined]);
@@ -1021,8 +1025,7 @@ const ioCalls: string[] = [];
   (globalThis as any).__backupIO.pickFile = async () => zipBackup('{"x":1}');
   eq('pickBackupText: the JSON inside the zip', await B.pickBackupText(), '{"x":1}');
   eq('backupFileName', B.backupFileName('manual', new Date(2026, 0, 2, 3, 4, 5)), 'blau-notes-manual-2026-01-02-030405.zip');
-  eq('dayKey', B.dayKey(new Date(2026, 8, 9)), '2026-09-09');
-  eq('isNative: the web build is not', B.isNative, false);
+  eq('backupFileName: zero-padded', B.backupFileName('auto', new Date(2026, 8, 9, 10, 11, 12)), 'blau-notes-auto-2026-09-09-101112.zip');
 }
 
 if (fails) {

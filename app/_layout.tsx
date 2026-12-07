@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { router, Slot, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -25,7 +26,7 @@ import { Sidebar } from '@/ui/Sidebar';
 import { UpdateBanner } from '@/ui/UpdateBanner';
 import { useTheme, WIDE } from '@/ui/theme';
 
-const { runDailyBackup } = backup;
+const { runDailyBackup, startPreUpdateBackup } = backup;
 
 // Development builds only: handles for manual testing from the browser console.
 if (__DEV__) (globalThis as any).__notesDev = { backup, store, localStore };
@@ -51,6 +52,9 @@ export default function RootLayout() {
       .then((p) => {
         if (cancelled) return void p.destroy();
         persister = p;
+        // First start of a new version: copy the notes before anything below or sync can change them (written a
+        // moment later, in the background; if it fails, the next start tries again).
+        startPreUpdateBackup(Constants.expoConfig?.version ?? '').catch((e) => console.warn('Backup before the update failed', e));
         seedFirstRun();
         ensureSpaceColors();
         repairTree(); // leftovers of merges (sync, backup import) from older versions

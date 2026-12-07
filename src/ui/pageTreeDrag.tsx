@@ -18,8 +18,8 @@ import { PageIcon, useIconScale } from './icons';
 import { useTheme } from './theme';
 
 /** Row geometry in Sidebar.tsx: paddingLeft 6 + depth × 14, plus the Row's own 10 before the chevron. */
-export const TREE_INDENT = 14;
-export const TREE_PAD = 16;
+const TREE_INDENT = 14;
+const TREE_PAD = 16;
 const LONG_PRESS_MS = 450;
 /** Touch: moving further than this before the long press fires means scrolling. */
 const TOUCH_SLOP = 8;
@@ -57,7 +57,7 @@ type Drag = {
  * The sidebar tree as a drop target for blocks dragged in the page editor (wide layout, where both are visible):
  * only "onto a page". The editor calls begin when its drag starts, at for every move, end when it stops.
  */
-export type EditorDropTarget = {
+type EditorDropTarget = {
   begin: (accepts: (pageId: string) => boolean) => void;
   /** The page under the window point, if it accepts the blocks (its row is outlined), else null. */
   at: (x: number, y: number) => string | null;

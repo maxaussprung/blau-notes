@@ -90,7 +90,7 @@ jobs:
           echo "Planned $tag at $sha (previous: ${prev:-none})."
 
   # Everything that must pass before a version exists, on exactly the commit that will be tagged.
-  # test:model (the slow fuzz test) is left out on purpose.
+  # test:model (the slow fuzz test) is left out on purpose; test:modelquick runs its assertions and a short fuzz.
   check:
     needs: plan
     if: needs.plan.outputs.tag != ''
@@ -116,12 +116,16 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
       - name: Lint
-        run: npx expo lint
+        run: npm run lint
+      - name: Unused code
+        run: npm run knip
+      - name: Coverage floor
+        run: npm run coverage
 
       - name: Unit checks
         run: |
           set -euo pipefail
-          for t in paste code tables links markdown linkcolors keys backup undo firstrun primary server; do
+          for t in paste code tables links markdown linkcolors keys backup preupdate undo firstrun primary modelquick feedback sync persist desktop inlinerender nativefiles olddata server; do
             echo "::group::test:$t"
             npm run "test:$t"
             echo "::endgroup::"

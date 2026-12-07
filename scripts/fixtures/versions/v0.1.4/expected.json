@@ -1,0 +1,1349 @@
+{
+ "tag": "v0.1.4",
+ "commit": "aaf1fd32b9fb59a8c7d4c62386e812194f47f6cc",
+ "backupFile": "backup.zip",
+ "backupFileName": "blau-notes-manual-2026-11-30-090002.zip",
+ "counts": {
+  "pages": 10,
+  "spaces": 4,
+  "blocks": 56,
+  "tableRows": 6,
+  "tableCols": 7,
+  "tableCells": 14,
+  "feedback": 1
+ },
+ "liveSpaces": [
+  "gcxvVgPmXIT6Yl5yJH",
+  "qPnhMAhjdPuYpoToWo",
+  "6YJhQBDqerEDIaHKwd"
+ ],
+ "pages": {
+  "7FkotrILTvrg3Smwo7": {
+   "title": "My Space (renamed)",
+   "spaceId": "gcxvVgPmXIT6Yl5yJH",
+   "alive": true,
+   "path": [
+    "7FkotrILTvrg3Smwo7"
+   ],
+   "liveBlocks": [
+    "glVeDUDR1YHt4Alo02",
+    "9OhOv9Lx31nAL7spvo",
+    "I1SYZnEt1U5lR4O4Xv",
+    "szFTnvLKAda9t6Udnf",
+    "7gbRdF3hgkywkViwuv",
+    "Mouch14IKGs0zdKFRK",
+    "is58C9w9OpablF7uSO",
+    "8CumzadJQn99uCrKGm",
+    "TroVAP1enQhECfeSn7"
+   ]
+  },
+  "saqssBwdG54mnxq8sA": {
+   "title": "Getting started",
+   "spaceId": "gcxvVgPmXIT6Yl5yJH",
+   "alive": true,
+   "path": [
+    "7FkotrILTvrg3Smwo7",
+    "saqssBwdG54mnxq8sA"
+   ],
+   "liveBlocks": [
+    "yLdym4aK2XRQc2szUR"
+   ]
+  },
+  "fyhiuY9GfLSLJlZAcT": {
+   "title": "Work",
+   "spaceId": "qPnhMAhjdPuYpoToWo",
+   "alive": true,
+   "path": [
+    "fyhiuY9GfLSLJlZAcT"
+   ],
+   "liveBlocks": [
+    "gG1CudAdfq92BYvAFw",
+    "yToBC2A2ISrz7UxDZE",
+    "eWdfqx2dJtPpo63Mcg",
+    "bGbNi6cZ1VM2o0keKO",
+    "97UxHZSp4qLMlLtlDJ",
+    "aKi5roL99F2llmyZE8",
+    "UHfMIg8hintvOR60lO",
+    "IxIs6PYKuiO6jCQ64N",
+    "IlNU1rhQAEs112jdS9",
+    "vOHLznouhE2YQ6ZkIj",
+    "4xcr80xaUstq3tPtbb",
+    "BwNL3oe2i0wdWVM4py",
+    "Utn9vahNKpPCxvpimj",
+    "B9UREwuf9t5fmVr0k5",
+    "NNpMh8FJVBu9yRUzBf",
+    "tvHAdwKCNmftgtbObX",
+    "5CarDILINJh03ZXAUy",
+    "KY5P87tXIGlVFq87d9",
+    "KHcqOIGER64LHfr7pY",
+    "mrlbgseZ7QFOkBvDIn",
+    "f2gJZUuFKzY4mbxKVR",
+    "0ZNgnCSK3NKATUYASO",
+    "mGfrq8KdzBPOmUp9pn",
+    "5fbRUVqiUTQqnYjtDq",
+    "nSRIBbWXlA8g5VVF6s",
+    "T2z3WPACsARJYieFsP",
+    "lfLLubVUZqURhnSx5Y"
+   ]
+  },
+  "2cWGowHWDeaQF89zWc": {
+   "title": "Plans",
+   "spaceId": "qPnhMAhjdPuYpoToWo",
+   "alive": true,
+   "path": [
+    "fyhiuY9GfLSLJlZAcT",
+    "2cWGowHWDeaQF89zWc"
+   ],
+   "liveBlocks": [
+    "p7TKevdz5XPzmpF9Un",
+    "PHYewg5mtEVHhFfRMt",
+    "x3XSzvlkhgjGvTNtAc"
+   ]
+  },
+  "PG1Ss3t4WZo3JIM1kh": {
+   "title": "Deep down",
+   "spaceId": "qPnhMAhjdPuYpoToWo",
+   "alive": true,
+   "path": [
+    "fyhiuY9GfLSLJlZAcT",
+    "2cWGowHWDeaQF89zWc",
+    "PG1Ss3t4WZo3JIM1kh"
+   ],
+   "liveBlocks": [
+    "HO12Awhilrz9BzM3Qf"
+   ]
+  },
+  "dGn7RWtPhJFBTdP98q": {
+   "title": "Old ideas",
+   "spaceId": "qPnhMAhjdPuYpoToWo",
+   "alive": false,
+   "path": [
+    "fyhiuY9GfLSLJlZAcT",
+    "dGn7RWtPhJFBTdP98q"
+   ],
+   "liveBlocks": [
+    "sOrAYBDhvjLLJIvo8h",
+    "BqiWrnXBovccezUk6O"
+   ]
+  },
+  "EYXPzNfSCmFa57uaPU": {
+   "title": "Home",
+   "spaceId": "6YJhQBDqerEDIaHKwd",
+   "alive": true,
+   "path": [
+    "EYXPzNfSCmFa57uaPU"
+   ],
+   "liveBlocks": [
+    "ewcCcf617AJSXTs0jo",
+    "PtcKzVE5PqC5ntFoto",
+    "Y2bzTN5lKGSSL627vA"
+   ]
+  },
+  "UsKchN9lkdPSwoRSb8": {
+   "title": "Recipes",
+   "spaceId": "6YJhQBDqerEDIaHKwd",
+   "alive": true,
+   "path": [
+    "EYXPzNfSCmFa57uaPU",
+    "UsKchN9lkdPSwoRSb8"
+   ],
+   "liveBlocks": [
+    "PUsyUySQDhSCOvmwwh",
+    "BjijI6ehA0HpPx6KWu"
+   ]
+  },
+  "bxj1J2eABq53tCjFOL": {
+   "title": "Archive",
+   "spaceId": "fb9LTl7Ph1oKAZPi6O",
+   "alive": false,
+   "path": [
+    "bxj1J2eABq53tCjFOL"
+   ],
+   "liveBlocks": [
+    "1zqS4kRnIl1fnIAsLp",
+    "A43YOAIA3Rs4oezabj"
+   ]
+  },
+  "JaN7FTbdo9Jyf0HNHA": {
+   "title": "Old notes",
+   "spaceId": "fb9LTl7Ph1oKAZPi6O",
+   "alive": false,
+   "path": [
+    "bxj1J2eABq53tCjFOL",
+    "JaN7FTbdo9Jyf0HNHA"
+   ],
+   "liveBlocks": [
+    "GPd9FiC8MmHhlHPED2"
+   ]
+  }
+ },
+ "tableBlocks": {
+  "5fbRUVqiUTQqnYjtDq": [
+   [
+    "Name",
+    "**Status**",
+    "Link"
+   ],
+   [
+    "Alpha",
+    "~~done~~",
+    "[site](https://example.org)"
+   ],
+   [
+    "Beta",
+    "",
+    "a | pipe"
+   ]
+  ],
+  "nSRIBbWXlA8g5VVF6s": [
+   [
+    "no",
+    "header"
+   ],
+   [
+    "2",
+    "2"
+   ]
+  ],
+  "CgJtbMcufkcFBkSSnQ": [
+   [
+    "trashed",
+    "table"
+   ]
+  ]
+ },
+ "tables": {
+  "pages": {
+   "7FkotrILTvrg3Smwo7": {
+    "spaceId": "gcxvVgPmXIT6Yl5yJH",
+    "parentBlockId": "",
+    "title": "My Space (renamed)",
+    "createdAt": 1796029200002,
+    "updatedAt": 1796029202042
+   },
+   "saqssBwdG54mnxq8sA": {
+    "spaceId": "gcxvVgPmXIT6Yl5yJH",
+    "parentBlockId": "8CumzadJQn99uCrKGm",
+    "title": "Getting started",
+    "createdAt": 1796029200252,
+    "updatedAt": 1796029200253
+   },
+   "fyhiuY9GfLSLJlZAcT": {
+    "spaceId": "qPnhMAhjdPuYpoToWo",
+    "parentBlockId": "",
+    "title": "Work",
+    "createdAt": 1796029200322,
+    "updatedAt": 1796029200323
+   },
+   "2cWGowHWDeaQF89zWc": {
+    "spaceId": "qPnhMAhjdPuYpoToWo",
+    "parentBlockId": "gG1CudAdfq92BYvAFw",
+    "title": "Plans",
+    "createdAt": 1796029200375,
+    "updatedAt": 1796029200376
+   },
+   "PG1Ss3t4WZo3JIM1kh": {
+    "spaceId": "qPnhMAhjdPuYpoToWo",
+    "parentBlockId": "p7TKevdz5XPzmpF9Un",
+    "title": "Deep down",
+    "createdAt": 1796029200415,
+    "updatedAt": 1796029200416
+   },
+   "dGn7RWtPhJFBTdP98q": {
+    "spaceId": "qPnhMAhjdPuYpoToWo",
+    "parentBlockId": "wU59lnYWd4NNJQadN1",
+    "title": "Old ideas",
+    "createdAt": 1796029201564,
+    "updatedAt": 1796029201565
+   },
+   "EYXPzNfSCmFa57uaPU": {
+    "spaceId": "6YJhQBDqerEDIaHKwd",
+    "parentBlockId": "",
+    "title": "Home",
+    "createdAt": 1796029201707,
+    "updatedAt": 1796029201708
+   },
+   "UsKchN9lkdPSwoRSb8": {
+    "spaceId": "6YJhQBDqerEDIaHKwd",
+    "parentBlockId": "Y2bzTN5lKGSSL627vA",
+    "title": "Recipes",
+    "createdAt": 1796029201850,
+    "updatedAt": 1796029201851
+   },
+   "bxj1J2eABq53tCjFOL": {
+    "spaceId": "fb9LTl7Ph1oKAZPi6O",
+    "parentBlockId": "",
+    "title": "Archive",
+    "createdAt": 1796029201918,
+    "updatedAt": 1796029201919
+   },
+   "JaN7FTbdo9Jyf0HNHA": {
+    "spaceId": "fb9LTl7Ph1oKAZPi6O",
+    "parentBlockId": "1zqS4kRnIl1fnIAsLp",
+    "title": "Old notes",
+    "createdAt": 1796029201971,
+    "updatedAt": 1796029201972
+   }
+  },
+  "spaces": {
+   "gcxvVgPmXIT6Yl5yJH": {
+    "rootPageId": "7FkotrILTvrg3Smwo7",
+    "order": 1,
+    "color": "blue",
+    "trashedAt": 0,
+    "createdAt": 1796029200014
+   },
+   "qPnhMAhjdPuYpoToWo": {
+    "rootPageId": "fyhiuY9GfLSLJlZAcT",
+    "order": 2,
+    "color": "teal",
+    "trashedAt": 0,
+    "createdAt": 1796029200334
+   },
+   "6YJhQBDqerEDIaHKwd": {
+    "rootPageId": "EYXPzNfSCmFa57uaPU",
+    "order": 3,
+    "color": "pink",
+    "trashedAt": 0,
+    "createdAt": 1796029201719
+   },
+   "fb9LTl7Ph1oKAZPi6O": {
+    "rootPageId": "bxj1J2eABq53tCjFOL",
+    "order": 4,
+    "color": "yellow",
+    "trashedAt": 1796029202039,
+    "createdAt": 1796029201930
+   }
+  },
+  "blocks": {
+   "glVeDUDR1YHt4Alo02": {
+    "pageId": "7FkotrILTvrg3Smwo7",
+    "type": "h1",
+    "text": "Welcome 👋",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200025,
+    "updatedAt": 1796029200026,
+    "order": 1
+   },
+   "9OhOv9Lx31nAL7spvo": {
+    "pageId": "7FkotrILTvrg3Smwo7",
+    "type": "text",
+    "text": "This space is a **root page**. Everything you create lives inside a page – nothing is loose.",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200053,
+    "updatedAt": 1796029200054,
+    "order": 2
+   },
+   "I1SYZnEt1U5lR4O4Xv": {
+    "pageId": "7FkotrILTvrg3Smwo7",
+    "type": "text",
+    "text": "Type `/` in an empty block to pick a block type, or use shortcuts like `#`, `-`, `1.`, `[]`, `()`, `>` followed by a space.",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200081,
+    "updatedAt": 1796029200082,
+    "order": 3
+   },
+   "szFTnvLKAda9t6Udnf": {
+    "pageId": "7FkotrILTvrg3Smwo7",
+    "type": "task",
+    "text": "Try a to-do – it also shows up in **To-dos** in the sidebar. Tap its due date to change it",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200110,
+    "updatedAt": 1796029200111,
+    "due": "2026-11-30",
+    "order": 4
+   },
+   "7gbRdF3hgkywkViwuv": {
+    "pageId": "7FkotrILTvrg3Smwo7",
+    "type": "todo",
+    "text": "Checkboxes stay on their page",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200140,
+    "updatedAt": 1796029200141,
+    "order": 5
+   },
+   "Mouch14IKGs0zdKFRK": {
+    "pageId": "7FkotrILTvrg3Smwo7",
+    "type": "bullet",
+    "text": "Press Tab / Shift+Tab (or the toolbar on mobile) to indent",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200168,
+    "updatedAt": 1796029200169,
+    "order": 6
+   },
+   "is58C9w9OpablF7uSO": {
+    "pageId": "7FkotrILTvrg3Smwo7",
+    "type": "bullet",
+    "text": "Like this",
+    "checked": false,
+    "indent": 1,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200196,
+    "updatedAt": 1796029200197,
+    "order": 7
+   },
+   "8CumzadJQn99uCrKGm": {
+    "pageId": "7FkotrILTvrg3Smwo7",
+    "type": "page",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "saqssBwdG54mnxq8sA",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200224,
+    "updatedAt": 1796029200225,
+    "order": 8
+   },
+   "yLdym4aK2XRQc2szUR": {
+    "pageId": "saqssBwdG54mnxq8sA",
+    "type": "text",
+    "text": "Sub-pages are blocks too. Delete one and it goes to the **Trash**.",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200264,
+    "updatedAt": 1796029200265,
+    "order": 1
+   },
+   "TroVAP1enQhECfeSn7": {
+    "pageId": "7FkotrILTvrg3Smwo7",
+    "type": "code",
+    "text": "const hello = \"world\";",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200292,
+    "updatedAt": 1796029200293,
+    "lang": "js",
+    "order": 9
+   },
+   "gG1CudAdfq92BYvAFw": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "page",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "2cWGowHWDeaQF89zWc",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200347,
+    "updatedAt": 1796029200348,
+    "order": 1
+   },
+   "p7TKevdz5XPzmpF9Un": {
+    "pageId": "2cWGowHWDeaQF89zWc",
+    "type": "page",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "PG1Ss3t4WZo3JIM1kh",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200387,
+    "updatedAt": 1796029200388,
+    "order": 1
+   },
+   "yToBC2A2ISrz7UxDZE": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "h1",
+    "text": "Projects",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200427,
+    "updatedAt": 1796029200428,
+    "order": 2
+   },
+   "eWdfqx2dJtPpo63Mcg": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "h2",
+    "text": "This week",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200455,
+    "updatedAt": 1796029200456,
+    "order": 3
+   },
+   "bGbNi6cZ1VM2o0keKO": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "h3",
+    "text": "Small print",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200483,
+    "updatedAt": 1796029200484,
+    "order": 4
+   },
+   "97UxHZSp4qLMlLtlDJ": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "text",
+    "text": "Plain, **bold**, *italic*, _also italic_, ~~struck~~, `code`, ***bold italic*** and a [web link](https://example.org/a?b=1&c=2).",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200511,
+    "updatedAt": 1796029200512,
+    "order": 5
+   },
+   "aKi5roL99F2llmyZE8": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "text",
+    "text": "Bare https://example.com/x and <https://example.net> and an escaped \\*star\\*.",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200539,
+    "updatedAt": 1796029200540,
+    "order": 6
+   },
+   "UHfMIg8hintvOR60lO": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "text",
+    "text": "Two lines:\nUmlaute äöü ß, emoji 🐦 and a tab\there.",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200567,
+    "updatedAt": 1796029200568,
+    "order": 7
+   },
+   "IxIs6PYKuiO6jCQ64N": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "text",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200595,
+    "updatedAt": 1796029200596,
+    "order": 8
+   },
+   "IlNU1rhQAEs112jdS9": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "bullet",
+    "text": "Bullet",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200623,
+    "updatedAt": 1796029200624,
+    "order": 9
+   },
+   "vOHLznouhE2YQ6ZkIj": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "bullet",
+    "text": "Indented bullet",
+    "checked": false,
+    "indent": 1,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200651,
+    "updatedAt": 1796029200652,
+    "order": 10
+   },
+   "4xcr80xaUstq3tPtbb": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "bullet",
+    "text": "Deeper bullet",
+    "checked": false,
+    "indent": 2,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200679,
+    "updatedAt": 1796029200680,
+    "order": 11
+   },
+   "BwNL3oe2i0wdWVM4py": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "numbered",
+    "text": "First",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200707,
+    "updatedAt": 1796029200708,
+    "order": 12
+   },
+   "Utn9vahNKpPCxvpimj": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "numbered",
+    "text": "Second",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200735,
+    "updatedAt": 1796029200736,
+    "order": 13
+   },
+   "B9UREwuf9t5fmVr0k5": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "numbered",
+    "text": "Second, a",
+    "checked": false,
+    "indent": 1,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200763,
+    "updatedAt": 1796029200764,
+    "order": 14
+   },
+   "NNpMh8FJVBu9yRUzBf": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "todo",
+    "text": "Checkbox done",
+    "checked": true,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200791,
+    "updatedAt": 1796029200792,
+    "order": 15
+   },
+   "tvHAdwKCNmftgtbObX": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "todo",
+    "text": "Checkbox open",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200819,
+    "updatedAt": 1796029200820,
+    "order": 16
+   },
+   "5CarDILINJh03ZXAUy": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "task",
+    "text": "To-do with a due date",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200847,
+    "updatedAt": 1796029200848,
+    "due": "2026-12-24",
+    "order": 17
+   },
+   "KY5P87tXIGlVFq87d9": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "task",
+    "text": "To-do done, no date",
+    "checked": true,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200877,
+    "updatedAt": 1796029200878,
+    "order": 18
+   },
+   "KHcqOIGER64LHfr7pY": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "quote",
+    "text": "A quote with **bold** inside",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200905,
+    "updatedAt": 1796029200906,
+    "order": 19
+   },
+   "mrlbgseZ7QFOkBvDIn": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "code",
+    "text": "const x: number = 1;\nconsole.log(`x = ${x}`);",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200933,
+    "updatedAt": 1796029200934,
+    "lang": "ts",
+    "order": 20
+   },
+   "f2gJZUuFKzY4mbxKVR": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "code",
+    "text": "plain <code> & text",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200963,
+    "updatedAt": 1796029200964,
+    "order": 21
+   },
+   "0ZNgnCSK3NKATUYASO": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "divider",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029200991,
+    "updatedAt": 1796029200992,
+    "order": 22
+   },
+   "mGfrq8KdzBPOmUp9pn": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "image",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "imageWidth": 0.5,
+    "imageAspect": 1,
+    "trashedAt": 0,
+    "createdAt": 1796029201019,
+    "updatedAt": 1796029201020,
+    "order": 23
+   },
+   "5fbRUVqiUTQqnYjtDq": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "table",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201047,
+    "updatedAt": 1796029201048,
+    "tableHeader": true,
+    "order": 24
+   },
+   "nSRIBbWXlA8g5VVF6s": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "table",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201207,
+    "updatedAt": 1796029201208,
+    "tableHeader": false,
+    "order": 25
+   },
+   "T2z3WPACsARJYieFsP": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "text",
+    "text": "See [Plans](page:2cWGowHWDeaQF89zWc) and [Deep down](page:PG1Ss3t4WZo3JIM1kh).",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201309,
+    "updatedAt": 1796029201310,
+    "order": 26
+   },
+   "PHYewg5mtEVHhFfRMt": {
+    "pageId": "2cWGowHWDeaQF89zWc",
+    "type": "text",
+    "text": "Inside a sub-page",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201337,
+    "updatedAt": 1796029201338,
+    "order": 2
+   },
+   "x3XSzvlkhgjGvTNtAc": {
+    "pageId": "2cWGowHWDeaQF89zWc",
+    "type": "task",
+    "text": "Nested to-do",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201365,
+    "updatedAt": 1796029201366,
+    "due": "2027-01-15",
+    "order": 3
+   },
+   "HO12Awhilrz9BzM3Qf": {
+    "pageId": "PG1Ss3t4WZo3JIM1kh",
+    "type": "text",
+    "text": "Back to [Work](page:fyhiuY9GfLSLJlZAcT)",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201395,
+    "updatedAt": 1796029201396,
+    "order": 1
+   },
+   "VJ2Yz5B74AYEIOtTxX": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "text",
+    "text": "This block is in the Trash",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 1796029201451,
+    "createdAt": 1796029201423,
+    "updatedAt": 1796029201452,
+    "order": 27
+   },
+   "CgJtbMcufkcFBkSSnQ": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "table",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 1796029201530,
+    "createdAt": 1796029201457,
+    "updatedAt": 1796029201531,
+    "tableHeader": true,
+    "order": 27
+   },
+   "wU59lnYWd4NNJQadN1": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "page",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "dGn7RWtPhJFBTdP98q",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 1796029201632,
+    "createdAt": 1796029201536,
+    "updatedAt": 1796029201633,
+    "order": 27
+   },
+   "sOrAYBDhvjLLJIvo8h": {
+    "pageId": "dGn7RWtPhJFBTdP98q",
+    "type": "text",
+    "text": "Lives in a trashed page",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201576,
+    "updatedAt": 1796029201577,
+    "order": 1
+   },
+   "BqiWrnXBovccezUk6O": {
+    "pageId": "dGn7RWtPhJFBTdP98q",
+    "type": "todo",
+    "text": "Still here",
+    "checked": true,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201604,
+    "updatedAt": 1796029201605,
+    "order": 2
+   },
+   "bJprC0XEetyaQWZz9l": {
+    "pageId": "2cWGowHWDeaQF89zWc",
+    "type": "bullet",
+    "text": "Trashed inside Plans",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 1796029201666,
+    "createdAt": 1796029201638,
+    "updatedAt": 1796029201667,
+    "order": 4
+   },
+   "lfLLubVUZqURhnSx5Y": {
+    "pageId": "fyhiuY9GfLSLJlZAcT",
+    "type": "h2",
+    "text": "Edited **twice**",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201672,
+    "updatedAt": 1796029201700,
+    "order": 27
+   },
+   "ewcCcf617AJSXTs0jo": {
+    "pageId": "EYXPzNfSCmFa57uaPU",
+    "type": "text",
+    "text": "Plans live in [Plans](page:2cWGowHWDeaQF89zWc); deep: [Deep down](page:PG1Ss3t4WZo3JIM1kh)",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201732,
+    "updatedAt": 1796029201733,
+    "order": 1
+   },
+   "jg7JJN1JjnEMlXnLu6": {
+    "pageId": "EYXPzNfSCmFa57uaPU",
+    "type": "task",
+    "text": "Trashed to-do",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 1796029201816,
+    "createdAt": 1796029201760,
+    "updatedAt": 1796029201817,
+    "order": 2
+   },
+   "PtcKzVE5PqC5ntFoto": {
+    "pageId": "EYXPzNfSCmFa57uaPU",
+    "type": "todo",
+    "text": "Water the plants",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201788,
+    "updatedAt": 1796029201789,
+    "order": 3
+   },
+   "Y2bzTN5lKGSSL627vA": {
+    "pageId": "EYXPzNfSCmFa57uaPU",
+    "type": "page",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "UsKchN9lkdPSwoRSb8",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201822,
+    "updatedAt": 1796029201823,
+    "order": 4
+   },
+   "PUsyUySQDhSCOvmwwh": {
+    "pageId": "UsKchN9lkdPSwoRSb8",
+    "type": "numbered",
+    "text": "Flour",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201862,
+    "updatedAt": 1796029201863,
+    "order": 1
+   },
+   "BjijI6ehA0HpPx6KWu": {
+    "pageId": "UsKchN9lkdPSwoRSb8",
+    "type": "numbered",
+    "text": "Water",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201890,
+    "updatedAt": 1796029201891,
+    "order": 2
+   },
+   "1zqS4kRnIl1fnIAsLp": {
+    "pageId": "bxj1J2eABq53tCjFOL",
+    "type": "page",
+    "text": "",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "JaN7FTbdo9Jyf0HNHA",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201943,
+    "updatedAt": 1796029201944,
+    "order": 1
+   },
+   "GPd9FiC8MmHhlHPED2": {
+    "pageId": "JaN7FTbdo9Jyf0HNHA",
+    "type": "text",
+    "text": "Archived text",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029201983,
+    "updatedAt": 1796029201984,
+    "order": 1
+   },
+   "A43YOAIA3Rs4oezabj": {
+    "pageId": "bxj1J2eABq53tCjFOL",
+    "type": "quote",
+    "text": "Archived quote",
+    "checked": false,
+    "indent": 0,
+    "childPageId": "",
+    "image": "",
+    "imageWidth": 1,
+    "imageAspect": 1.5,
+    "trashedAt": 0,
+    "createdAt": 1796029202011,
+    "updatedAt": 1796029202012,
+    "order": 2
+   }
+  },
+  "tableRows": {
+   "PZMLh7jvms8NxH5IdR": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "order": 1,
+    "createdAt": 1796029201077
+   },
+   "3WKV15pVJ03hyWJE1q": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "order": 2,
+    "createdAt": 1796029201084
+   },
+   "vOUbT1KV7jm03FMhet": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "order": 3,
+    "createdAt": 1796029201091
+   },
+   "QJCs2r783g8LgOPgxy": {
+    "blockId": "nSRIBbWXlA8g5VVF6s",
+    "order": 1,
+    "createdAt": 1796029201237
+   },
+   "8O0TjsXdBYPKBmcsLl": {
+    "blockId": "nSRIBbWXlA8g5VVF6s",
+    "order": 2,
+    "createdAt": 1796029201244
+   },
+   "m5D35qtWCaRjv8KfK7": {
+    "blockId": "CgJtbMcufkcFBkSSnQ",
+    "order": 1,
+    "createdAt": 1796029201487
+   }
+  },
+  "tableCols": {
+   "EGpUVK3nnIllTQ1onu": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "order": 1,
+    "createdAt": 1796029201098
+   },
+   "y4SvLdnfcodSsVaMYz": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "order": 2,
+    "createdAt": 1796029201105
+   },
+   "sPzR8XGpaZtgJEkqOv": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "order": 3,
+    "createdAt": 1796029201112
+   },
+   "ChIFVXfB9DMUJOBsnB": {
+    "blockId": "nSRIBbWXlA8g5VVF6s",
+    "order": 1,
+    "createdAt": 1796029201251
+   },
+   "ZNI0SvFfVkyt7uI7wU": {
+    "blockId": "nSRIBbWXlA8g5VVF6s",
+    "order": 2,
+    "createdAt": 1796029201258
+   },
+   "OMq8yKzGg4djjOdfkE": {
+    "blockId": "CgJtbMcufkcFBkSSnQ",
+    "order": 1,
+    "createdAt": 1796029201494
+   },
+   "pYIR3GeSTUIdQdip2W": {
+    "blockId": "CgJtbMcufkcFBkSSnQ",
+    "order": 2,
+    "createdAt": 1796029201501
+   }
+  },
+  "tableCells": {
+   "PZMLh7jvms8NxH5IdR_EGpUVK3nnIllTQ1onu": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "rowId": "PZMLh7jvms8NxH5IdR",
+    "colId": "EGpUVK3nnIllTQ1onu",
+    "text": "Name",
+    "updatedAt": 1796029201119
+   },
+   "PZMLh7jvms8NxH5IdR_y4SvLdnfcodSsVaMYz": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "rowId": "PZMLh7jvms8NxH5IdR",
+    "colId": "y4SvLdnfcodSsVaMYz",
+    "text": "**Status**",
+    "updatedAt": 1796029201130
+   },
+   "PZMLh7jvms8NxH5IdR_sPzR8XGpaZtgJEkqOv": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "rowId": "PZMLh7jvms8NxH5IdR",
+    "colId": "sPzR8XGpaZtgJEkqOv",
+    "text": "Link",
+    "updatedAt": 1796029201141
+   },
+   "3WKV15pVJ03hyWJE1q_EGpUVK3nnIllTQ1onu": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "rowId": "3WKV15pVJ03hyWJE1q",
+    "colId": "EGpUVK3nnIllTQ1onu",
+    "text": "Alpha",
+    "updatedAt": 1796029201152
+   },
+   "3WKV15pVJ03hyWJE1q_y4SvLdnfcodSsVaMYz": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "rowId": "3WKV15pVJ03hyWJE1q",
+    "colId": "y4SvLdnfcodSsVaMYz",
+    "text": "~~done~~",
+    "updatedAt": 1796029201163
+   },
+   "3WKV15pVJ03hyWJE1q_sPzR8XGpaZtgJEkqOv": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "rowId": "3WKV15pVJ03hyWJE1q",
+    "colId": "sPzR8XGpaZtgJEkqOv",
+    "text": "[site](https://example.org)",
+    "updatedAt": 1796029201174
+   },
+   "vOUbT1KV7jm03FMhet_EGpUVK3nnIllTQ1onu": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "rowId": "vOUbT1KV7jm03FMhet",
+    "colId": "EGpUVK3nnIllTQ1onu",
+    "text": "Beta",
+    "updatedAt": 1796029201185
+   },
+   "vOUbT1KV7jm03FMhet_sPzR8XGpaZtgJEkqOv": {
+    "blockId": "5fbRUVqiUTQqnYjtDq",
+    "rowId": "vOUbT1KV7jm03FMhet",
+    "colId": "sPzR8XGpaZtgJEkqOv",
+    "text": "a | pipe",
+    "updatedAt": 1796029201196
+   },
+   "QJCs2r783g8LgOPgxy_ChIFVXfB9DMUJOBsnB": {
+    "blockId": "nSRIBbWXlA8g5VVF6s",
+    "rowId": "QJCs2r783g8LgOPgxy",
+    "colId": "ChIFVXfB9DMUJOBsnB",
+    "text": "no",
+    "updatedAt": 1796029201265
+   },
+   "QJCs2r783g8LgOPgxy_ZNI0SvFfVkyt7uI7wU": {
+    "blockId": "nSRIBbWXlA8g5VVF6s",
+    "rowId": "QJCs2r783g8LgOPgxy",
+    "colId": "ZNI0SvFfVkyt7uI7wU",
+    "text": "header",
+    "updatedAt": 1796029201276
+   },
+   "8O0TjsXdBYPKBmcsLl_ChIFVXfB9DMUJOBsnB": {
+    "blockId": "nSRIBbWXlA8g5VVF6s",
+    "rowId": "8O0TjsXdBYPKBmcsLl",
+    "colId": "ChIFVXfB9DMUJOBsnB",
+    "text": "2",
+    "updatedAt": 1796029201287
+   },
+   "8O0TjsXdBYPKBmcsLl_ZNI0SvFfVkyt7uI7wU": {
+    "blockId": "nSRIBbWXlA8g5VVF6s",
+    "rowId": "8O0TjsXdBYPKBmcsLl",
+    "colId": "ZNI0SvFfVkyt7uI7wU",
+    "text": "2",
+    "updatedAt": 1796029201298
+   },
+   "m5D35qtWCaRjv8KfK7_OMq8yKzGg4djjOdfkE": {
+    "blockId": "CgJtbMcufkcFBkSSnQ",
+    "rowId": "m5D35qtWCaRjv8KfK7",
+    "colId": "OMq8yKzGg4djjOdfkE",
+    "text": "trashed",
+    "updatedAt": 1796029201508
+   },
+   "m5D35qtWCaRjv8KfK7_pYIR3GeSTUIdQdip2W": {
+    "blockId": "CgJtbMcufkcFBkSSnQ",
+    "rowId": "m5D35qtWCaRjv8KfK7",
+    "colId": "pYIR3GeSTUIdQdip2W",
+    "text": "table",
+    "updatedAt": 1796029201519
+   }
+  },
+  "feedback": {
+   "legacyFeedback01": {
+    "title": "Old feedback",
+    "body": "Kept from an early version",
+    "kind": "idea",
+    "status": "new",
+    "context": "",
+    "createdAt": 1796029202046,
+    "updatedAt": 1796029202046
+   }
+  }
+ }
+}

@@ -29,7 +29,7 @@ Highlights:
 | `[[` · `@` | link to a page |
 | Tab / Shift+Tab | indent / outdent |
 | Shift+Enter | line break inside a block |
-| Paste Markdown or rich text | headings, lists (nested), checkboxes, quotes, code, dividers, images and links become blocks – from Markdown (Claude's copy button, `.md`) or HTML (Jira, Confluence, Google Docs, a selection in Claude chat or a web page; whichever kept more structure). Tables become table blocks (`tableToBlocks` in `src/lib/pasteMarkdown.ts`) |
+| Paste Markdown or rich text | headings, lists (nested), checkboxes (`- [ ]`, always a checkbox – also with `(due …)` in the text; to-dos come from `() ` or /todo), quotes, code, dividers, images and links become blocks – from Markdown (Claude's copy button, `.md`) or HTML (Jira, Confluence, Google Docs, a selection in Claude chat or a web page; whichever kept more structure). Tables become table blocks (`tableToBlocks` in `src/lib/pasteMarkdown.ts`) |
 | Shift / Cmd-click the drag handle or a block | select a range / toggle blocks (from a block you are editing: Shift selects from it to the clicked one, Cmd/Ctrl only the clicked one) → Move to… (or a new page) · Delete (phone: block menu → Select) |
 | Drag a page in the sidebar tree · ⌘/Ctrl+Shift (or Alt+Shift) + arrows on it | onto another page: it becomes a sub-page; between rows: it moves there (phone: long-press, then drag). The keys move it up / down, into the page above (→) or out one level (←) |
 | Drag a block by its handle onto the middle of a sub-page block (or onto a page in the sidebar) | the block moves into that page – like Move to…; the sub-page block's edges still reorder |

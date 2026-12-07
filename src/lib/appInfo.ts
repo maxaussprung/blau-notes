@@ -17,7 +17,7 @@ const MAX_ERRORS = 5;
 const recent: { text: string; count: number }[] = [];
 
 /** Strips anything that could be user content: quoted text, URLs (keeps file:line), ids, emails. */
-export function scrub(s: string): string {
+function scrub(s: string): string {
   return s
     .replace(/[a-z][\w+.-]*:\/\/[^\s)]+/gi, (url) => {
       const pos = url.match(/:\d+(:\d+)?$/)?.[0] ?? '';
@@ -40,7 +40,7 @@ function describe(err: unknown, fallback = ''): string {
   return scrub(fallback || String(err));
 }
 
-export function recordError(err: unknown, fallback?: string) {
+function recordError(err: unknown, fallback?: string) {
   const text = describe(err, fallback);
   if (!text) return;
   const last = recent[recent.length - 1];
@@ -91,7 +91,7 @@ function platformLine(): string {
 }
 
 /** Route → screen type. Never ids or titles. */
-export function screenType(path: string): string {
+function screenType(path: string): string {
   if (path.startsWith('/page/')) return 'page editor';
   const known: Record<string, string> = { '/': 'start', '/todos': 'To-dos', '/trash': 'Trash', '/settings': 'Settings', '/feedback': 'Feedback', '/shortcuts': 'Shortcuts' };
   return known[path.split('?')[0]] ?? 'other';

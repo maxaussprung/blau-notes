@@ -4,7 +4,7 @@ import { Toggle } from './Toggle';
 import { useValue } from 'tinybase/ui-react';
 import {
   allowBackupFolder, Backup, backupFolderKind, backupFolderLabel, BackupSummary, backUpNow, chooseBackupFolder,
-  autoBackupOn, exportBackup, importBackup, parseBackup, pickBackupText,
+  autoBackupOn, exportBackup, importBackup, parseBackup, pickBackupText, readPreUpdateCopy,
 } from '@/data/backup';
 import { LOCAL, localStore } from '@/data/local';
 import { Button } from './primitives';
@@ -27,6 +27,9 @@ export function BackupSection() {
   useValue('backupDir', LOCAL);
   useValue('backupDirLabel', LOCAL);
   const folder = backupFolderLabel();
+  // The copy kept in the app before the last update (no backup folder at the time).
+  const copyAt = Number(useValue('preUpdateCopyAt', LOCAL) ?? 0);
+  const copyVersion = String(useValue('preUpdateCopyVersion', LOCAL) ?? '');
 
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,6 +63,17 @@ export function BackupSection() {
       setConfirmReplace(false);
       const text = await pickBackupText();
       if (text === null) return;
+      const res = parseBackup(text);
+      if (!res.ok) return setMessage({ text: res.error, error: true });
+      setPending({ backup: res.backup, summary: res.summary });
+    });
+
+  const doRestoreCopy = () =>
+    run(async () => {
+      setPending(null);
+      setConfirmReplace(false);
+      const text = await readPreUpdateCopy();
+      if (text === null) return setMessage({ text: 'The copy from before the update can’t be found any more.', error: true });
       const res = parseBackup(text);
       if (!res.ok) return setMessage({ text: res.error, error: true });
       setPending({ backup: res.backup, summary: res.summary });
@@ -155,6 +169,17 @@ export function BackupSection() {
         })} />
         <Button label="Import backup…" onPress={doImportPick} />
       </View>
+
+      {!!copyAt && (
+        <View style={{ marginTop: 14, gap: 6 }}>
+          <Text style={{ color: t.muted, fontSize: 13 }}>
+            Before version {copyVersion} first started, the app kept a copy of your notes ({new Date(copyAt).toLocaleString()}).
+          </Text>
+          <View style={{ flexDirection: 'row' }}>
+            <Button label="Restore the copy from before the update…" onPress={doRestoreCopy} />
+          </View>
+        </View>
+      )}
 
       {pending && (
         <View style={{ marginTop: 14, borderWidth: 1, borderColor: t.border, borderRadius: 8, padding: 12, gap: 6 }}>

@@ -57,7 +57,9 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
   (`due` cell, no time zone).
 - To-dos lists open ones by due date (overdue, today, later, then undated) and pages with the most urgent to-do
   first.
-- Copying a to-do gives `- [ ] text (due 2026-12-08)`.
+- Copying a to-do gives `- [ ] text (due 2026-12-08)` for other apps. Pasting that text gives a **checkbox** with the
+  `(due …)` kept in its text (`- [ ]` is always a checkbox); copy and paste inside the app keeps the to-do and its due
+  date. New to-dos come from `() ` or /todo.
 
 ## Formatting
 
@@ -107,6 +109,11 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
 - The first backup of a day is made at the first check on a new calendar day (local time, from midnight): a few
   seconds after start, whenever the window or tab is shown again and once an hour, so an app left open for days
   still backs up once a day.
+- Before a new app version first starts, the app backs up the notes as they were – always, no setting. Into the
+  backup folder when there is one (`blau-notes-before-<version>-<date>-<time>.zip`; iOS always), otherwise
+  (desktop/browser without a folder, or the browser hasn't given its OK yet) as a copy in the app's own storage:
+  only the newest such copy is kept, and Settings → Backups shows "Restore the copy from before the update…"
+  (opens the normal Merge / Replace choice) while there is one. A first install makes none.
 - "Backup due" (Settings row in the sidebar) only shows while daily backups are switched on.
 - A backup is a `.zip` holding one `blau-notes-backup.json` (the same JSON format as before); older plain `.json`
   backups still import.

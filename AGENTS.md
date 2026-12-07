@@ -15,15 +15,18 @@ Tools (Node, Rust) are pinned in `mise.toml`; set up with `mise trust && mise in
 ```bash
 mise run web                # start the dev server (web)
 mise run desktop            # Tauri desktop window (needs `mise run web` running)
-mise run lint               # expo lint
+mise run lint               # expo lint, warnings fail
 mise run typecheck          # tsc --noEmit
-mise run check              # lint + typecheck
+mise run knip               # unused files, exports and dependencies (knip.jsonc)
+mise run check              # lint + typecheck + knip
+mise run coverage           # unit checks with coverage of src/data + src/lib; fails below the floor in .c8rc.json
+mise run mutation           # mutation testing of src/data (StrykerJS); fails below 80 %
 mise run doctor             # expo-doctor: diagnose dependency and config issues
 npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Run `mise run check` (lint, typecheck, knip) before declaring any task done; `mise run coverage` when tests or logic changed.
 
 ## Navigation & Routing
 
@@ -96,6 +99,8 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-07 – `- [ ] text` is checkbox syntax and always pastes as a checkbox, also with `(due …)` at the end (that stays text); to-dos come from `() ` or /todo, and copy and paste inside the app keeps a to-do. (Max, chat)
+- 2026-12-07 – Targets for the core logic: 80 % line coverage of `src/data/` + `src/lib/` and 80 % mutation score on `src/data/`; both checks fail below 80 %. Docs state rules, not today's measured numbers or dates. (Max, chat)
 - 2026-12-07 – Every bug fix comes with a browser test that fails without the fix (plus a unit check for logic or keys); replaces "key-handling bugs get a unit test and an e2e spec". (Max, chat)
 - 2026-12-07 – Code quality is enforced, not promised: lint warnings fail the checks, unused code and files are reported, and test coverage has a floor that may not go down. (Max, chat)
 - 2026-12-07 – Before the first start of a new version the app makes a backup on its own, so an update can never take the only copy. (Max, chat)

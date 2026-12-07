@@ -29,7 +29,14 @@ eq('hard break in a quote', simple('> a  \n> b'), [['quote','a\nb',0]]);
 eq('hard break in a heading', simple('## a  \nb'), [['h2','a\nb',0]]);
 eq('no hard break: two blocks', simple('a\nb'), [['text','a',0],['text','b',0]]);
 eq('hard break, blank line: two blocks', simple('a  \n\nb'), [['text','a  ',0],['text','b',0]]);
-eq('to-do with a break and a due date', parseMarkdown('- [ ] a  \nb (due 2026-12-08)'), [{ type: 'task', text: 'a\nb', indent: 0, checked: false, due: '2026-12-08' }]);
+// `- [ ] text` is a checkbox, also with `(due …)` in its text: the text stays as it is, nothing is parsed (to-dos: `() `, /todo).
+eq('checkbox with a due date stays a checkbox', parseMarkdown('- [ ] Buy milk (due 2026-12-08)'), [{ type: 'todo', text: 'Buy milk (due 2026-12-08)', indent: 0, checked: false }]);
+eq('checked checkbox with a due date', parseMarkdown('- [x] paid (due 2026-12-08)'), [{ type: 'todo', text: 'paid (due 2026-12-08)', indent: 0, checked: true }]);
+eq('checkbox without a due date', parseMarkdown('* [ ] plain'), [{ type: 'todo', text: 'plain', indent: 0, checked: false }]);
+eq('indented checkbox with a due date', simple('- [ ] a\n  - [X] b (due 2026-12-08)'), [['todo','a',0,false],['todo','b (due 2026-12-08)',1,true]]);
+eq('several checkboxes with due dates', simple('- [ ] a (due 2026-12-08)\n- [x] b (due 2027-01-31)\n- [ ] c'), [['todo','a (due 2026-12-08)',0,false],['todo','b (due 2027-01-31)',0,true],['todo','c',0,false]]);
+eq('checkbox with a break and a due date', parseMarkdown('- [ ] a  \nb (due 2026-12-08)'), [{ type: 'todo', text: 'a\nb (due 2026-12-08)', indent: 0, checked: false }]);
+eq('nothing pasted from Markdown is a to-do', parseMarkdown('- [ ] a (due 2026-12-08)\n+ [x] b (due 2026-12-09)\n- [ ] c  \nd (due 2026-12-10)').filter((b) => (b.type as string) === 'task' || 'due' in b), []);
 eq('fence language → lang', ['```ts\nx\n```', '```JavaScript title="a.js"\nx\n```', '~~~java\nx\n~~~', '```sql\nx\n```', '```SQL\nx\n```', '```python\nx\n```', '```\nx\n```'].map((md) => parseMarkdown(md)[0].lang ?? ''), ['ts', 'js', 'java', 'sql', 'sql', '', '']);
 eq('codeFence round-trips SQL', parseMarkdown(codeFence("select 'a' -- b", '', 'sql')), [{ type: 'code', text: "select 'a' -- b", indent: 0, lang: 'sql' }]);
 eq('a fence with a language keeps its text', parseMarkdown('```html\n<p>a</p>\n```'), [{ type: 'code', text: '<p>a</p>', indent: 0, lang: 'html' }]);

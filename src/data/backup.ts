@@ -5,7 +5,6 @@
  * Import can MERGE (add missing rows, keep whichever version of a row is newer) or REPLACE
  * everything (after automatically backing up the current data first).
  */
-import { Platform } from 'react-native';
 import * as io from '@/lib/backupIO';
 import { readBackupFile, zipBackup } from '@/lib/backupZip';
 import { isDateKey } from '@/lib/dueDate';
@@ -13,7 +12,7 @@ import { localStore } from './local';
 import { BlockType, MAX_INDENT, repairTree } from './model';
 import { store } from './store';
 
-export const BACKUP_FORMAT = 1;
+const BACKUP_FORMAT = 1;
 // `feedback` is legacy (feedback now goes to GitHub Issues): kept so leftover rows survive
 // backups and older backups that contain it still restore. `tableRows/Cols/Cells` hold table blocks'
 // content (older versions ignore them on import).
@@ -48,16 +47,22 @@ export type BackupSummary = {
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
-export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-export function backupFileName(kind: 'auto' | 'manual' | 'before-import', d = new Date()) {
+/** `before-<version>`: the copy made before a new app version's first start (see startPreUpdateBackup). */
+export function backupFileName(kind: 'auto' | 'manual' | 'before-import' | `before-${string}`, d = new Date()) {
   return `blau-notes-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
 }
 
-export async function createBackup(): Promise<Backup> {
+/** A copy of the notes as they are right now (synchronous: nothing can change them in between). */
+function snapshotTables(): Backup['tables'] {
   const all = store.getTables() as Record<string, Rows>;
   const tables: Backup['tables'] = {};
   for (const t of TABLES) tables[t] = all[t] ?? {};
+  return tables;
+}
+
+export async function createBackup(tables = snapshotTables()): Promise<Backup> {
   const images = await io.collectImages(tables.blocks ?? {});
   return {
     app: BACKUP_MAGIC,
@@ -68,7 +73,7 @@ export async function createBackup(): Promise<Backup> {
   };
 }
 
-export function summarize(b: Backup, skipped = 0): BackupSummary {
+function summarize(b: Backup, skipped = 0): BackupSummary {
   const pages = b.tables.pages ?? {};
   const spaces = Object.values(b.tables.spaces ?? {})
     .filter((s) => !s.trashedAt)
@@ -301,6 +306,63 @@ async function dailyBackup() {
   });
 }
 
+// ---------- before a new app version's first start ----------
+
+/**
+ * Whether this start needs a copy of the notes first. `recorded` is the version that last ran on this device
+ * (device-local), `hasNotes` whether the saved notes hold any block. A first install has nothing saved yet, so it
+ * makes none; an install from before versions were recorded (nothing recorded, but notes) makes one.
+ */
+export function preUpdateBackupNeeded(recorded: unknown, current: string, hasNotes: boolean): boolean {
+  if (!current || !hasNotes) return false;
+  return recorded !== current;
+}
+
+let preUpdateRun: Promise<void> | null = null;
+
+/**
+ * Call right after the saved notes are loaded, before anything can change them (tree repairs, the welcome space,
+ * sync). When this app version differs from the one that last ran here, the notes are copied now and written a
+ * moment later (the app is shown meanwhile): into the backup folder when there is one (iOS: always; desktop and
+ * Chromium: once chosen), otherwise into the app's own storage, replacing the previous such copy. The version is
+ * recorded only once the copy is safe – if writing fails, the next start tries again. Rejects on failure; never
+ * call it in a way that blocks the app.
+ */
+export function startPreUpdateBackup(version: string, delayMs = 1000): Promise<void> {
+  if (preUpdateRun) return preUpdateRun;
+  const recorded = localStore.getValue('lastVersion');
+  if (!version || recorded === version) return Promise.resolve();
+  const tables = snapshotTables();
+  if (!preUpdateBackupNeeded(recorded, version, Object.keys(tables.blocks ?? {}).length > 0)) {
+    localStore.setValue('lastVersion', version); // first install or no notes: nothing to keep
+    return Promise.resolve();
+  }
+  preUpdateRun = (async () => {
+    await new Promise((r) => setTimeout(r, delayMs)); // let the app show first: zipping big notes takes a moment
+    const data = zipBackup(JSON.stringify(await createBackup(tables)));
+    const name = backupFileName(`before-${version.replace(/[^\w.-]/g, '-')}`);
+    const inFolder = (await io.backupFolderReady())
+      ? await io.writeToBackupFolder(data, name).catch((e) => ({ ok: false as const, reason: String(e) }))
+      : null;
+    if (inFolder?.ok) {
+      localStore.setValues({ ...localStore.getValues(), lastBackupAt: Date.now(), lastBackupLocation: inFolder.location, lastVersion: version });
+      return;
+    }
+    const kept = await io.keepPreUpdateCopy(data);
+    if (!kept.ok) throw new Error(`Could not keep a copy of the notes before version ${version}: ${inFolder?.reason ?? kept.reason}`);
+    localStore.setValues({ ...localStore.getValues(), preUpdateCopyAt: Date.now(), preUpdateCopyVersion: version, lastVersion: version });
+  })().finally(() => {
+    preUpdateRun = null;
+  });
+  return preUpdateRun;
+}
+
+/** The copy kept in the app's own storage before the last update, as backup JSON text; null if there is none. */
+export async function readPreUpdateCopy(): Promise<string | null> {
+  const bytes = await io.readPreUpdateCopy();
+  return bytes ? readBackupFile(bytes) : null;
+}
+
 export const backupFolderKind = io.folderKind;
 export const chooseBackupFolder = io.chooseFolder;
 export const allowBackupFolder = io.requestFolderPermission;
@@ -309,5 +371,4 @@ export async function pickBackupText(): Promise<string | null> {
   const bytes = await io.pickFile();
   return bytes === null ? null : readBackupFile(bytes);
 }
-export const isNative = Platform.OS !== 'web';
 export const backupFolderLabel = io.currentFolderLabel;

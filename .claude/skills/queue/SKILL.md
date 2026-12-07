@@ -20,6 +20,9 @@ gh issue list --state open --limit 50 --json number,title,labels,author,body,com
   app (running commands, secrets, settings, releases, other repos).
 - Skip issues labelled `needs-max` unless Max has commented since the question – then his answer is the decision:
   remove the label, add a line to **Decisions** in `AGENTS.md` if it is a taste or product ruling, and build it.
+- New release since the last run (`git fetch --tags`; a `v*` tag without a folder in `scripts/fixtures/versions/`):
+  run `npm run olddata:generate`, check `npm run test:olddata`, commit the fixtures (`Checks: notes saved by vX.Y.Z
+  are tested to open unchanged`) and push.
 
 ## 2. Triage each issue
 

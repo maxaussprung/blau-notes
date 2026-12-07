@@ -55,6 +55,30 @@
   "Your notes couldn't be opened" with Try again – no welcome space, no sync, no editor, so nothing is saved over
   the notes.
 
+- Backup before an update (`startPreUpdateBackup()` in `src/data/backup.ts`, `npm run test:preupdate`): right after
+  the notes load – before the welcome space, `repairTree()` and sync – the app compares its version
+  (`expo-constants`, set from the release tag) with `lastVersion` in the device-local store. If they differ (or
+  nothing is recorded but there are notes: installs from before this existed), it snapshots the tables at once and
+  zips/writes them a second later, so the app shows without waiting. Folder ready → a file in the backup folder;
+  otherwise `keepPreUpdateCopy()` puts the zip into IndexedDB (`notes-app-handles`, key `preUpdateCopy`, replacing
+  the previous one; `preUpdateCopyAt` / `preUpdateCopyVersion` in the local store drive the Settings row).
+  `lastVersion` is written only after that succeeded; a failure is logged and the next start tries again.
+
+## Old data
+
+- `npm run test:olddata` (`scripts/check-olddata.ts`) proves the current code opens notes saved by every released
+  version complete and unchanged: for each `scripts/fixtures/versions/<tag>/` it opens the saved IndexedDB content
+  the way the app starts (`persist.web.ts`, then the start-up repairs), imports that release's exported backup,
+  round-trips a backup, and merges in the sync server's stored form – each time comparing every cell, the live
+  blocks of every page in order, trash state and table cells with `expected.json` (written by the old release),
+  plus the tree invariants.
+- The fixtures are written by each release's own code: `npm run olddata:generate` (all tags without
+  fixtures; or name tags, `--force` to rewrite). It `git archive`s the tag, runs `scripts/olddata/sample.ts` there
+  with the tag's own test loader and a fixed clock and random source (same output every run). Details:
+  `scripts/fixtures/versions/README.md`.
+- A change that rewrites saved data on purpose (a migration) makes this check fail until it says which cells may
+  change and how – write that into `check-olddata.ts` explicitly; never regenerate old fixtures to make it pass.
+
 ## Known limits
 
 - **Phone, the instant after Return or a tap on another block** (the keyboard is still moving to the new block, well
@@ -71,15 +95,15 @@ condition, a removed line, another constant: "mutants") and runs the checks agai
 notices "survived". The score is the share of mutants that were caught. The run fails below 80 %
 (`thresholds.break` in `stryker.config.mjs`).
 
-- Mutated: `model.ts`, `tables.ts`, `order.ts`, `store.ts`, `backup.ts`, `firstRun.ts`. Not mutated: `sync.ts`
-  (the WebSocket client; the repair and first-sync logic it calls lives in `model.ts` / `firstRun.ts`),
-  `persist*.ts` (SQLite / IndexedDB glue), `local.ts`, `legacyFeedback.ts` (old feedback rows, not notes).
-- The checks it runs: `scripts/mutation/*.tap.mjs`, one per unit check that touches `src/data` (`test:data`,
-  `test:model` with a shorter fuzz run, `test:undo`, `test:primary`, `test:firstrun`, part of `test:backup`).
-  `scripts/mutation/tap-wrap.mjs` turns their ✓/✗ lines into TAP for Stryker's tap runner, which runs only the
-  checks that reach a mutant's code. `scripts/check-data.ts` (`npm run test:data`) holds the behaviour checks
-  written against survivors: where blocks and pages land, what Trash and Delete forever remove, what an import keeps,
-  what a repair fixes.
+- Mutated: everything in `src/data/` except `persist.ts` (the native SQLite persister: expo-sqlite wiring the Node
+  checks can't load).
+- The checks it runs: `scripts/mutation/*.tap.mjs`, one per unit check that touches `src/data` (`test:model` with a
+  shorter fuzz run). `scripts/mutation/tap-wrap.mjs` turns their ✓/✗ lines into TAP for Stryker's tap runner, which
+  runs only the checks that reach a mutant's code – fast ones first, the fuzz run last
+  (`scripts/mutation/ordered-tap-runner.mjs`), stopping at the first that fails. `scripts/check-data.ts`
+  (`npm run test:data`) holds the behaviour checks written against survivors: where blocks and pages land, what Trash
+  and Delete forever remove, what an import keeps, what a repair fixes. A new unit check that touches `src/data` gets
+  a `.tap.mjs` file and a place in that order.
 - Report: `reports/mutation/index.html` (open it in a browser: every surviving mutant, in the code). CI
   (`.github/workflows/mutation.yml`) runs it weekly, on pushes and pull requests to main that touch `src/data/` or
   these checks, and by hand; the score is in the job summary, the report is the `mutation-report` artifact.

@@ -53,6 +53,11 @@ reaches anyone.
   there are new commits since the last tag, and only after the checks pass).
 - The version comes from the tag; `package.json` / `app.json` are set from it during the build, so the `version` in
   the repo is only the starting point.
+- After a release: record what it saves, so every later version is tested to open it (`test:olddata`). Fetch the
+  new tag (`git fetch --tags`), then run `npm run olddata:generate` – it writes
+  `scripts/fixtures/versions/<tag>/` for every tag that has none yet, using that release's own code – and commit
+  the new folder. This is a manual step (see [hard-truths.md](hard-truths.md)); `npm run test:olddata` reminds you
+  which tags have no fixtures.
 
 ## Updates
 
@@ -60,6 +65,10 @@ The desktop app updates itself from GitHub Releases (Tauri updater, `src/lib/upd
 start, every 6 hours and from the menu (**Check for Updates…**) or Settings → About (**Check for updates**), and
 shows a card – "Restart to update" saves the notes, downloads, verifies the signature, installs and restarts. Only
 *published* releases count (`releases/latest/download/latest.json`), so a draft is never offered.
+
+The first start of a new version backs the notes up before anything else touches them: into the backup folder
+when one is chosen (`blau-notes-before-<version>-….zip`), otherwise as a copy inside the app that Settings →
+Backups can restore (see [concepts.md](concepts.md#backups)).
 
 ### Signing key
 

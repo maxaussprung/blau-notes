@@ -1,22 +1,15 @@
 // Mutation testing of the data module (src/data): `npm run mutation` / `mise run mutation`.
 // StrykerJS changes the code in small ways ("mutants": a flipped condition, a removed line, …) and runs the unit
 // checks against each one; a mutant the checks don't notice "survived". See docs/architecture.md → "Mutation testing".
-/** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 export default {
   mutate: [
     'src/data/**/*.ts',
-    // Transport and storage glue, not reachable from the unit checks: sync.ts is the WebSocket client (its repair
-    // and first-sync logic lives in model.ts / firstRun.ts, which are mutated), persist*.ts are the SQLite /
-    // IndexedDB persisters (covered by the browser e2e tests), local.ts is the device-local store and sync status.
-    '!src/data/sync.ts',
+    // The native SQLite persister: a few lines of expo-sqlite wiring the Node checks can't load (they stub it).
     '!src/data/persist.ts',
-    '!src/data/persist.web.ts',
-    '!src/data/local.ts',
-    // Old in-app feedback rows shown for sending to GitHub – not notes.
-    '!src/data/legacyFeedback.ts',
   ],
-  testRunner: 'tap',
-  plugins: ['@stryker-mutator/tap-runner'],
+  // The tap runner, with the checks in a fixed order (fast ones first): scripts/mutation/ordered-tap-runner.mjs.
+  testRunner: 'tap-ordered',
+  plugins: ['@stryker-mutator/tap-runner', './scripts/mutation/ordered-tap-runner.mjs'],
   tap: {
     // One file per unit check that touches src/data (scripts/mutation/tap-wrap.mjs turns its ✓/✗ lines into TAP).
     testFiles: ['scripts/mutation/*.tap.mjs'],
@@ -25,7 +18,8 @@ export default {
   // Each mutant runs only the checks that reach its code.
   coverageAnalysis: 'perTest',
   // Only what the checks need goes into Stryker's sandbox copy (node_modules is linked).
-  ignorePatterns: ['/*', '!/src', '!/scripts', '!/package.json', '!/tsconfig.json', '!/stryker.config.mjs'],
+  // .github: the issue forms test:feedback reads.
+  ignorePatterns: ['/*', '!/src', '!/scripts', '!/package.json', '!/tsconfig.json', '!/stryker.config.mjs', '!/.github'],
   reporters: ['clear-text', 'progress', 'html', 'json'],
   htmlReporter: { fileName: 'reports/mutation/index.html' },
   jsonReporter: { fileName: 'reports/mutation/mutation.json' },
