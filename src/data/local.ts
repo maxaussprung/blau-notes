@@ -1,5 +1,5 @@
 /**
- * Device-local state that must NEVER sync: sync credentials, first-run bookkeeping.
+ * Device-local state that must NEVER sync: sync credentials, first-run bookkeeping, the sidebar width.
  * Lives in its own plain Store, persisted next to the notes store.
  */
 import { createStore } from 'tinybase';

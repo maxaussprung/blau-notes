@@ -23,6 +23,7 @@ import { ShortcutsModal } from '@/ui/ShortcutsModal';
 import { Button } from '@/ui/primitives';
 import { ShellContext } from '@/ui/shell';
 import { Sidebar } from '@/ui/Sidebar';
+import { SidebarResizer, useSidebarWidth } from '@/ui/SidebarResizer';
 import { UpdateBanner } from '@/ui/UpdateBanner';
 import { useTheme, WIDE } from '@/ui/theme';
 
@@ -177,6 +178,7 @@ function Shell() {
   const t = useTheme();
   const { width } = useWindowDimensions();
   const isWide = width >= WIDE;
+  const sidebar = useSidebarWidth(width);
   const path = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentSpaceId, setCurrentSpaceId] = useState(() => primarySpaceId() ?? '');
@@ -240,8 +242,9 @@ function Shell() {
       <SafeAreaView style={{ flex: 1, backgroundColor: isWide ? t.sidebar : t.bg }} edges={['top', 'left', 'right']}>
         <View style={{ flex: 1, flexDirection: 'row' }}>
           {isWide && (
-            <View style={{ width: 260, borderRightWidth: 1, borderRightColor: t.border }}>
+            <View style={{ width: sidebar.width, borderRightWidth: 1, borderRightColor: t.border, zIndex: 1 }}>
               <Sidebar />
+              <SidebarResizer width={sidebar.width} windowWidth={width} setDragging={sidebar.setDragging} />
             </View>
           )}
           <View style={{ flex: 1, backgroundColor: t.bg }}>
