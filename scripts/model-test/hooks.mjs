@@ -36,31 +36,25 @@ const STUBS = {
   'reconnecting-websocket': stub(`export default class { constructor(...a) { return new globalThis.__ReconnectingWebSocket(...a); } }`),
   'tinybase/synchronizers/synchronizer-ws-client': stub(`export const createWsSynchronizer = (...a) => globalThis.__createWsSynchronizer(...a);`),
   'tinybase/persisters/persister-indexed-db': stub(`export const createIndexedDbPersister = (...a) => globalThis.__createIndexedDbPersister(...a);`),
-  // A check can put a real backupIO module (e.g. backupIO.web.ts on a fake IndexedDB) in globalThis.__backupIO
-  // before importing src/data/backup.ts; otherwise these in-memory defaults are used.
+  // A check can put a real backupIO module (e.g. backupIO.web.ts on a fake IndexedDB) or just some functions in
+  // globalThis.__backupIO – looked up on every call, so a check can swap them as it goes (check-data.ts); otherwise
+  // these in-memory defaults are used. globalThis.__setBackupFolderKind changes the folder kind.
   '@/lib/backupIO': stub(`
-    const real = globalThis.__backupIO;
-    const d = {
-      async collectImages() { return {}; },
-      async prepareImport(b) { return b.tables; },
-      async saveSafetyBackup() { return { ok: true, location: 'memory' }; },
-      async exportFile() { return { ok: true, location: 'memory' }; },
-      async writeToBackupFolder() { return { ok: true, location: 'memory' }; },
-      folderKind: 'fixed',
-      async backupFolderReady() { return true; },
-      async chooseFolder() { return null; },
-      async requestFolderPermission() { return true; },
-      currentFolderLabel() { return ''; },
-      async pickFile() { return null; },
-      async keepPreUpdateCopy() { return { ok: false, reason: 'not here' }; },
-      async readPreUpdateCopy() { return null; },
-    };
-    const m = real ?? d;
-    export const collectImages = m.collectImages, prepareImport = m.prepareImport, saveSafetyBackup = m.saveSafetyBackup,
-      exportFile = m.exportFile, writeToBackupFolder = m.writeToBackupFolder, folderKind = m.folderKind,
-      backupFolderReady = m.backupFolderReady, chooseFolder = m.chooseFolder, requestFolderPermission = m.requestFolderPermission,
-      currentFolderLabel = m.currentFolderLabel, pickFile = m.pickFile, keepPreUpdateCopy = m.keepPreUpdateCopy,
-      readPreUpdateCopy = m.readPreUpdateCopy;`),
+    const use = (name, fallback) => (...args) => (globalThis.__backupIO?.[name] ?? fallback)(...args);
+    export const collectImages = use('collectImages', async () => ({}));
+    export const prepareImport = use('prepareImport', async (b) => b.tables);
+    export const saveSafetyBackup = use('saveSafetyBackup', async () => ({ ok: true, location: 'memory' }));
+    export const exportFile = use('exportFile', async () => ({ ok: true, location: 'memory' }));
+    export const writeToBackupFolder = use('writeToBackupFolder', async () => ({ ok: true, location: 'memory' }));
+    export let folderKind = globalThis.__backupIO?.folderKind ?? 'fixed';
+    globalThis.__setBackupFolderKind = (kind) => { folderKind = kind; };
+    export const backupFolderReady = use('backupFolderReady', async () => true);
+    export const chooseFolder = use('chooseFolder', async () => null);
+    export const requestFolderPermission = use('requestFolderPermission', async () => true);
+    export const currentFolderLabel = use('currentFolderLabel', () => '');
+    export const pickFile = use('pickFile', async () => null);
+    export const keepPreUpdateCopy = use('keepPreUpdateCopy', async () => ({ ok: false, reason: 'not here' }));
+    export const readPreUpdateCopy = use('readPreUpdateCopy', async () => null);`),
   // For check-backup-folder.ts, which runs the real backupIO files against an in-memory folder.
   // check-native-files.ts answers the picker and records shares through globalThis.
   'expo-document-picker': stub(`export async function getDocumentAsync(o) { return globalThis.__documentPicker?.(o) ?? { canceled: true, assets: null }; }`),

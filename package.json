@@ -29,6 +29,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/tap-runner": "^10.1.1",
     "@tauri-apps/cli": "^2.12.6",
     "@types/prismjs": "^1.26.6",
     "@types/react": "~19.3.0",
@@ -61,6 +63,7 @@
     "test:undo": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-undo.ts",
     "test:firstrun": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-first-run.ts",
     "test:primary": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-primary.ts",
+    "test:data": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-data.ts",
     "test:preupdate": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-pre-update.ts",
     "test:modelquick": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-model.ts 300 1",
     "test:feedback": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-feedback.ts",
@@ -70,12 +73,13 @@
     "test:inlinerender": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-inline-render.ts",
     "test:sidebarwidth": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-sidebar-width.ts",
     "test:nativefiles": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-native-files.ts",
-    "test:unit": "for t in paste code tables links markdown linkcolors keys backup undo firstrun primary preupdate modelquick feedback sync persist desktop inlinerender nativefiles sidebarwidth olddata; do npm run -s test:$t || exit 1; done",
+    "test:unit": "for t in paste code tables links markdown linkcolors keys backup undo firstrun primary data preupdate modelquick feedback sync persist desktop inlinerender nativefiles sidebarwidth olddata; do npm run -s test:$t || exit 1; done",
     "coverage": "c8 npm run -s test:unit",
     "test:olddata": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-olddata.ts",
     "olddata:generate": "node scripts/olddata/generate.mjs",
     "test:e2e": "playwright test",
-    "test:server": "node server/test.mjs"
+    "test:server": "node server/test.mjs",
+    "mutation": "stryker run"
   },
   "private": true,
   "license": "AGPL-3.0-or-later"
