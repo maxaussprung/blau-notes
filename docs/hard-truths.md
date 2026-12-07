@@ -40,6 +40,10 @@ true, strike it through and say what replaced it – don't delete it.
   Max set it to 3 am his time (02:00 UTC; 4 am in summer time, cron is UTC only). If GitHub is as late as before,
   it still lands around 11:00 UTC. *Check:* the start times of the first runs after this change; if they are
   late again, schedule it earlier by the delay.
+- **2026-12-07 – A push that changes a workflow file while the release checks run makes that release fail at
+  tagging.** GitHub refuses to let the run tag a commit that is no longer the tip of `main` when workflow files
+  differ (seen once, v0.1.5, second attempt; the cause is inferred from one failure and one success). Nothing is
+  published; the next run releases. Don't push workflow changes while a release run is going.
 - **2026-12-04 – The installers are not code-signed.** macOS asks on first launch (right-click → Open) and Windows
   may warn. Updates are signed with the project's own updater key, which is what keeps them safe. *Changes when:*
   someone pays for Apple and Windows signing certificates.
