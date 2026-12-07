@@ -98,6 +98,7 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-07 – `@` links only existing pages (no "New page" row; `[[`, ⌘K and Move to… keep theirs). Page rows in pickers show their path and icon in the space's colour. (Max, chat)
 - 2026-12-07 – `- [ ] text` is checkbox syntax and always pastes as a checkbox, also with `(due …)` at the end (that stays text); to-dos come from `() ` or /todo, and copy and paste inside the app keeps a to-do. (Max, chat)
 - 2026-12-07 – Targets for the core logic: 80 % line coverage of `src/data/` + `src/lib/` and 80 % mutation score on `src/data/`; both checks fail below 80 %. Docs state rules, not today's measured numbers or dates. (Max, chat)
 - 2026-12-07 – Every bug fix comes with a browser test that fails without the fix (plus a unit check for logic or keys); replaces "key-handling bugs get a unit test and an e2e spec". (Max, chat)
