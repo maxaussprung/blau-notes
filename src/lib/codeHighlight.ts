@@ -3,7 +3,7 @@
  * ./codeLangs.ts.
  *
  * Tokens come from Prism (MIT, prismjs.com – the licence notice is in the README) loaded with only the grammars
- * these six languages need; Prism's token types are folded into a few kinds, each with one colour per theme
+ * these languages need; Prism's token types are folded into a few kinds, each with one colour per theme
  * (`syntax` in src/ui/theme.ts).
  */
 import './prismSetup';
@@ -14,6 +14,7 @@ import 'prismjs/components/prism-clike.js';
 import 'prismjs/components/prism-javascript.js';
 import 'prismjs/components/prism-typescript.js';
 import 'prismjs/components/prism-java.js';
+import 'prismjs/components/prism-sql.js';
 import { codeLang, type CodeLang } from './codeLangs.ts';
 
 export type TokenKind = 'comment' | 'string' | 'keyword' | 'number' | 'tag' | 'attr' | 'function' | 'type';
@@ -23,7 +24,30 @@ export type CodeToken = { text: string; kind?: TokenKind };
 /** Longer code is shown plain (tokenising it would make typing and scrolling slow). */
 export const HIGHLIGHT_LIMIT = 20000;
 
-const GRAMMAR: Record<CodeLang, string> = { html: 'markup', xml: 'markup', css: 'css', js: 'javascript', ts: 'typescript', java: 'java' };
+const GRAMMAR: Record<CodeLang, string> = { html: 'markup', xml: 'markup', css: 'css', js: 'javascript', ts: 'typescript', java: 'java', sql: 'sql' };
+
+/*
+ * SQL: Prism's grammar, adjusted – only '…' is a string ("…" and `…` are quoted names, shown plain like other
+ * names), AND / OR / NOT / IN / IS / LIKE / BETWEEN are keywords like SELECT (Prism calls them operators), NULL is a
+ * keyword, TRUE / FALSE stay booleans (number colour, as in JavaScript and Java). Keywords match in any case and only
+ * as whole words (ORDER_ID, selected stay plain). Comments: `--` lines and slash-star blocks; no `#` or `//` (a SQL
+ * Server #temp table isn't a comment).
+ */
+{
+  const sql = Prism.languages.sql as Record<string, any>;
+  Prism.languages.sql = {
+    comment: { pattern: /(^|[^\\])(?:\/\*[\s\S]*?\*\/|--.*)/, lookbehind: true, greedy: true },
+    variable: sql.variable,
+    string: { pattern: /(^|[^@\\])'(?:\\[\s\S]|[^\\']|'')*'/, greedy: true, lookbehind: true },
+    identifier: { pattern: /(^|[^@\\])(?:`(?:[^`]|``)*`|"(?:[^"]|"")*")/, greedy: true, lookbehind: true },
+    function: sql.function,
+    keyword: [sql.keyword, /\b(?:AND|BETWEEN|ILIKE|IN|IS|LIKE|NOT|NULL|OR|XOR)\b/i],
+    boolean: /\b(?:FALSE|TRUE)\b/i,
+    number: sql.number,
+    operator: sql.operator,
+    punctuation: sql.punctuation,
+  };
+}
 
 /** Prism token types (and aliases) → our kinds; `null` = plain text, whatever it sits in. Unlisted: like its parent. */
 const KIND: Record<string, TokenKind | null> = {
@@ -35,7 +59,7 @@ const KIND: Record<string, TokenKind | null> = {
   'attr-name': 'attr', property: 'attr',
   function: 'function', annotation: 'function',
   'class-name': 'type', builtin: 'type',
-  operator: null,
+  operator: null, identifier: null, variable: null,
 };
 
 type PrismToken = InstanceType<typeof Prism.Token>;

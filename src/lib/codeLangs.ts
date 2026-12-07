@@ -3,7 +3,7 @@
  * A code block's language is the `lang` cell of its block row: one of CODE_LANGS' ids; '' / absent = plain text.
  * Highlighting: ./codeHighlight.ts.
  */
-export type CodeLang = 'html' | 'css' | 'js' | 'ts' | 'xml' | 'java';
+export type CodeLang = 'html' | 'css' | 'js' | 'ts' | 'xml' | 'java' | 'sql';
 
 /** The dropdown's entries after "Plain text", in this order. */
 export const CODE_LANGS: { id: CodeLang; label: string }[] = [
@@ -13,6 +13,7 @@ export const CODE_LANGS: { id: CodeLang; label: string }[] = [
   { id: 'ts', label: 'TypeScript' },
   { id: 'xml', label: 'XML' },
   { id: 'java', label: 'Java' },
+  { id: 'sql', label: 'SQL' },
 ];
 
 export const PLAIN_LABEL = 'Plain text';
@@ -25,6 +26,7 @@ const ALIASES: Record<string, CodeLang> = {
   ts: 'ts', typescript: 'ts', tsx: 'ts',
   xml: 'xml', svg: 'xml',
   java: 'java',
+  sql: 'sql',
 };
 
 /** A language name or alias (any case) → the stored id, or '' when it isn't one of ours. */

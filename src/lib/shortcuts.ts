@@ -124,8 +124,8 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { type: ['> ', '/quote'], does: 'Quote' },
       {
         type: ['```', '```ts ', '/code'],
-        does: 'Code block (```ts, ```java … sets its language)',
-        note: 'The language label in the block’s top-right corner (or the block menu → Language…) picks one of HTML, CSS, JavaScript, TypeScript, XML, Java.',
+        does: 'Code block (```ts, ```sql … sets its language)',
+        note: 'The language label in the block’s top-right corner (or the block menu → Language…) picks one of HTML, CSS, JavaScript, TypeScript, XML, Java, SQL.',
       },
       { type: ['/table'], does: 'Table (3×3 with a header row)' },
       { type: ['/image'], does: 'Upload an image' },
