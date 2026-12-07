@@ -65,6 +65,7 @@
     "test:unit": "for t in paste code tables links markdown linkcolors keys backup undo firstrun primary preupdate olddata; do npm run -s test:$t || exit 1; done",
     "coverage": "c8 npm run -s test:unit",
     "test:olddata": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-olddata.ts",
+    "olddata:generate": "node scripts/olddata/generate.mjs",
     "test:e2e": "playwright test",
     "test:server": "node server/test.mjs"
   },

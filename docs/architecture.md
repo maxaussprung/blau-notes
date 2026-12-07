@@ -72,7 +72,7 @@
   round-trips a backup, and merges in the sync server's stored form – each time comparing every cell, the live
   blocks of every page in order, trash state and table cells with `expected.json` (written by the old release),
   plus the tree invariants.
-- The fixtures are written by each release's own code: `node scripts/olddata/generate.mjs` (all tags without
+- The fixtures are written by each release's own code: `npm run olddata:generate` (all tags without
   fixtures; or name tags, `--force` to rewrite). It `git archive`s the tag, runs `scripts/olddata/sample.ts` there
   with the tag's own test loader and a fixed clock and random source (same output every run). Details:
   `scripts/fixtures/versions/README.md`.

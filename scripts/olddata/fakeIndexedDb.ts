@@ -22,7 +22,7 @@ type Req = {
 
 const later = (fn: () => void) => setTimeout(fn, 0);
 
-export function createFakeIndexedDb() {
+function createFakeIndexedDb() {
   const dbs = new Map<string, Db>();
 
   function connection(name: string) {

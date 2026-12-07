@@ -4,7 +4,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "workspaces": {
-    ".": {},
+    ".": {
+      // Old-data fixtures: generate.mjs is run by hand after a release (`npm run olddata:generate`); it copies
+      // capture.mjs and sample.ts into an old version's source tree and runs them there, which knip can't follow.
+      "entry": ["scripts/olddata/capture.mjs", "scripts/olddata/sample.ts"]
+    },
     // Entry: its package.json `main` (index.mjs, started by the Dockerfile); test.mjs is `npm run test:server`.
     "server": {}
   },

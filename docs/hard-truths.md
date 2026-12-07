@@ -50,7 +50,7 @@ true, strike it through and say what replaced it – don't delete it.
   published; the next run releases. Don't push workflow changes while a release run is going.
 - **2026-12-07 – Fixtures for a new release are made by hand.** `test:olddata` checks that notes saved by every
   released version still open unchanged, but only for versions whose fixtures were generated and committed
-  (`node scripts/olddata/generate.mjs` after the tag exists). The nightly release can't do it itself: the tag is
+  (`npm run olddata:generate` after the tag exists). The nightly release can't do it itself: the tag is
   made after the checks, and the run doesn't commit to `main`. Until someone runs the command, the newest
   release is not covered (the check prints which tags are missing when run where tags are fetched; CI checks out
   without tags, so it doesn't). Covered today: v0.1.0 – v0.1.5. *Changes when:* a job after the release
