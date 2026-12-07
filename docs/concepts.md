@@ -42,6 +42,12 @@ resize), table, sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile
 menu, ⌘/Ctrl+Shift or Alt+Shift + ↑/↓) takes a block's indented blocks along and steps past the neighbouring block
 together with its own indented blocks – never between a block and its children.
 
+An **image** keeps its original quality: the file you pick is kept exactly as it is (same format, no shrinking),
+next to the notes rather than inside them, and goes along with backups and sync. One image can be at most 50 MB –
+a bigger one isn't added and the editor says so. While an image's file hasn't reached a device yet (it comes with
+sync), the block shows "Image not on this device yet" in its place. Image files are never deleted by the app, also
+not with "Delete forever".
+
 A code block can have a **language** – Plain text, HTML, CSS, JavaScript, TypeScript, XML, Java or SQL – picked from the
 label in its top-right corner (desktop: on hover or while editing; phone: while editing, faint otherwise), from the
 block menu (Language…) or by typing ```` ```ts ````. Its code is then syntax-highlighted (light and dark colours). No
@@ -130,6 +136,8 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
 - "Backup due" (Settings row in the sidebar) only shows while daily backups are switched on.
 - A backup is a `.zip` holding one `blau-notes-backup.json` (the same JSON format as before); older plain `.json`
   backups still import.
+- A backup carries the image files the notes use (the original bytes), and importing it brings them back – only
+  those on the device when the backup was made (one that hasn't synced here yet can't be in it).
 
 ## Trash
 

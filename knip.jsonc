@@ -8,7 +8,9 @@
       // Old-data fixtures: generate.mjs is run by hand after a release (`npm run olddata:generate`); it copies
       // capture.mjs and sample.ts into an old version's source tree and runs them there, which knip can't follow.
       // Mutation testing: Stryker's tap runner runs scripts/mutation/*.tap.mjs (stryker.config.mjs).
-      "entry": ["scripts/olddata/capture.mjs", "scripts/olddata/sample.ts", "scripts/mutation/*.tap.mjs"]
+      "entry": ["scripts/olddata/capture.mjs", "scripts/olddata/sample.ts", "scripts/mutation/*.tap.mjs"],
+      // Types of e2e/nodeHelpers.mjs for the typecheck (TypeScript reads them next to the .mjs; knip doesn't).
+      "ignore": ["e2e/nodeHelpers.d.mts"]
     },
     // Entry: its package.json `main` (index.mjs, started by the Dockerfile); test.mjs is `npm run test:server`.
     "server": {}

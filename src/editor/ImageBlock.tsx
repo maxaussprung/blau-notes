@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Image, PanResponder, Platform, Pressable, View } from 'react-native';
+import { Image, PanResponder, Platform, Pressable, Text, View } from 'react-native';
 import { updateBlock } from '@/data/model';
-import { resolveImage } from '@/lib/images';
+import { webData } from '@/lib/desktop';
+import { useImageSource } from '@/lib/images';
 import { useTheme } from '@/ui/theme';
 import { mouseReleased, moveMayClaim } from './mouseButtons';
 
@@ -30,6 +31,7 @@ export function ImageBlock({
   keyProps?: object;
 }) {
   const t = useTheme();
+  const source = useImageSource(src);
   const [hover, setHover] = useState(false);
   const [dragW, setDragW] = useState<number | null>(null);
   const live = useRef(0);
@@ -93,15 +95,26 @@ export function ImageBlock({
       accessibilityRole="image"
       accessibilityLabel={`Image, ${Math.round(widthFraction * 100)}% wide`}
       {...keyProps}
+      {...webData({ imageblock: id })}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
       style={{ width, paddingVertical: 4 }}
     >
-      <Image
-        source={{ uri: resolveImage(src) }}
-        style={{ width: '100%', aspectRatio: aspect || 1.5, borderRadius: 4, backgroundColor: t.codeBg }}
-        resizeMode="cover"
-      />
+      {source && 'uri' in source ? (
+        <Image
+          source={{ uri: source.uri }}
+          style={{ width: '100%', aspectRatio: aspect || 1.5, borderRadius: 4, backgroundColor: t.codeBg }}
+          resizeMode="cover"
+        />
+      ) : (
+        // Not on this device yet (its file comes with sync), or still being looked up: a calm box of the same size.
+        <View
+          testID="image-placeholder"
+          style={{ width: '100%', aspectRatio: aspect || 1.5, borderRadius: 4, backgroundColor: t.codeBg, alignItems: 'center', justifyContent: 'center', padding: 12 }}
+        >
+          {source && <Text style={{ color: t.muted, fontSize: 14, textAlign: 'center' }}>Image not on this device yet</Text>}
+        </View>
+      )}
       {showHandle && (
         <View
           ref={handleRef}

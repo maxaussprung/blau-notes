@@ -25,6 +25,12 @@ const eq = (name: string, got: unknown, want: unknown) => {
 const g = globalThis as any;
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const status = () => [statusStore.getValue('status'), statusStore.getValue('detail')];
+// Image requests (method, url, Authorization) – a server that stores images and has every file.
+const fetched: [string, string, string][] = [];
+g.fetch = async (url: string, init: RequestInit) => {
+  fetched.push([String(init.method), url, String((init.headers as Record<string, string>).Authorization)]);
+  return new Response(null, { status: 200, headers: { 'X-Blau-Images': '1' } });
+};
 
 // ---------- the server address ----------
 
@@ -283,6 +289,35 @@ const reset = () => {
   pending.forEach((fn) => fn());
   eq('no answer: offline after the timeout', status()[0], 'offline');
   stop();
+}
+
+// Image files (src/data/imageSync.ts): on a device with an image store, every finished exchange checks the images
+// the notes refer to over HTTP – at the same server address, as the same user, with the key as a Bearer token.
+// Stopping sync stops that too. (Without an image store, as above, nothing is fetched at all.)
+{
+  reset();
+  eq('images: no image store until set – nothing was fetched so far', fetched.length, 0);
+  const name = `${'ab'.repeat(32)}.png`;
+  g.__setImageStore({
+    has: async () => true,
+    read: async () => new Blob([new Uint8Array([1])]),
+    write: async () => {},
+    onAdded: () => () => {},
+  });
+  store.setRow('pages', 'p', { spaceId: 's', parentBlockId: '', title: '', createdAt: 1, updatedAt: 1 });
+  store.setRow('blocks', 'img', { pageId: 'p', type: 'image', image: `img:${name}`, order: 1, createdAt: 1, updatedAt: 1 });
+  const stop = startSync({ server: 'https://Notes.Example.com/base/', user: 'max', key: 'a&b' });
+  await tick();
+  eq('images: nothing fetched before the first exchange', fetched.length, 0);
+  FakeSocket.last.emit('open');
+  for (let i = 0; i < 6; i++) await tick();
+  eq('images: after the exchange the image is checked on the server', fetched[0], ['HEAD', `https://notes.example.com/base/images/max/${name}`, 'Bearer a&b']);
+  stop();
+  const n = fetched.length;
+  store.setCell('blocks', 'img', 'image', `img:${'cd'.repeat(32)}.png`);
+  await new Promise((r) => setTimeout(r, 700));
+  eq('images: stopped with sync – a new image reference fetches nothing', fetched.length, n);
+  g.__setImageStore(null);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');

@@ -139,25 +139,57 @@ Everything lives in `./data` next to `docker-compose.yml`:
 
 - `notes.db` – all users' notes (SQLite, WAL mode)
 - `users.json` – user names and hashed access keys (removed users are kept without a key)
+- `images/<user>/` – each user's image files (see [Images](#images))
 
 Back up safely while running:
 
 ```bash
 docker compose exec notes node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('/data/notes.db').exec(\"VACUUM INTO '/data/backup.db'\")"
 cp data/backup.db ~/backups/notes-$(date +%F).db && cp data/users.json ~/backups/
+rsync -a data/images/ ~/backups/images/    # image files never change once written: copying them is always safe
 ```
 
 Even without backups, every synced device holds a full copy and re-uploads it when it reconnects
-to an empty server.
+to an empty server – the notes, and the image files that device has.
+
+## Images
+
+Pictures are kept in their original quality as separate files, not inside the notes. The notes only hold a
+reference, `img:<sha256>.<ext>`; the server stores the file under that name, per user, in `data/images/<user>/`.
+The app transfers them over plain HTTP next to the sync connection, with the same user name and access key:
+
+| Request | Answer |
+| --- | --- |
+| `HEAD /images/<user>/<sha256>.<ext>` | 200 (with its size) or 404 |
+| `GET /images/<user>/<sha256>.<ext>` | 200 with the bytes (`application/octet-stream`) or 404 |
+| `PUT /images/<user>/<sha256>.<ext>` | 201 stored · 200 already there · 400 bytes don't match the name · 413 over 50 MB |
+| `OPTIONS /images/…` | 204 (CORS: the desktop app and other origins may ask) |
+
+- Every request needs `Authorization: Bearer <access key>` for that user; anything else is 401. One user's key never
+  opens another user's images, and there is no listing.
+- Names are exactly 64 lowercase hex digits, a dot and a 1–5 character extension – nothing else is accepted (400),
+  so no path can leave the user's folder. An upload is hashed while it arrives and stored only if the hash matches
+  the name; a half-finished or refused upload leaves nothing behind. A stored file is never replaced.
+- At most 50 MB per file (the app refuses bigger images when they are added).
+- Every answer under `/images/` carries `X-Blau-Images: 1`. The app trusts nothing without it.
+- Files are never deleted – not when an image block is deleted, not when a user is removed. They can accumulate;
+  remove a user's folder by hand if you need the space back.
+
+**Until the server runs this version** (the manual deploy workflow, or [Updating manually](#updating-manually)), an
+older server has no image storage: the app notices (no `X-Blau-Images`), keeps the files on the device that added
+them and quietly tries again later. Meanwhile an image added on one device shows "Image not on this device yet" on
+the others; after the update the files are uploaded and appear everywhere without anyone doing anything.
 
 ## Security notes
 
 - Access keys are random 192-bit tokens; only their SHA-256 hashes are stored.
-- Keys travel in the WebSocket URL over TLS; Caddy is configured not to log them.
-- Notes are stored unencrypted on the server. End-to-end encryption is a possible next step.
+- Keys travel in the WebSocket URL over TLS; Caddy is configured not to log them. Image requests carry the key in
+  the `Authorization` header, which Caddy's logs redact by default.
+- Notes and image files are stored unencrypted on the server. End-to-end encryption is a possible next step.
 
 ## Known limitations
 
-- Images added on web are embedded in the notes data and sync (keep them modest in size).
-  Images added on iOS/Android are stored on that device only for now.
+- Images added on web and desktop sync as separate files (up to 50 MB each). Images added on iOS/Android are
+  stored on that device only for now, and the phone app shows web/desktop images as "not on this device yet".
+- Image files are never deleted, on devices or on the server (see [Images](#images)).
 - Editing the same block's text on two devices while both are offline: the later edit wins.

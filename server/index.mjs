@@ -10,9 +10,13 @@
 //
 // Every user has their own isolated MergeableStore, synced on the path /u/<username>.
 // Clients authenticate with ?key=<access key>. Keys are random and stored only as hashes.
+//
+// Image files (kept outside the notes, named by the SHA-256 of their bytes) go over plain HTTP with the same key:
+//   HEAD / GET / PUT /images/<username>/<sha256>.<ext>    Authorization: Bearer <access key>
+// stored as files in DATA_DIR/images/<username>/ – see "images" below.
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -173,6 +177,124 @@ function userOfPath(pathId) {
   return m?.[1];
 }
 
+// ---------- images ----------
+
+const IMAGES_DIR = join(DATA_DIR, 'images');
+/** The largest image file accepted (the app refuses bigger ones when they are added). */
+const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
+/** `<sha256 hex>.<extension>`: nothing else can name a file, so no path can leave the user's folder. */
+const IMAGE_NAME = /^([0-9a-f]{64})\.([a-z0-9]{1,5})$/;
+const IMAGE_PATH = /^\/images\/([^/]*)\/([^/]*)$/;
+
+// Every answer under /images says this server stores images: the app believes nothing without it (an older server
+// answers these paths with its web app). Any origin may ask (the desktop app, a dev server): the key travels in a
+// header, never in a cookie, so a foreign page has nothing to borrow.
+const IMAGE_HEADERS = {
+  'X-Blau-Images': '1',
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, HEAD, PUT, OPTIONS',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Expose-Headers': 'X-Blau-Images',
+  'Access-Control-Max-Age': '600',
+  'X-Content-Type-Options': 'nosniff',
+  'Cache-Control': 'no-store',
+};
+
+function imageAnswer(res, status, text = '', extra = {}) {
+  res.writeHead(status, { ...IMAGE_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', ...extra });
+  res.end(text);
+}
+
+/** HEAD, GET and PUT of one image file; `pathname` is the raw (still %-escaped) path. */
+function handleImage(req, res, pathname) {
+  if (req.method === 'OPTIONS') return imageAnswer(res, 204);
+  const m = IMAGE_PATH.exec(pathname);
+  const user = m?.[1] ?? '';
+  const name = m?.[2] ?? '';
+  if (!m || !USERNAME.test(user)) return imageAnswer(res, 404, 'Not found');
+  const auth = /^Bearer (.+)$/.exec(req.headers.authorization ?? '');
+  if (!checkKey(user, auth?.[1])) {
+    console.warn(`Refused image request for user "${user}"`);
+    return imageAnswer(res, 401, 'Wrong user name or access key');
+  }
+  const file = IMAGE_NAME.exec(name);
+  if (!file) return imageAnswer(res, 400, 'Not an image file name');
+  const dir = join(IMAGES_DIR, user);
+  const path = join(dir, name);
+  const stat = existsSync(path) ? statSync(path) : null;
+
+  if (req.method === 'HEAD' || req.method === 'GET') {
+    if (!stat) return imageAnswer(res, 404, 'Not found');
+    // Always as plain bytes: the app makes the picture from them; a browser opening the URL can't run anything.
+    const headers = { ...IMAGE_HEADERS, 'Content-Type': 'application/octet-stream', 'Content-Length': stat.size };
+    if (req.method === 'HEAD') {
+      res.writeHead(200, headers);
+      return res.end();
+    }
+    const stream = createReadStream(path);
+    stream.on('error', () => (res.headersSent ? res.destroy() : imageAnswer(res, 500, 'Could not read the file')));
+    stream.once('open', () => {
+      res.writeHead(200, headers);
+      stream.pipe(res);
+    });
+    res.on('close', () => stream.destroy());
+    return;
+  }
+
+  if (req.method !== 'PUT') return imageAnswer(res, 405, 'Method not allowed', { Allow: 'GET, HEAD, PUT, OPTIONS' });
+  const tooBig = () => {
+    // Say so and close the connection: what is still coming isn't read.
+    imageAnswer(res, 413, `Images can be at most ${MAX_IMAGE_BYTES / 1024 / 1024} MB`, { Connection: 'close' });
+  };
+  if (Number(req.headers['content-length'] ?? 0) > MAX_IMAGE_BYTES) return tooBig();
+  if (stat) {
+    // Same name, same bytes: nothing to do (a file is never replaced).
+    req.resume();
+    return imageAnswer(res, 200, 'Already stored');
+  }
+  mkdirSync(dir, { recursive: true });
+  const part = join(dir, `.${name}.${randomBytes(6).toString('hex')}.part`);
+  const out = createWriteStream(part, { mode: 0o600 });
+  const sha = createHash('sha256');
+  let size = 0;
+  let failed = false;
+  const fail = (answer) => {
+    if (failed) return;
+    failed = true;
+    out.destroy();
+    rmSync(part, { force: true });
+    answer();
+  };
+  req.on('data', (chunk) => {
+    if (failed) return;
+    size += chunk.length;
+    if (size > MAX_IMAGE_BYTES) return fail(tooBig);
+    sha.update(chunk);
+    out.write(chunk);
+  });
+  req.on('error', () => fail(() => res.destroy()));
+  req.on('aborted', () => fail(() => res.destroy()));
+  out.on('error', (err) => {
+    if (failed) return; // writes still queued when the upload was given up
+    console.error(`Could not store image ${user}/${name}:`, err);
+    fail(() => imageAnswer(res, 500, 'Could not store the file'));
+  });
+  req.on('end', () => {
+    if (failed) return;
+    out.end(() => {
+      if (failed) return;
+      if (sha.digest('hex') !== file[1]) return fail(() => imageAnswer(res, 400, 'The file does not match its name'));
+      try {
+        renameSync(part, path); // complete files only: a dropped upload never leaves half an image behind
+      } catch (err) {
+        console.error(`Could not store image ${user}/${name}:`, err);
+        return fail(() => imageAnswer(res, 500, 'Could not store the file'));
+      }
+      imageAnswer(res, 201, 'Stored');
+    });
+  });
+}
+
 // ---------- static web app ----------
 
 const TYPES = {
@@ -220,6 +342,7 @@ function plain(res, status, text) {
 function handleRequest(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   if (url.pathname === '/healthz') return plain(res, 200, 'ok');
+  if (url.pathname === '/images' || url.pathname.startsWith('/images/')) return handleImage(req, res, url.pathname);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405);
     return res.end();

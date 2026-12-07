@@ -4,7 +4,9 @@
  */
 import ReconnectingWebSocket from 'reconnecting-websocket';
 import { createWsSynchronizer } from 'tinybase/synchronizers/synchronizer-ws-client';
+import { imageStore } from '@/lib/imageStore';
 import { dropPristineSeed } from './firstRun';
+import { startImageSync } from './imageSync';
 import { repairTree, treeNeedsRepair } from './model';
 import { localStore, setSyncStatus } from './local';
 import { store } from './store';
@@ -128,6 +130,9 @@ export function startSync(c: SyncConfig): () => void {
   let first = true;
   let stopped = false;
   const repair = liveRepair();
+  // Image files go over HTTP next to the socket (src/data/imageSync.ts); none on platforms without an image store.
+  const server = normalizeServer(c.server) as { url: string }; // valid: syncUrl() checked it
+  const images = imageStore ? startImageSync({ server: server.url, user: c.user, key: c.key }, { local: imageStore }) : null;
 
   const unreachable = () => {
     if (stopped || refused) return;
@@ -155,6 +160,8 @@ export function startSync(c: SyncConfig): () => void {
           dropPristineSeed();
         }
         setSyncStatus('synced');
+        // Now the notes say which images there are: upload ours, fetch the others' (in the background).
+        void images?.kick();
       })
       .catch(() => {
         // The exchange failed (timeout, connection dropped half-way): don't stay on "Syncing…" – say so and
@@ -206,6 +213,7 @@ export function startSync(c: SyncConfig): () => void {
     stopped = true;
     clearTimeout(timer);
     repair.stop();
+    images?.stop();
     synchronizer?.destroy();
     ws.close();
     setSyncStatus('off');

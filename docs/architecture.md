@@ -50,6 +50,46 @@
   spaces moves the welcome space to the Trash (not deleted for good). The flag is read at that moment, so editing
   the welcome space while sync is still connecting keeps it.
 
+## Images
+
+- Pictures keep their original quality: the picked file itself (same bytes, same format, no downscaling) is kept
+  **outside the notes store**; the image block's `image` cell holds only a content-addressed reference,
+  `img:<sha256 of the bytes>.<ext>` (`src/data/imageRefs.ts`). The part after `img:` is the file's name everywhere:
+  the device's image storage, the sync server, and (as the whole reference) a backup's `images`. Same bytes, same
+  name – a file is stored once and anyone holding it can check it.
+- Web and desktop: `src/lib/images.web.ts` hashes the picked file (Web Crypto; a pure-JS SHA-256 in
+  `src/lib/sha256.ts` where it is missing, e.g. the web app over plain http on a home network) and puts it into
+  the IndexedDB database `blau-notes-images`, object store `images`, Blobs keyed by name
+  (`src/lib/imageStore.web.ts`). Blocks show it through object URLs (`src/lib/imageUrls.ts`): one per file while
+  any block shows it, revoked a moment after the last one lets go. Resizing (drag the right edge) is unchanged.
+- At most 50 MB per image (`MAX_IMAGE_BYTES`); a bigger file isn't added and the editor says so in plain words.
+- Older images keep working unchanged, with no migration: data URLs in the store (web, before this) and
+  `doc:images/…` files (iOS/Android, which still store picked images that way). Pasted web images stay links.
+- A block whose file isn't on this device (yet) shows a calm placeholder of the image's size, "Image not on this
+  device yet", instead of a broken picture; it turns into the picture as soon as the file arrives.
+- iOS/Android have no `img:` store yet (`src/lib/imageStore.ts`): such images show the placeholder there and
+  aren't synced to the phone (the phone app is parked – see [hard-truths.md](hard-truths.md)).
+- Files are never deleted automatically – not on the device, not on the server, not when the block goes to the
+  Trash or is deleted forever. They can accumulate; see [hard-truths.md](hard-truths.md).
+- Sync (`src/data/imageSync.ts`, started by `startSync()` next to the socket): after every finished exchange of
+  notes, and shortly after any image reference changes, each image the notes refer to (also in the Trash) is checked
+  once per connection over HTTP at the same server address with the same user name and access key
+  (`HEAD / GET / PUT <server>/images/<user>/<name>`, `Authorization: Bearer <key>`; endpoints in
+  [deploy.md](deploy.md#images)). Here but not on the server → upload; on the server but not here → download, kept
+  only if its bytes match its name. What can't be done yet (the other device hasn't uploaded it, offline, a server
+  without image storage, refused) is retried quietly, waiting longer each time (5 s doubling up to 5 min), without
+  messages. Only answers carrying `X-Blau-Images` count – an older server answers these paths with its web app.
+  It all runs in the background and never blocks typing.
+- Backups (`collectImages()` / `prepareImport()` in `src/lib/backupIO.web.ts`): the `img:` files the notes refer to
+  go into the backup JSON's `images`, base64 of the original bytes, keyed by reference. Import (merge and replace)
+  writes each file back whose bytes match its name and that isn't here already; damaged entries are left out. A file
+  not on the device when the backup is made (not synced here yet) can't be in it. iOS/Android backups keep their
+  `images/<name>` entries; older versions ignore the `img:` entries (their blocks would show a broken image there).
+- `npm run test:images` (`scripts/check-images.ts`): references, hashing, the store, object URLs, adding a file,
+  backups byte-identical, sync against a fake server. `npm run test:server` checks the endpoints;
+  `e2e/images.spec.ts` checks big PNG/JPEG files end to end, a backup round trip, and two browsers syncing through
+  a real server.
+
 ## Startup
 
 - `startPersistence()` rejects when the saved notes can't be read or nothing can be written (TinyBase only reports
@@ -116,5 +156,5 @@ notices "survived". The score is the share of mutants that were caught. The run 
 
 - **End-to-end encryption** of note contents before they reach the server.
 - **Desktop**: code signing / notarization (auto-updates are in place – see [desktop.md](desktop.md#updates)).
-- **Images on web** are stored as downscaled data URLs in the store (`src/lib/images.web.ts`); move them to blob storage
-  now that sync exists.
+- **Images on iOS/Android** as `img:` files too (an image store under the document folder, synced like on web), once
+  the phone app is unparked.
