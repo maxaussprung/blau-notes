@@ -100,7 +100,8 @@ test('pick a language with the keyboard: block menu → Language…, arrows, Ent
   const menu = page.getByRole('menu', { name: 'Language' });
   await expect(menu).toBeVisible();
   await expect(page.locator('textarea:focus')).toHaveCount(1);
-  await page.keyboard.press('End'); // Java is the last entry
+  await page.keyboard.press('End'); // SQL is the last entry, Java the one above it
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await expect(menu).toHaveCount(0);
   await expect.poll(() => lastCode(page)).toEqual(['code', 'int x = 1;', 'java']);
@@ -138,6 +139,30 @@ test('```java then a space makes a Java code block; the language survives a relo
   await expect(label).toHaveCSS('opacity', '0');
   await page.getByText('class', { exact: true }).hover();
   await expect(label).toHaveCSS('opacity', '1');
+});
+
+test('SQL: last in the dropdown, keywords highlighted in any case; ```sql makes an SQL block', async ({ page }) => {
+  await newCodeBlock(page);
+  await page.getByRole('button', { name: 'Language: Plain text' }).click();
+  const items = page.getByRole('menu', { name: 'Language' }).getByRole('menuitem');
+  await expect(items.last()).toHaveText(/SQL/);
+  await page.getByRole('menuitem', { name: 'SQL', exact: true }).click();
+  await expect.poll(() => lastCode(page)).toEqual(['code', '', 'sql']);
+  await expect(page.getByRole('button', { name: 'Language: SQL', exact: true })).toBeVisible();
+  await page.keyboard.type("select ORDER_ID From orders WHERE note = 'it''s' -- done");
+  await page.keyboard.press('Escape');
+  await expect(page.locator('textarea[data-codeinput]')).toHaveCount(0);
+  await expect(page.getByText('select', { exact: true }).last()).toHaveCSS('color', KEYWORD);
+  await expect(page.getByText('From', { exact: true }).last()).toHaveCSS('color', KEYWORD);
+  await expect(page.getByText('-- done', { exact: true })).toHaveCSS('color', 'rgb(108, 107, 104)');
+  // ORDER_ID is a name: no ORDER run split off it.
+  await expect(page.getByText('ORDER', { exact: true })).toHaveCount(0);
+
+  await addBlock(page);
+  await page.keyboard.type('```sql ');
+  await expect.poll(() => lastCode(page)).toEqual(['code', '', 'sql']);
+  await page.keyboard.type('SELECT 1');
+  await expect(page.getByText('SELECT', { exact: true }).last()).toHaveCSS('color', KEYWORD);
 });
 
 test('copying a code block gives a ```ts fence and a language-ts class', async ({ page }) => {

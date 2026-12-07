@@ -12,12 +12,12 @@ const eq = (name: string, got: unknown, want: unknown) => {
 const ok = (name: string, cond: boolean, detail = '') => eq(name + (detail ? ` (${detail})` : ''), cond, true);
 
 // names and aliases
-eq('seven entries in the dropdown order', ['Plain text', ...CODE_LANGS.map((l) => l.label)], ['Plain text', 'HTML', 'CSS', 'JavaScript', 'TypeScript', 'XML', 'Java']);
-eq('aliases', ['javascript', 'JS', 'typescript', 'TS', 'tsx', 'html', 'HTM', 'xml', 'css', 'java'].map(codeLang), ['js', 'js', 'ts', 'ts', 'ts', 'html', 'html', 'xml', 'css', 'java']);
+eq('eight entries in the dropdown order', ['Plain text', ...CODE_LANGS.map((l) => l.label)], ['Plain text', 'HTML', 'CSS', 'JavaScript', 'TypeScript', 'XML', 'Java', 'SQL']);
+eq('aliases', ['javascript', 'JS', 'typescript', 'TS', 'tsx', 'html', 'HTM', 'xml', 'css', 'java', 'sql', 'SQL'].map(codeLang), ['js', 'js', 'ts', 'ts', 'ts', 'html', 'html', 'xml', 'css', 'java', 'sql', 'sql']);
 eq('unknown names are plain', ['python', '', ' ', 'jav', undefined, 42].map(codeLang), ['', '', '', '', '', '']);
-eq('labels', ['ts', 'js', '', 'nope', undefined].map(langLabel), ['TypeScript', 'JavaScript', 'Plain text', 'Plain text', 'Plain text']);
-eq('fence info strings', ['ts', ' typescript ', 'js title="a.js"', 'java{1,3}', 'python', ''].map(fenceLang), ['ts', 'ts', 'js', 'java', '', '']);
-eq('typed after ```: name + space or Enter', ['ts ', 'java\n', 'JavaScript ', 'ts', 'python ', 'ts x', ' ts '].map(typedFenceLang), ['ts', 'java', 'js', '', '', '', '']);
+eq('labels', ['ts', 'js', 'sql', '', 'nope', undefined].map(langLabel), ['TypeScript', 'JavaScript', 'SQL', 'Plain text', 'Plain text', 'Plain text']);
+eq('fence info strings', ['ts', ' typescript ', 'js title="a.js"', 'java{1,3}', 'sql', 'SQL title="q.sql"', 'python', ''].map(fenceLang), ['ts', 'ts', 'js', 'java', 'sql', 'sql', '', '']);
+eq('typed after ```: name + space or Enter', ['ts ', 'java\n', 'JavaScript ', 'sql ', 'SQL\n', 'ts', 'python ', 'ts x', ' ts '].map(typedFenceLang), ['ts', 'java', 'js', 'sql', 'sql', '', '', '', '']);
 
 // tokens
 const kinds = (text: string, lang: string) => {
@@ -49,6 +49,31 @@ has('css', '@media (min-width: 600px) {\n  .card > p:hover { color: rgb(1, 2, 3)
 has('xml', '<?xml version="1.0"?>\n<note lang="en"><![CDATA[x < y]]><to>Tove</to></note>', ['comment', 'tag', 'attr', 'string']);
 has('java', '@Override\npublic static void main(String[] args) {\n  int x = 42; // c\n  System.out.println("hi" + \'c\');\n}', ['function', 'keyword', 'number', 'comment', 'string', 'type']);
 
+const SAMPLE_SQL = `SELECT application.APPLICATION_TYPE AS ANTRAGSART, COUNT(DISTINCT application.OBJECT_ID) AS ANZAHL
+FROM RAS_EMP_EVENTS event
+  JOIN RAS_EMP_APPLICATION application ON application.OBJECT_ID = event.APPLICATION_REF
+WHERE event.MESSAGE = 'status_changed' AND event.CREATED_DATE >= TIMESTAMP '2026-11-01 00:00:00' -- last month
+GROUP BY application.APPLICATION_TYPE;`;
+has('sql', SAMPLE_SQL, ['keyword', 'function', 'string', 'comment'], (t) => {
+  const kw = (t ?? []).filter((x) => x.kind === 'keyword').map((x) => x.text.trim());
+  eq('sql: the sample query’s keywords', kw, ['SELECT', 'AS', 'DISTINCT', 'AS', 'FROM', 'JOIN', 'ON', 'WHERE', 'AND', 'TIMESTAMP', 'GROUP', 'BY']);
+  eq('sql: COUNT( is a function', kindOfRun(t, 'COUNT'), 'function');
+  eq('sql: the status string', kindOfRun(t, "'status_changed'"), 'string');
+  eq('sql: -- comment to the line end', kindOfRun(t, '-- last month'), 'comment');
+  eq('sql: names stay plain', ['APPLICATION_TYPE', 'RAS_EMP_EVENTS', 'event'].map((n) => kindOfRun(t, n)), ['plain', 'plain', 'plain']);
+});
+const sqlRuns = (text: string) => (tokenizeCode(text, 'sql') ?? []).filter((t) => t.kind).map((t) => [t.kind, t.text]);
+eq('sql: keywords in any case', sqlRuns('select a From t wHeRe x Is not null'), [['keyword', 'select'], ['keyword', 'From'], ['keyword', 'wHeRe'], ['keyword', 'Is'], ['keyword', 'not'], ['keyword', 'null']]);
+eq('sql: a keyword inside a name is not a keyword', sqlRuns('select ORDER_ID, selected, from_date, t.updated_at from orders'), [['keyword', 'select'], ['keyword', 'from']]);
+eq('sql: \'\' inside a string', sqlRuns("where name = 'it''s -- not a comment' or x like 'a%'"), [['keyword', 'where'], ['string', "'it''s -- not a comment'"], ['keyword', 'or'], ['keyword', 'like'], ['string', "'a%'"]]);
+eq('sql: both comment kinds', sqlRuns("/* select\n from */ select 1 -- it's a 'note'\nfrom t"), [['comment', '/* select\n from */'], ['keyword', 'select'], ['number', '1'], ['comment', "-- it's a 'note'"], ['keyword', 'from']]);
+eq('sql: numbers and booleans', sqlRuns('limit 10 offset 2.5 where ok = true'), [['keyword', 'limit'], ['number', '10'], ['keyword', 'offset'], ['number', '2.5'], ['keyword', 'where'], ['number', 'true']]);
+eq('sql: quoted names stay plain', sqlRuns('select "order", `from` from t'), [['keyword', 'select'], ['keyword', 'from']]);
+eq('sql: a #temp table is not a comment', sqlRuns('select * from #orders where a'), [['keyword', 'select'], ['keyword', 'from'], ['keyword', 'where']]);
+const sqlKeywords = 'SELECT FROM WHERE JOIN LEFT RIGHT INNER OUTER FULL CROSS ON AND OR NOT IN AS GROUP BY ORDER HAVING LIMIT OFFSET DISTINCT UNION INSERT INTO VALUES UPDATE SET DELETE CREATE ALTER DROP TABLE INDEX VIEW NULL IS LIKE BETWEEN EXISTS CASE WHEN THEN ELSE END WITH TIMESTAMP DATE INTERVAL'.split(' ');
+eq('sql: the common keywords', sqlKeywords.filter((k) => sqlRuns(k.toLowerCase())[0]?.[0] !== 'keyword'), []);
+eq('sql: the common functions', ['count(*)', 'sum(x)', 'avg(x)', 'min(x)', 'max(x)'].map((f) => sqlRuns(f)[0]), [['function', 'count'], ['function', 'sum'], ['function', 'avg'], ['function', 'min'], ['function', 'max']]);
+
 eq('plain text yields no tokens', [tokenizeCode('const x = 1;', ''), tokenizeCode('const x = 1;', 'python'), tokenizeCode('', 'ts')], [null, null, null]);
 const huge = 'let a = 1;\n'.repeat(Math.ceil((HIGHLIGHT_LIMIT + 1) / 11));
 eq(`over ${HIGHLIGHT_LIMIT} characters: plain`, tokenizeCode(huge, 'ts'), null);
@@ -57,9 +82,10 @@ eq('memoised: same text, same array', tokenizeCode('let q = 1;', 'ts') === token
 eq('memoised per language', tokenizeCode('let q = 1;', 'ts') === tokenizeCode('let q = 1;', 'java'), false);
 
 // speed at the cap (informational, and a loose bound so a pathological grammar shows up)
-for (const lang of ['ts', 'html', 'java'] as const) {
+for (const lang of ['ts', 'html', 'java', 'sql'] as const) {
   const sample = lang === 'html'
     ? '<div class="a"><p id="x">Hi &amp; bye</p><!-- c --></div>\n'
+    : lang === 'sql' ? "SELECT a.ID, COUNT(*) FROM t a WHERE a.NAME = 'x''y' AND a.N > 2 -- c\n"
     : lang === 'java' ? 'public int add(int a, int b) { return a + b * 2; } // "c"\n' : 'function f(a: number, b = `t${1}`) { return a + 2; } // "c"\n';
   const text = sample.repeat(Math.ceil(HIGHLIGHT_LIMIT / sample.length)).slice(0, HIGHLIGHT_LIMIT - 1) + ' ';
   const t0 = performance.now();

@@ -96,6 +96,7 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-07 – SQL is a code language (last in the list, after Java); keywords highlight in any case. (Max, design artifact + chat)
 - 2026-12-07 – A dropdown opened from a button hangs from that button, not from the bottom of its block: the code language menu opens right under its label, over the code (above the label when there is no room below). (Max, chat)
 - 2026-12-06 – Dropdowns under a block or selection (`/` menu, page picker, ⌘K link, Move to…, code language, table cell picker) float over the page and never move the content; they open upward when there is no room below. (Max, chat)
 - 2026-12-04 – Code blocks have a language (dropdown on the block: Plain text, HTML, CSS, JavaScript, TypeScript, XML, Java) and are syntax-highlighted; no auto-detection, more languages only when asked. (Max, chat)

@@ -26,7 +26,7 @@ resize), table, sub-page. Blocks can be indented (Tab / Shift+Tab, or the mobile
 menu, ⌘/Ctrl+Shift or Alt+Shift + ↑/↓) takes a block's indented blocks along and steps past the neighbouring block
 together with its own indented blocks – never between a block and its children.
 
-A code block can have a **language** – Plain text, HTML, CSS, JavaScript, TypeScript, XML or Java – picked from the
+A code block can have a **language** – Plain text, HTML, CSS, JavaScript, TypeScript, XML, Java or SQL – picked from the
 label in its top-right corner (desktop: on hover or while editing; phone: while editing, faint otherwise), from the
 block menu (Language…) or by typing ```` ```ts ````. Its code is then syntax-highlighted (light and dark colours). No
 auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts ````) or `class="language-ts"`.
