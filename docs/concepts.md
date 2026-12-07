@@ -57,7 +57,9 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
   (`due` cell, no time zone).
 - To-dos lists open ones by due date (overdue, today, later, then undated) and pages with the most urgent to-do
   first.
-- Copying a to-do gives `- [ ] text (due 2026-12-08)`.
+- Copying a to-do gives `- [ ] text (due 2026-12-08)` for other apps. Pasting that text gives a **checkbox** with the
+  `(due …)` kept in its text (`- [ ]` is always a checkbox); copy and paste inside the app keeps the to-do and its due
+  date. New to-dos come from `() ` or /todo.
 
 ## Formatting
 
