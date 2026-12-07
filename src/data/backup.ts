@@ -1,6 +1,8 @@
 /**
  * Backups: a zip file (src/lib/backupZip.ts) holding one self-contained JSON document with all notes (spaces, pages,
- * blocks, table cells) and – on iOS/Android – the image files, embedded as base64. Older plain .json backups still import.
+ * blocks, table cells) and the image files kept outside the notes, embedded as base64: web/desktop `img:` files
+ * (src/data/imageRefs.ts, keyed by reference, original bytes) and iOS/Android `doc:images/…` files (keyed
+ * "images/<name>"). Older web images are data URLs inside the blocks. Older plain .json backups still import.
  *
  * Import can MERGE (add missing rows, keep whichever version of a row is newer) or REPLACE
  * everything (after automatically backing up the current data first).
@@ -30,7 +32,7 @@ export type Backup = {
   format: number;
   createdAt: string;
   tables: Partial<Record<(typeof TABLES)[number], Rows>>;
-  /** iOS/Android image files ("images/<name>") as base64. */
+  /** Image files as base64: web/desktop "img:<sha256>.<ext>" files, iOS/Android "images/<name>" files. */
   images?: Record<string, string>;
 };
 

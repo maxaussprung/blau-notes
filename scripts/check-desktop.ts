@@ -3,7 +3,7 @@
  * - src/lib/openUrl.ts: only safe links open (system browser in the desktop app), and a failure never logs the address.
  * - src/lib/desktop.ts: native-menu detection, the context menu kept for text, Edit → Undo / Redo routing.
  * - src/lib/updater.ts: manual vs automatic checks, "Later", and notes saved BEFORE an update installs.
- * - src/lib/images.web.ts: picked images are downscaled to at most 1600 px, small ones kept as they are.
+ * (Picked images – kept unchanged since images keep their original quality – are checked in check-images.ts.)
  *
  *   npm run test:desktop
  */
@@ -204,67 +204,6 @@ U.dismissUpdate();
 eq('install: “Later” can’t interrupt it', kind(), 'installing');
 await U.installUpdate();
 eq('install: only once', log.splice(0), []);
-
-// ---------- images (web / desktop) ----------
-
-const I = await import('../src/lib/images.web');
-type Img = { width: number; height: number; onload?: () => void; onerror?: () => void; src?: string };
-let nextImage: { width: number; height: number } | 'broken' = { width: 800, height: 400 };
-g.window.Image = class {
-  width = 0;
-  height = 0;
-  onload?: () => void;
-  onerror?: () => void;
-  set src(_v: string) {
-    queueMicrotask(() => {
-      if (nextImage === 'broken') return this.onerror?.();
-      Object.assign(this, nextImage);
-      this.onload?.();
-    });
-  }
-} as unknown as new () => Img;
-const drawn: number[][] = [];
-g.document.createElement = (tag: string) =>
-  tag === 'canvas'
-    ? {
-        width: 0,
-        height: 0,
-        getContext() {
-          return { drawImage: (_i: unknown, x: number, y: number, w: number, h: number) => void drawn.push([w, h]) };
-        },
-        toDataURL(type: string, q: number) {
-          return `data:${type};q=${q};scaled`;
-        },
-      }
-    : { tag, textContent: '' };
-let picked: { canceled: boolean; assets?: { uri: string }[] | null } = { canceled: true, assets: null };
-g.__imagePicker = async () => picked;
-g.fetch = async (uri: string) => ({ blob: async () => ({ uri }) });
-g.FileReader = class {
-  result = '';
-  onload?: () => void;
-  onerror?: (e: unknown) => void;
-  readAsDataURL(b: { uri: string }) {
-    this.result = `data:image/png;base64,from(${b.uri})`;
-    queueMicrotask(() => this.onload?.());
-  }
-};
-
-eq('image: cancelled → nothing', await I.pickImage(), null);
-picked = { canceled: false, assets: [] };
-eq('image: no assets → nothing', await I.pickImage(), null);
-picked = { canceled: false, assets: [{ uri: 'data:image/png;base64,small' }] };
-eq('image: a small one is kept as it is', await I.pickImage(), { src: 'data:image/png;base64,small', aspect: 2 });
-nextImage = { width: 4000, height: 3000 };
-picked = { canceled: false, assets: [{ uri: 'blob:http://localhost/123' }] };
-eq('image: a big one is downscaled to 1600 px as JPEG', [await I.pickImage(), drawn.splice(0)], [{ src: 'data:image/jpeg;q=0.85;scaled', aspect: 4 / 3 }, [[1600, 1200]]]);
-nextImage = { width: 100, height: 100 };
-picked = { canceled: false, assets: [{ uri: 'data:image/png;base64,' + 'A'.repeat(1_600_000) }] };
-eq('image: small but heavy (> 1.5 MB) is re-encoded at its size', [(await I.pickImage())?.src, drawn.splice(0)], ['data:image/jpeg;q=0.85;scaled', [[100, 100]]]);
-nextImage = 'broken';
-picked = { canceled: false, assets: [{ uri: 'data:image/png;base64,broken' }] };
-eq('image: one that can’t be decoded is kept, with a default shape', await I.pickImage(), { src: 'data:image/png;base64,broken', aspect: 1.5 });
-eq('image: web sources resolve to themselves', I.resolveImage('data:x'), 'data:x');
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

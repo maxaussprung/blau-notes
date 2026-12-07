@@ -1,46 +1,56 @@
-// Web / desktop: images are embedded as (downscaled) data URLs in the store.
-// TODO(sync): move image bytes to blob storage once sync exists.
+// Web / desktop: a picked image is kept as the original file – same bytes, same format, no downscaling – in the
+// device's image storage (IndexedDB, src/lib/imageStore.web.ts). The block stores only its `img:` reference
+// (src/data/imageRefs.ts); sync (src/data/imageSync.ts) and backups carry the file itself.
+// Older blocks keep their data URLs (and web links from pasted HTML) and show them as before.
 import * as ImagePicker from 'expo-image-picker';
+import { useEffect, useSyncExternalStore } from 'react';
+import { extensionFor, imageRef, MAX_IMAGE_BYTES, MAX_IMAGE_LABEL, parseImageRef, typeOfExtension } from '@/data/imageRefs';
+import { imageStore } from './imageStore.web';
+import { createImageUrls } from './imageUrls';
+import { sha256Hex } from './sha256';
 
 export type PickedImage = { src: string; aspect: number };
+/** The picked image; `error`: it can't be added (plain words, for a toast); null: cancelled. */
+export type PickResult = PickedImage | { error: string } | null;
 
-const MAX = 1600;
-
-function downscale(dataUrl: string): Promise<{ src: string; aspect: number }> {
-  return new Promise((resolve) => {
-    const img = new window.Image();
-    img.onload = () => {
-      const aspect = img.width / img.height || 1.5;
-      const scale = Math.min(1, MAX / Math.max(img.width, img.height));
-      if (scale === 1 && dataUrl.length < 1_500_000) return resolve({ src: dataUrl, aspect });
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve({ src: canvas.toDataURL('image/jpeg', 0.85), aspect });
-    };
-    img.onerror = () => resolve({ src: dataUrl, aspect: 1.5 });
-    img.src = dataUrl;
-  });
+/** Keeps `file` (unchanged) in the image storage and returns its reference. */
+export async function addImageFile(file: Blob, fileName = '', width = 0, height = 0): Promise<PickedImage | { error: string }> {
+  if (file.size > MAX_IMAGE_BYTES) return { error: `This image is larger than ${MAX_IMAGE_LABEL}, so it can’t be added.` };
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const ext = extensionFor(file.type, fileName);
+    const name = `${await sha256Hex(bytes)}.${ext}`;
+    if (!(await imageStore.has(name))) await imageStore.write(name, new Blob([bytes], { type: file.type || typeOfExtension(ext) }));
+    return { src: imageRef(name), aspect: width > 0 && height > 0 ? width / height : 1.5 };
+  } catch {
+    return { error: 'This image couldn’t be saved on this device. Is the disk full?' };
+  }
 }
 
-async function toDataUrl(uri: string): Promise<string> {
-  if (uri.startsWith('data:')) return uri;
-  const blob = await (await fetch(uri)).blob();
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = reject;
-    r.readAsDataURL(blob);
-  });
-}
-
-export async function pickImage(): Promise<PickedImage | null> {
-  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
+export async function pickImage(): Promise<PickResult> {
+  const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'] });
   if (res.canceled || !res.assets?.length) return null;
-  return downscale(await toDataUrl(res.assets[0].uri));
+  const a = res.assets[0];
+  try {
+    const file: Blob = a.file ?? (await (await fetch(a.uri)).blob());
+    return await addImageFile(file, a.fileName ?? '', a.width, a.height);
+  } finally {
+    if (a.uri.startsWith('blob:')) URL.revokeObjectURL(a.uri); // the picker's own URL for the file
+  }
 }
 
-export function resolveImage(src: string): string {
-  return src;
+let urls: ReturnType<typeof createImageUrls> | null = null;
+const imageUrls = () => (urls ??= createImageUrls(imageStore));
+const noop = () => () => {};
+
+/**
+ * What an image block shows: `{ uri }`, `{ missing: true }` for an `img:` file not on this device (yet), or null
+ * while it is still being looked up.
+ */
+export function useImageSource(src: string): { uri: string } | { missing: true } | null {
+  const name = parseImageRef(src)?.name;
+  useEffect(() => (name ? imageUrls().acquire(name) : undefined), [name]);
+  const state = useSyncExternalStore(name ? imageUrls().subscribe : noop, () => (name ? imageUrls().get(name) : src));
+  if (!name) return { uri: src };
+  return typeof state === 'string' ? { uri: state } : state === null ? { missing: true } : null;
 }

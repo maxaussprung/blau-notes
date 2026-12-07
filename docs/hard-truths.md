@@ -21,6 +21,11 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Not tested
 
+- **2026-12-07 – Image files in the desktop window's storage are only tested in Chromium.** The new image store
+  keeps Blobs in IndexedDB; the browser tests prove it in Chromium, but the installed desktop app uses the system
+  web view (WebKit on macOS and Linux, WebView2 on Windows). Image sync between the desktop app and a server on
+  another origin relies on the server's CORS answers, also only tested from Chromium.
+
 - **2026-12-07 – Old data is tested on the web storage path only.** `test:olddata` opens notes saved by every
   release as IndexedDB (web and desktop app) and as the sync server's SQLite table; the phone app's expo-sqlite
   storage is not tested (the phone app is parked). Images are covered as web data URLs, not as phone image files
@@ -60,6 +65,20 @@ true, strike it through and say what replaced it – don't delete it.
   someone pays for Apple and Windows signing certificates.
 
 ## Known flaws we live with
+
+- **2026-12-07 – Image files are never deleted, so they accumulate.** Images are kept as separate files in their
+  original quality (IndexedDB `blau-notes-images` on each web/desktop device, `data/images/<user>/` on the sync
+  server). Nothing deletes them: not the Trash, not "Delete forever", not removing a user – the simplest behaviour
+  that can never lose a picture that some block, backup or other device still needs. Big photos add up on every
+  device and on the server. *Changes when:* someone writes a clean-up that is provably safe across devices and
+  backups (e.g. only files no block anywhere refers to, long after their last use), or space becomes a problem.
+- **2026-12-07 – Images only sync once the server has been updated.** Image files travel over new HTTP endpoints
+  of the sync server, which reaches the server only when Max runs the manual deploy workflow. Until then an image
+  added on one device shows "Image not on this device yet" on the others; the app keeps retrying quietly and the
+  files appear by themselves after the update. Backups made on the device that added an image always contain it.
+- **2026-12-07 – Images added on the phone app stay on the phone, and the phone app doesn't show web/desktop images.**
+  The phone app (parked) still stores picked images as its own files and has no store for the new image files, so
+  those show the placeholder there. *Changes when:* the phone app is unparked.
 
 - **2026-12-07 – Without a backup folder, the copy made before an update lives next to the notes.** On desktop and
   in browsers with no backup folder chosen (and in Chromium after a restart, until the browser gives its OK to the

@@ -372,7 +372,9 @@ export const BlockRow = memo(function BlockRow({
     } else if (newType === 'image') {
       updateBlock(id, { text: '' });
       editor.setFocus(null);
-      const img = await pickImage().catch(() => null);
+      const picked = await pickImage().catch(() => null);
+      if (picked && 'error' in picked) editor.notify(picked.error);
+      const img = picked && 'src' in picked ? picked : null;
       if (img) {
         updateBlock(id, { type: 'image', image: img.src, imageAspect: img.aspect, imageWidth: 1 });
         const next = addBlock(b.pageId, id, { indent: b.indent });

@@ -5,8 +5,12 @@
 import * as DocumentPicker from 'expo-document-picker';
 import type { Backup } from '@/data/backup';
 import { APP_NAME } from '@/config';
+import { imageRef, parseImageRef, referencedImages, typeOfExtension } from '@/data/imageRefs';
 import { localStore } from '@/data/local';
+import { base64ToBytes, bytesToBase64 } from './base64';
+import { imageStore } from './imageStore.web';
 import { isDesktopApp } from './openUrl';
+import { sha256Hex } from './sha256';
 
 type Rows = Record<string, Record<string, string | number | boolean>>;
 type Result = { ok: true; location: string } | { ok: false; reason: string };
@@ -63,14 +67,39 @@ const join = (dir: string, name: string) => `${dir.replace(/[\\/]+$/, '')}/${nam
 
 // ---------- API (same shape as backupIO.ts) ----------
 
-export async function collectImages(_blocks: Rows): Promise<Record<string, string>> {
-  return {}; // web images are already data URLs inside the notes
+/**
+ * The image files the notes refer to (`img:` references, src/data/imageRefs.ts), as base64 keyed by reference – the
+ * original bytes. Files not on this device (not synced here yet) can't be included. Older images are data URLs
+ * inside the notes and need nothing here.
+ */
+export async function collectImages(blocks: Rows): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const name of referencedImages(blocks)) {
+    const blob = await imageStore.read(name);
+    if (blob) out[imageRef(name)] = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
+  }
+  return out;
 }
 
-/** Images from an iOS/Android backup ("doc:images/x") become inline data URLs on web. */
+/**
+ * Restores a backup's `img:` files into the image storage (only when their bytes match their name; files already
+ * here are kept). Images from an iOS/Android backup ("doc:images/x") become inline data URLs, as before.
+ */
 export async function prepareImport(b: Backup): Promise<Backup['tables']> {
   const images = b.images ?? {};
-  if (!Object.keys(images).length) return b.tables;
+  for (const [key, b64] of Object.entries(images)) {
+    const ref = parseImageRef(key);
+    if (!ref || (await imageStore.has(ref.name))) continue;
+    let bytes: Uint8Array;
+    try {
+      bytes = base64ToBytes(b64);
+    } catch {
+      continue; // damaged: the block shows "not on this device yet" (sync may still bring it)
+    }
+    if ((await sha256Hex(bytes)) !== ref.hash) continue;
+    await imageStore.write(ref.name, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: typeOfExtension(ref.ext) }));
+  }
+  if (!Object.keys(images).some((k) => k.startsWith('images/'))) return b.tables;
   const blocks: Rows = {};
   for (const [id, row] of Object.entries(b.tables.blocks ?? {})) {
     const src = String(row.image ?? '');

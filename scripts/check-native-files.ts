@@ -64,6 +64,11 @@ eq('image: referenced as doc:images/<id>.<ext, lower case>', /^doc:images\/\w+\.
 eq('image: copied into Documents/images, aspect kept', [files.get(`${DOC}/${rel}`), picked.aspect], ['photo bytes', 0.75]);
 eq('image: resolves to the current Documents folder', images.resolveImage(picked.src), `${DOC}/${rel}`);
 eq('image: other sources resolve to themselves', images.resolveImage('https://x/y.png'), 'https://x/y.png');
+eq(
+  'image: shown from its file; web/desktop img: files (no store on the phone yet) show the placeholder',
+  [images.useImageSource(picked.src), images.useImageSource(`img:${'a'.repeat(64)}.png`)],
+  [{ uri: `${DOC}/${rel}` }, { missing: true }],
+);
 pick = { canceled: false, assets: [{ uri: '/tmp/picker/IMG_0001.HEIC' }] };
 {
   const p = (await images.pickImage())!;
