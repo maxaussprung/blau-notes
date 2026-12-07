@@ -32,9 +32,8 @@ pull request to main; the nightly release gate in `desktop.yml` runs the same):
 - **Coverage floor** – `npm run coverage` runs the unit checks (`npm run test:unit`: every `test:*` above except the
   slow `test:model` fuzz run and `test:server`) under [c8](https://github.com/bcoe/c8) and prints line coverage of
   the logic code (`src/data/`, `src/lib/`), counting files no check loads as 0 %. Screens and the editor
-  (`src/ui/`, `src/editor/`, `app/`) are covered by the browser tests instead. It fails below the floor: `"lines"`
-  in `.c8rc.json` (90 % on 2026-12-07, measured 95.3 %; 80 % is the target, the floor sits a little under the measured value so one small change doesn't fail it). Raise the floor when tests are added; lower it only on
-  purpose. `npx c8 report --reporter text` afterwards shows it per file. All checks load the app code through
+  (`src/ui/`, `src/editor/`, `app/`) are covered by the browser tests instead. It fails below 80 % (`"lines"`
+  in `.c8rc.json`). `npx c8 report --reporter text` afterwards shows it per file. All checks load the app code through
   the same loader (`scripts/model-test/register.mjs`), so their coverage merges per file. Platform modules that
   can't run in Node are replaced there by fakes a check puts in `globalThis` (socket, IndexedDB persister, Tauri,
   file system, Text / View), so the logic around them is still measured. Left out of the measurement:

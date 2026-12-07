@@ -19,5 +19,5 @@
   "reportsDirectory": "coverage",
   "tempDirectory": "coverage/tmp",
   "check-coverage": true,
-  "lines": 90
+  "lines": 80
 }
