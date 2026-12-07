@@ -7,8 +7,35 @@ const ts = createRequire(ROOT + 'package.json')('typescript');
 
 const stub = (src) => 'data:text/javascript,' + encodeURIComponent(src);
 const STUBS = {
-  'react-native': stub(`export const Platform = { OS: 'web', select: (o) => ('web' in o ? o.web : o.default) }; export const useColorScheme = () => 'light'; export const Linking = { openURL: async () => {} };`),
+  // A check can set globalThis.__rn (see scripts/check-app-info.ts, check-inline-render.tsx): the platform, window,
+  // colour scheme, how Text / View render, where Linking.openURL goes.
+  'react-native': stub(`
+    const rn = () => globalThis.__rn ?? {};
+    export const Platform = {
+      get OS() { return rn().OS ?? 'web'; }, get Version() { return rn().Version ?? 0; },
+      select: (o) => ('web' in o ? o.web : o.default),
+    };
+    export const useColorScheme = () => 'light';
+    export const Linking = { openURL: async (url) => rn().openURL?.(url) };
+    export const Dimensions = { get: () => rn().window ?? { width: 1280, height: 800 } };
+    export const Appearance = { getColorScheme: () => rn().scheme ?? 'light' };
+    export const PixelRatio = { roundToNearestPixel: (x) => Math.round(x * 2) / 2 };
+    export const useWindowDimensions = () => ({ fontScale: 1, scale: 2, ...(rn().window ?? { width: 1280, height: 800 }) });
+    export const Text = (p) => rn().Text(p);
+    export const View = (p) => rn().View(p);`),
   'tinybase/ui-react': stub(`export const useCell = () => undefined;`),
+  'expo-constants': stub(`export default { get expoConfig() { return globalThis.__rn?.expoConfig ?? { version: '0.0.0-test' }; } };`),
+  'expo-router': stub(`export const router = { push: (p) => (globalThis.__routerPushes ??= []).push(p) };`),
+  'expo-image-picker': stub(`export const launchImageLibraryAsync = (...a) => globalThis.__imagePicker(...a);`),
+  // The page mark (react-native-svg doesn't load in Node).
+  '@/ui/icons': stub(`export const PageIcon = () => null;`),
+  // Updater: "save before installing" goes to globalThis.__saveNow (persist.web.ts is checked on its own).
+  '@/data/persist': stub(`export const saveNow = () => (globalThis.__saveNow ?? (async () => {}))();`),
+  // Sync and the web persister talk to a socket / IndexedDB: a check puts fakes in globalThis (check-sync.ts,
+  // check-persist.ts). Nothing else calls these.
+  'reconnecting-websocket': stub(`export default class { constructor(...a) { return new globalThis.__ReconnectingWebSocket(...a); } }`),
+  'tinybase/synchronizers/synchronizer-ws-client': stub(`export const createWsSynchronizer = (...a) => globalThis.__createWsSynchronizer(...a);`),
+  'tinybase/persisters/persister-indexed-db': stub(`export const createIndexedDbPersister = (...a) => globalThis.__createIndexedDbPersister(...a);`),
   // A check can put a real backupIO module (e.g. backupIO.web.ts on a fake IndexedDB) in globalThis.__backupIO
   // before importing src/data/backup.ts; otherwise these in-memory defaults are used.
   '@/lib/backupIO': stub(`
@@ -35,8 +62,9 @@ const STUBS = {
       currentFolderLabel = m.currentFolderLabel, pickFile = m.pickFile, keepPreUpdateCopy = m.keepPreUpdateCopy,
       readPreUpdateCopy = m.readPreUpdateCopy;`),
   // For check-backup-folder.ts, which runs the real backupIO files against an in-memory folder.
-  'expo-document-picker': stub(`export async function getDocumentAsync() { return { canceled: true, assets: null }; }`),
-  'expo-sharing': stub(`export async function isAvailableAsync() { return false; } export async function shareAsync() {}`),
+  // check-native-files.ts answers the picker and records shares through globalThis.
+  'expo-document-picker': stub(`export async function getDocumentAsync(o) { return globalThis.__documentPicker?.(o) ?? { canceled: true, assets: null }; }`),
+  'expo-sharing': stub(`export async function isAvailableAsync() { return !!globalThis.__share; } export async function shareAsync(...a) { globalThis.__share?.(...a); }`),
   'expo-file-system': stub(`const fs = globalThis.__expoFileSystem ?? {}; export const Directory = fs.Directory; export const File = fs.File; export const Paths = fs.Paths;`),
 };
 
