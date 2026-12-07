@@ -4,7 +4,7 @@ import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from
 import { router } from 'expo-router';
 import { useCell, useSliceRowIds, useTable } from 'tinybase/ui-react';
 import {
-  addBlock, backlinks, canMovePage, getPage, isPageAlive, moveBlocksToPage, movePage, pagePath, blockGroup, clipBlocks, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, pasteClipBlocks, setPageTitle,
+  addBlock, backlinks, canMovePage, getPage, insertPageLinkBlock, isPageAlive, moveBlocksToPage, movePage, pagePath, blockGroup, clipBlocks, expandSelection, getBlock, isTextType, liveBlockIds, moveGroup, pasteClipBlocks, setPageTitle,
   trashBlocks, updateBlock,
 } from '@/data/model';
 import { readBlocks, readForeignBlocks, writeBlocks } from './clipboard';
@@ -12,7 +12,7 @@ import { MovePrompt, SelectionBar } from './Selection';
 import { LIVE_BLOCKS, indexes } from '@/data/store';
 import { setHistoryMenuHandler } from '@/lib/desktop';
 import { BlockTypeIcon, CheckboxIcon, CodeIcon, GripIcon, IndentIcon, ItalicIcon, LinkIcon, MoreIcon, OutdentIcon, PageIcon, RedoIcon, ReturnIcon, TaskIcon, UndoIcon, useIconScale } from '@/ui/icons';
-import { sidebarDropTarget } from '@/ui/pageTreeDrag';
+import { type PageLinkDropTarget, setPageLinkDropTarget, sidebarDropTarget } from '@/ui/pageTreeDrag';
 import { useShell } from '@/ui/shell';
 import { usePageSpaceTextColor } from '@/ui/spaceColors';
 import { blockDropAt } from '@/lib/blockDrop';
@@ -584,7 +584,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
   const rowsRef = useRef<any>(null);
   const scrollY = useRef(0);
   const contentH = useRef(0);
-  const viewport = useRef({ top: 0, height: 0, left: 0 });
+  const viewport = useRef({ top: 0, height: 0, left: 0, width: 0 });
   /** The dropdowns floating over the page (./Floating): the `/` menu, pickers, ⌘K, Move to…, languages. */
   const [floating] = useState(createFloatStore);
   useLayoutEffect(() => floating.attach(() => scrollRef.current, () => viewport.current), [floating]);
@@ -818,10 +818,48 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     autoScroll.current = { timer: null, speed: 0 };
   };
 
+  // A page dragged in from the sidebar tree (`linkDropLive` below): where the link to it goes.
+  const linkDrop = useRef<{
+    pageId: string; // the dragged page
+    rowsTop0: number; // NaN until measured
+    scroll0: number;
+    x: number;
+    y: number;
+    /** Where the link goes: before this block (null = the end); undefined = not over the page. */
+    beforeId: string | null | undefined;
+  } | null>(null);
+  const [linkHint, setLinkHint] = useState<{ y: number; pageId: string } | null>(null);
+
+  /** Show where the link would go for the pointer at window (x, y); false when it isn't over the page. */
+  const updateLinkDrop = (): boolean => {
+    const l = linkDrop.current;
+    if (!l || Number.isNaN(l.rowsTop0)) return false;
+    const v = viewport.current;
+    const over = l.x >= v.left && l.x <= v.left + v.width && l.y >= v.top && l.y <= v.top + v.height;
+    if (!over) {
+      l.beforeId = undefined;
+      stopAutoScroll();
+      setDropLineY(null);
+      setLinkHint(null);
+      return false;
+    }
+    const y = l.y - l.rowsTop0 + (scrollY.current - l.scroll0);
+    const ids = blockIdsRef.current.filter((id) => layouts.current[id]);
+    // Always between blocks (never into a sub-page, never inside a text): the line, like a block drag.
+    const drop = blockDropAt(ids.map((id) => ({ id, ...layouts.current[id], page: false })), y);
+    const before = drop.kind === 'before' ? drop.id : null;
+    l.beforeId = before;
+    const last = layouts.current[ids[ids.length - 1]];
+    const lineY = before ? layouts.current[before].y - 2 : last ? last.y + last.h + 1 : 0;
+    setDropLineY(lineY);
+    setLinkHint((h) => (h?.y === lineY && h.pageId === l.pageId ? h : { y: lineY, pageId: l.pageId }));
+    return true;
+  };
+
   /** The scroll view's place in the window (the keyboard, the toolbar and the reorder bar change it). */
   const measureViewport = (then?: () => void) => {
-    scrollRef.current?.measureInWindow?.((x: number, y: number, _w: number, h: number) => {
-      viewport.current = { top: y, height: h, left: x };
+    scrollRef.current?.measureInWindow?.((x: number, y: number, w: number, h: number) => {
+      viewport.current = { top: y, height: h, left: x, width: w };
       floating.changed();
       then?.();
     });
@@ -855,7 +893,34 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       scrollY.current = next;
       scrollRef.current?.scrollTo({ y: next, animated: false });
       updateDrag();
+      updateLinkDrop();
     }, 16);
+  };
+
+  /**
+   * Measure the rows container and every row in window coordinates into `layouts` (container-relative), then
+   * `done(the container's window top)` – unless `current()` says the drag that asked is over.
+   */
+  const measureRows = (current: () => boolean, done: (top: number) => void) => {
+    rowsRef.current?.measureInWindow((_x: number, top: number) => {
+      if (!current()) return;
+      // Native: onLayout positions are already current. Web: measure every row now.
+      const ids = Platform.OS === 'web' ? blockIdsRef.current.filter((b) => rowViews.current[b]) : [];
+      let pending = ids.length;
+      const fresh: Record<string, { y: number; h: number }> = Platform.OS === 'web' ? {} : { ...layouts.current };
+      const finish = () => {
+        if (!current()) return;
+        layouts.current = fresh;
+        done(top);
+      };
+      if (!pending) return finish();
+      for (const b of ids) {
+        rowViews.current[b].measureInWindow((_bx: number, y: number, _w: number, h: number) => {
+          fresh[b] = { y: y - top, h };
+          if (--pending === 0) finish();
+        });
+      }
+    });
   };
 
   const beginDrag = (id: string, startPageY: number) => {
@@ -883,29 +948,12 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     // Phone: a drag that ends editing closes the keyboard – no auto-scroll until the page has its room back.
     const settling = Platform.OS !== 'web' && !!focusRef.current;
     edges.current = { startY: startPageY, top: false, bottom: false, holdUntil: settling ? Date.now() + 400 : 0 };
-    // Measure the container and every row in window coordinates, then convert to container-relative.
-    rowsRef.current?.measureInWindow((_x: number, top: number) => {
-      if (drag.current !== d) return;
-      // Native: onLayout positions are already current. Web: measure every row now.
-      const ids = Platform.OS === 'web' ? blockIdsRef.current.filter((b) => rowViews.current[b]) : [];
-      let pending = ids.length;
-      const fresh: Record<string, { y: number; h: number }> = Platform.OS === 'web' ? {} : { ...layouts.current };
-      const done = () => {
-        if (drag.current !== d) return;
-        layouts.current = fresh;
-        const l = fresh[id];
-        d.rowsTop0 = top;
-        d.grabOffset = l ? startPageY - top - l.y : 0;
-        setGhost({ id, top: l ? l.y : 0, count: group.length });
-        updateDrag();
-      };
-      if (!pending) return done();
-      for (const b of ids) {
-        rowViews.current[b].measureInWindow((_bx: number, y: number, _w: number, h: number) => {
-          fresh[b] = { y: y - top, h };
-          if (--pending === 0) done();
-        });
-      }
+    measureRows(() => drag.current === d, (top) => {
+      const l = layouts.current[id];
+      d.rowsTop0 = top;
+      d.grabOffset = l ? startPageY - top - l.y : 0;
+      setGhost({ id, top: l ? l.y : 0, count: group.length });
+      updateDrag();
     });
     measureViewport();
     setFocus(null);
@@ -950,6 +998,61 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     notify(ok ? `Moved ${n === 1 ? '1 block' : `${n} blocks`} to “${title}”.` : 'A page can’t be moved into itself or one of its sub-pages.');
     if (ok && selectedRef.current.length) clearSelection();
   };
+
+  // ---- a page dragged in from the sidebar tree (wide layout, mouse): a link to it goes where it's dropped ----
+  const linkDropLive = useRef<PageLinkDropTarget | null>(null);
+  useLayoutEffect(() => {
+    linkDropLive.current = {
+    begin: (dragged: string) => {
+      const l = { pageId: dragged, rowsTop0: NaN, scroll0: scrollY.current, x: -1, y: -1, beforeId: undefined };
+      linkDrop.current = l;
+      edges.current = { startY: -1, top: true, bottom: true, holdUntil: 0 };
+      measureViewport();
+      measureRows(() => linkDrop.current === l, (top) => {
+        l.rowsTop0 = top;
+        l.scroll0 = scrollY.current;
+        updateLinkDrop();
+      });
+    },
+    at: (x: number, y: number) => {
+      const l = linkDrop.current;
+      if (!l) return false;
+      l.x = x;
+      l.y = y;
+      // Until the rows are measured: over the page counts (no line yet), so the tree shows nothing either.
+      if (Number.isNaN(l.rowsTop0)) {
+        const v = viewport.current;
+        return x >= v.left && x <= v.left + v.width && y >= v.top && y <= v.top + v.height;
+      }
+      if (!updateLinkDrop()) return false;
+      handleAutoScroll(y);
+      return true;
+    },
+    end: (commit: boolean) => {
+      const l = linkDrop.current;
+      linkDrop.current = null;
+      stopAutoScroll();
+      setDropLineY(null);
+      setLinkHint(null);
+      if (!commit || !l || l.beforeId === undefined) return;
+      const id = insertPageLinkBlock(pageId, l.beforeId, l.pageId);
+      if (id) notify(`Linked “${String(getPage(l.pageId)?.title || 'Untitled')}”. The page stays where it is.`);
+    },
+    };
+  });
+  // Wide layout: the sidebar is beside the page, so a page dragged out of its tree can be dropped here.
+  useEffect(() => {
+    if (!isWide || Platform.OS !== 'web') return;
+    const off = setPageLinkDropTarget({
+      begin: (id) => linkDropLive.current?.begin(id),
+      at: (x, y) => !!linkDropLive.current?.at(x, y),
+      end: (commit) => linkDropLive.current?.end(commit),
+    });
+    return () => {
+      off();
+      linkDropLive.current?.end(false);
+    };
+  }, [isWide]);
 
   // Phone: the view registered in ./keepVisible (the / menu, a dropdown, the edited table cell) stays
   // above the keyboard and toolbar. Its bottom comes into view, but its top never leaves at the top.
@@ -1140,6 +1243,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
             onScroll={(e) => {
               scrollY.current = e.nativeEvent.contentOffset.y;
               if (drag.current) updateDrag();
+              if (linkDrop.current) updateLinkDrop();
               if (Platform.OS !== 'web') floating.changed(); // web: the menus listen to scroll events themselves
             }}
             onContentSizeChange={(_w, h) => (contentH.current = h)}
@@ -1214,6 +1318,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
                     style={{ position: 'absolute', left: 0, right: 0, top: dropLineY, height: 3, borderRadius: 2, backgroundColor: t.accent }}
                   />
                 )}
+                {linkHint && <LinkDropHint pageId={linkHint.pageId} top={linkHint.y} />}
               </View>
               <Pressable
                 onPress={clickBelow}
@@ -1461,6 +1566,32 @@ function FormatGlyph({ action, on }: { action: FormatAction; on: boolean }) {
 }
 
 /** Floating preview of the dragged block that follows the pointer. */
+/** Under the drop line while a page from the sidebar is over the page: what the drop will do. */
+function LinkDropHint({ pageId, top }: { pageId: string; top: number }) {
+  const t = useTheme();
+  const k = useIconScale();
+  const color = usePageSpaceTextColor(pageId);
+  const title = (useCell('pages', pageId, 'title') as string | undefined) || 'Untitled';
+  return (
+    <View
+      pointerEvents="none"
+      testID="link-drop-hint"
+      style={{
+        position: 'absolute', top: top + 8, left: 0, maxWidth: '100%', zIndex: 5,
+        flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6,
+        backgroundColor: t.card, borderWidth: 1, borderColor: t.popoverBorder,
+        shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 4,
+      }}
+    >
+      <LinkIcon size={Math.round(15 * k)} color={color} />
+      <Text numberOfLines={1} style={{ color: t.text, fontSize: 14, flexShrink: 1 }}>
+        Link to <Text style={{ color, fontWeight: '600' }}>{title}</Text> here
+        <Text style={{ color: t.muted }}> · the page isn’t moved</Text>
+      </Text>
+    </View>
+  );
+}
+
 function DragGhost({ id, top, count }: { id: string; top: number; count: number }) {
   const t = useTheme();
   const iconK = useIconScale();

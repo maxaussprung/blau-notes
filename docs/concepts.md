@@ -23,6 +23,12 @@ How Blau Notes is organised and what each feature does. Keys are listed in full 
   lower edge of the sub-page block still just reorder. On a wide screen the sidebar's pages take the drop too. A toast
   says where it went; one undo step. The block menu's Move to… still moves pages and blocks to any page, also in
   another space.
+  On a wide screen, a page dragged out of the sidebar tree and over the open page is not moved: a line between
+  the blocks and a hint ("Link to … here · the page isn't moved") show where a link to it goes, and the drop inserts
+  a new text block holding just that page link (the same link `@` makes, in its space's colour). The spot is always
+  between blocks – dropping over a block's text puts the link above or below it, whichever half the pointer is in.
+  The page itself may be dropped too (a link to itself); back over the tree the drag moves the page as usual. Esc
+  cancels; one undo step. Not on a phone, where the sidebar is a drawer over the page.
 - **Sidebar width** – on a wide screen, drag the sidebar's right edge to make it wider or narrower (focused edge:
   ← / →, Shift for bigger steps, Home / End); double-click the edge for the default width. The width is kept per
   device (local store, not synced) and survives a restart. It stays between a minimum where the tree, the space

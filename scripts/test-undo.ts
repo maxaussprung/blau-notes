@@ -125,6 +125,21 @@ async function main() {
     await tick();
   }
 
+  // ---------- a page dragged from the sidebar into a page: a link block, one step ----------
+  {
+    const { rootPageId: R } = M.createSpace('links');
+    const t = M.addBlock(R, undefined, { text: 'first' });
+    const { rootPageId: other } = M.createSpace('elsewhere');
+    await tick();
+    const id = M.insertPageLinkBlock(R, t, other);
+    await tick();
+    eq('link drop: a block with the link, before the spot', [M.liveBlockIds(R), block(id).text], [[id, t], '[elsewhere](page:' + other + ')']);
+    eq('link drop: one undo step takes it away', [undo() !== false, M.liveBlockIds(R)], [true, [t]]);
+    eq('link drop: redo', [redo() !== false, M.liveBlockIds(R)], [true, [id, t]]);
+    undo();
+    await tick();
+  }
+
   // ---------- Markdown shortcuts ----------
   const cases: [string, string][] = [
     ['# ', 'h1'], ['## ', 'h2'], ['- ', 'bullet'], ['1. ', 'numbered'], ['[] ', 'todo'], ['() ', 'task'], ['> ', 'quote'], ['```', 'code'],
