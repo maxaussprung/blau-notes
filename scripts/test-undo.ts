@@ -229,6 +229,20 @@ async function main() {
     eq('language: undo a change back to the previous language', lang(), 'ts');
   }
 
+  // ---------- primary space (★) ----------
+  {
+    const first = M.primarySpaceId();
+    const { spaceId } = M.createSpace('Starred');
+    await tick();
+    M.setPrimarySpace(spaceId);
+    await tick();
+    eq('star: moved', M.primarySpaceId(), spaceId);
+    undo();
+    eq('star: undo gives it back', M.primarySpaceId(), first);
+    redo();
+    eq('star: redo moves it again', M.primarySpaceId(), spaceId);
+  }
+
   console.log(fails ? `\n${fails} failed` : '\nall passed');
   process.exit(fails ? 1 : 0);
 }

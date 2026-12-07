@@ -55,7 +55,15 @@ export type Page = {
   updatedAt: number;
 };
 
-export type Space = { rootPageId: string; order: number; color: SpaceColor; trashedAt: number; createdAt: number };
+export type Space = {
+  rootPageId: string;
+  order: number;
+  color: SpaceColor;
+  trashedAt: number;
+  createdAt: number;
+  /** When this space was made the primary one (optional; see primarySpaceId()). */
+  primaryAt?: number;
+};
 
 export const TEXT_TYPES: BlockType[] = [
   'text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'task', 'quote', 'code',
@@ -118,10 +126,45 @@ export function pagePath(pageId: string): string[] {
   return path;
 }
 
-export function liveSpaceIds(): string[] {
-  return store
+export function liveSpaceIds(s: SpacesStore = store): string[] {
+  return s
     .getSortedRowIds('spaces', 'order')
-    .filter((id) => !store.getCell('spaces', id, 'trashedAt'));
+    .filter((id) => !s.getCell('spaces', id, 'trashedAt'));
+}
+
+/** The store, or another device's copy of it (the checks merge two stores). */
+type SpacesStore = Pick<typeof store, 'getSortedRowIds' | 'getRowIds' | 'getCell' | 'setCell'>;
+
+const primaryAtOf = (s: SpacesStore, id: string) => {
+  const v = s.getCell('spaces', id, 'primaryAt');
+  return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+};
+
+/**
+ * The primary space (★ in the space switcher; it opens at start): the live space with the latest `primaryAt`
+ * (ties: the larger id), else – no live space was ever starred – the first live space. Exactly one by
+ * construction, also after a sync merge of two devices that starred different spaces (the later star wins) and
+ * when the primary space is trashed (the one starred before it, or the first, takes over until it's restored).
+ */
+export function primarySpaceId(s: SpacesStore = store): string | undefined {
+  const live = liveSpaceIds(s);
+  let best: string | undefined;
+  let bestAt = 0;
+  for (const id of live) {
+    const at = primaryAtOf(s, id);
+    if (at > bestAt || (at === bestAt && at > 0 && best !== undefined && id > best)) {
+      best = id;
+      bestAt = at;
+    }
+  }
+  return best ?? live[0];
+}
+
+/** Makes a space the primary one: a `primaryAt` above every other (even when this device's clock is behind). */
+export function setPrimarySpace(spaceId: string, s: SpacesStore = store) {
+  if (primarySpaceId(s) === spaceId) return;
+  const highest = Math.max(0, ...s.getRowIds('spaces').map((id) => primaryAtOf(s, id)));
+  s.setCell('spaces', spaceId, 'primaryAt', Math.max(now(), highest + 1));
 }
 
 // ---------- spaces ----------

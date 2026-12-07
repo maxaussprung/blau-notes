@@ -5,7 +5,7 @@ import { ActivityIndicator, AppState, Platform, Pressable, Text, useWindowDimens
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Provider, useValue } from 'tinybase/ui-react';
 import { seedFirstRun, watchFirstEdit } from '@/data/firstRun';
-import { addSubpage, ensureSpaceColors, isPageAlive, liveSpaceIds, repairTree } from '@/data/model';
+import { addSubpage, ensureSpaceColors, isPageAlive, primarySpaceId, repairTree } from '@/data/model';
 import { startPersistence } from '@/data/persist';
 import { indexes, store } from '@/data/store';
 import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
@@ -175,7 +175,7 @@ function Shell() {
   const isWide = width >= WIDE;
   const path = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [currentSpaceId, setCurrentSpaceId] = useState(() => liveSpaceIds()[0] ?? '');
+  const [currentSpaceId, setCurrentSpaceId] = useState(() => primarySpaceId() ?? '');
   // One dialog at a time: opening Feedback closes Keyboard shortcuts and the other way round.
   const [dialog, setDialog] = useState<Dialog>(null);
   const insets = useSafeAreaInsets();

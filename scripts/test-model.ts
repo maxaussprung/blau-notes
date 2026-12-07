@@ -715,6 +715,7 @@ async function fuzz(steps: number, seedArg: number): Promise<string[]> {
     ['trashSpace', 1, () => { const s = pick(M.liveSpaceIds()); if (s && M.liveSpaceIds().length > 1) M.trashSpace(s); }],
     ['restoreSpace', 1, () => { const s = pick(ids('spaces').filter((x) => cell('spaces', x, 'trashedAt'))); if (s) M.restoreSpace(s); }],
     ['deleteSpaceForever', 1, () => { const s = pick(ids('spaces').filter((x) => cell('spaces', x, 'trashedAt'))); if (s) M.deleteSpaceForever(s); }],
+    ['setPrimarySpace', 1, () => { const s = pick(M.liveSpaceIds()); if (s) M.setPrimarySpace(s); }],
     ['emptyTrash', 0.5, () => { M.emptyTrash(); }],
     // Another device did something conflicting meanwhile; the sync merge is followed by a repair.
     ['syncConflict', 2, () => {

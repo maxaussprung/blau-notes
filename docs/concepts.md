@@ -5,6 +5,11 @@ How Blau Notes is organised and what each feature does. Keys are listed in full 
 ## Spaces and pages
 
 - **Space** – a workspace. Each space *is* a root page (the space's name is the root page's title).
+- **Primary space** – one space is marked with a ★ in the space switcher; it is the one that opens when the app
+  starts (and where "Go to my notes" leads). Tapping another space's star moves it there – without switching to
+  that space; there is always exactly one. It syncs across your devices (the latest star wins). Until a star is
+  given, the first space is the primary one; trashing the primary space hands the star back to the one starred
+  before it (or the first), restoring it brings it back.
 - **Page** – a list of blocks. A **sub-page is a block** inside its parent page; nothing exists loose.
 - **Organising pages** – pages form a tree, shown in the sidebar. Drag a page onto another and it becomes that
   page's last sub-page (the target unfolds); drag it between two rows and it moves there – among its siblings or out

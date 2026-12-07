@@ -5,14 +5,14 @@ import { useCell, useRowIds, useSliceRowIds, useTable, useValue } from 'tinybase
 import { STATUS } from '@/data/local';
 import { autoBackupOn } from '@/data/backup';
 import { SyncDot, SYNC_LABEL } from './SyncStatus';
-import { childPages, createSpace, isPageAlive, liveSpaceIds, movePage, pagePath, setSpaceColor, trashSpace } from '@/data/model';
+import { childPages, createSpace, isPageAlive, liveSpaceIds, movePage, pagePath, primarySpaceId, setPrimarySpace, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
 import { comboText } from '@/lib/shortcuts';
 import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
-import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, PageIcon, PlusIcon, SettingsIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
+import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, PageIcon, PlusIcon, SettingsIcon, StarIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
 import { useTheme } from './theme';
 import { movedMessage, parentOf, TreeDragOverlay, usePageTreeDrag, useTreeDrag } from './pageTreeDrag';
 
@@ -219,6 +219,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
   const k = useIconScale();
   const { currentSpaceId, setCurrentSpaceId, isWide } = useShell();
   useTable('spaces'); // re-render on space changes
+  const primary = primarySpaceId();
   const [open, setOpen] = useState(false);
   const path = usePathname();
   // Going somewhere else closes the menu.
@@ -266,9 +267,9 @@ function SpaceSwitcher({ close }: { close: () => void }) {
                 <Row
                   active={sid === currentSpaceId}
                   aria-current={sid === currentSpaceId ? true : undefined}
-                  // The delete button sets the height; keep the row no taller than it (it sits on top, not inside:
-                  // a button can't contain another button).
-                  style={spaces.length > 1 ? { paddingVertical: 0, paddingRight: isWide ? 32 : 44, minHeight: isWide ? 32 : 44 } : undefined}
+                  // The star and delete buttons set the height; keep the row no taller than them (they sit on top,
+                  // not inside: a button can't contain another button).
+                  style={{ paddingVertical: 0, paddingRight: (isWide ? 32 : 44) * (spaces.length > 1 ? 2 : 1), minHeight: isWide ? 32 : 44 }}
                   onPress={() => {
                     setCurrentSpaceId(sid);
                     setOpen(false);
@@ -278,8 +279,27 @@ function SpaceSwitcher({ close }: { close: () => void }) {
                   <SpaceBadge spaceId={sid} size={16} />
                   <PageTitle pageId={rootPageOf(sid)} />
                 </Row>
-                {spaces.length > 1 && (
-                  <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center' }}>
+                <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center' }}>
+                  {/* ★ marks the primary space (opens at start); another's star moves it there – always exactly one. */}
+                  <IconButton
+                    icon={
+                      <StarIcon
+                        size={Math.round(16 * Math.min(k, 1.5))}
+                        color={sid === primary ? t.starStroke : t.muted}
+                        fill={sid === primary ? t.star : undefined}
+                      />
+                    }
+                    target={isWide ? 32 : 44}
+                    pressed={sid === primary}
+                    disabled={sid === primary}
+                    title={
+                      sid === primary
+                        ? 'Primary space, opens on startup'
+                        : `Make ${String(store.getCell('pages', rootPageOf(sid), 'title') || 'Untitled')} the primary space`
+                    }
+                    onPress={() => setPrimarySpace(sid)}
+                  />
+                  {spaces.length > 1 && (
                     <IconButton
                       icon={<TrashIcon size={Math.round(16 * Math.min(k, 1.5))} color={t.muted} />}
                       // Touch needs a full 44pt target; with a mouse 32px is plenty and keeps the row compact.
@@ -288,15 +308,15 @@ function SpaceSwitcher({ close }: { close: () => void }) {
                       onPress={() => {
                         trashSpace(sid);
                         if (sid === currentSpaceId) {
-                          const next = liveSpaceIds()[0];
+                          const next = primarySpaceId() ?? '';
                           setCurrentSpaceId(next);
                           go(`/page/${rootPageOf(next)}`, close);
                         }
                         focusLater(() => switcherRef.current);
                       }}
                     />
-                  </View>
-                )}
+                  )}
+                </View>
               </View>
               {/* The colour belongs to the active space, so its swatches sit right under it. */}
               {sid === currentSpaceId && <SpaceColorPicker spaceId={sid} />}

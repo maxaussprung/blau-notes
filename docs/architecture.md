@@ -15,6 +15,12 @@
   sibling's block, or at the end) – a plain block move, one undo step. The sidebar tree's drag and drop lives in
   `src/ui/pageTreeDrag.tsx`, where a drop lands in `src/lib/treeDrop.ts` (pure, tested in `test:model`). The editor's block drag can drop into a
   sub-page block (`src/lib/blockDrop.ts`) or onto a sidebar page (`sidebarDropTarget()` in `pageTreeDrag.tsx`).
+- Primary space (★, opens at start): the `spaces` row's optional `primaryAt` cell (a timestamp). `primarySpaceId()`
+  in `model.ts` picks the live space with the highest `primaryAt` (ties: the larger id), else the first live space –
+  exactly one by construction, also after a sync merge (the later star wins) and when the primary is trashed.
+  `setPrimarySpace()` writes `max(now, highest primaryAt + 1)`, so a device with a slow clock still wins when the
+  star is given there. No migration; seeding the welcome space never sets it; a backup merge keeps the later star
+  (`npm run test:primary`).
 - `src/data/order.ts` – fractional `order`s (midpoint inserts, renumbered when the gap runs out, ties by id).
 - `npm run test:model` – data-model assertions + seeded fuzz run (`scripts/test-model.ts`).
 - `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.

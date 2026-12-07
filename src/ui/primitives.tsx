@@ -115,6 +115,8 @@ export function IconButton({
   target = 28,
   tabIndex,
   pressableRef,
+  pressed,
+  disabled,
 }: {
   label?: string;
   /** Drawn icon instead of a text `label`. */
@@ -127,6 +129,10 @@ export function IconButton({
   target?: number;
   tabIndex?: 0 | -1;
   pressableRef?: React.Ref<any>;
+  /** A toggle's state (aria-pressed). */
+  pressed?: boolean;
+  /** Shown but does nothing (no hover, no press). */
+  disabled?: boolean;
 }) {
   const t = useTheme();
   const [hover, setHover] = useState(false);
@@ -136,6 +142,8 @@ export function IconButton({
       role="button"
       tabIndex={tabIndex}
       accessibilityLabel={title}
+      aria-pressed={pressed}
+      disabled={disabled}
       onPress={onPress}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
@@ -147,7 +155,7 @@ export function IconButton({
         alignItems: 'center',
         justifyContent: 'center',
         paddingHorizontal: 4,
-        backgroundColor: hover ? t.hover : 'transparent',
+        backgroundColor: hover && !disabled ? t.hover : 'transparent',
       }}
     >
       {icon ?? <Text style={{ fontSize: size, color: color ?? t.muted }}>{label}</Text>}

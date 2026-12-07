@@ -6,8 +6,9 @@
  * (e.g. createWsSynchronizer) without changing the data model.
  *
  * Tables
- *  spaces   – { rootPageId, order, trashedAt, createdAt }
- *             A space's name IS its root page's title.
+ *  spaces   – { rootPageId, order, color, trashedAt, createdAt, primaryAt? }
+ *             A space's name IS its root page's title. The primary space (★, opens at start) is the live
+ *             one with the latest primaryAt, else the first (primarySpaceId() in model.ts).
  *  pages    – { spaceId, parentBlockId, title, createdAt, updatedAt }
  *             parentBlockId is '' for a space's root page; every other page is
  *             owned by exactly one block of type 'page'. Nothing exists loose.

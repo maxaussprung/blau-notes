@@ -120,6 +120,7 @@ function sanitize(tables: Backup['tables']): number {
     if (!has('pages', r.rootPageId)) return false;
     if (!isNum(r.order)) r.order = 0;
     if (!isNum(r.trashedAt)) r.trashedAt = 0;
+    if (r.primaryAt !== undefined && !isNum(r.primaryAt)) delete r.primaryAt; // older backups have none: fine
     return true;
   });
   keep('blocks', (r) => {
@@ -222,6 +223,10 @@ export async function importBackup(b: Backup, mode: 'merge' | 'replace'): Promis
           added++;
         } else if (versionOf(row) > versionOf(existing)) {
           store.setRow(t, id, row);
+          updated++;
+        } else if (t === 'spaces' && Number(row.primaryAt ?? 0) > Number(existing.primaryAt ?? 0)) {
+          // Spaces carry no updatedAt: a star given later (in the backup) is the newer one, like in a sync merge.
+          store.setCell(t, id, 'primaryAt', Number(row.primaryAt));
           updated++;
         }
       }
