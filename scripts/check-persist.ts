@@ -3,7 +3,8 @@
  * routes TinyBase's to globalThis): notes that can't be read or written stop the start instead of starting empty
  * (the welcome space would be saved over them); fast typing never builds a queue of saves, and the newest content
  * is always at most one write away; leaving the page, closing the desktop window and "save now" (before an update)
- * write what is pending.
+ * write what is pending; edits whose save never finished (the page went away) come back from the localStorage
+ * journal at the next start.
  *
  *   npm run test:persist
  */
@@ -45,16 +46,19 @@ type Fake = {
   destroyed: boolean;
   status: number;
   statusAtSave: number[];
+  written: unknown[]; // the notes as stored (mergeable content) after each finished save
+  killed: boolean; // the page went away: saves in flight never land
 };
 let persisters: Fake[] = [];
-let setup: { loadError?: unknown; saveError?: unknown; saveMs?: number; loadingMs?: number } = {};
+let setup: { loadError?: unknown; saveError?: unknown; saveMs?: number; loadingMs?: number; stored?: unknown } = {};
 g.__createIndexedDbPersister = (s: any, name: string, _interval: unknown, onIgnoredError: (e: unknown) => void) => {
-  const p: Fake = { name, saves: [], inFlight: 0, maxInFlight: 0, destroyed: false, status: 0, statusAtSave: [] };
+  const p: Fake = { name, saves: [], inFlight: 0, maxInFlight: 0, destroyed: false, status: 0, statusAtSave: [], written: [], killed: false };
   persisters.push(p);
   return {
     getStatus: () => p.status,
     async startAutoLoad() {
       if (setup.loadError) onIgnoredError(setup.loadError);
+      if (setup.stored && name === 'notes-app') s.setMergeableContent(setup.stored);
       if (setup.loadingMs) {
         p.status = 1;
         setTimeout(() => (p.status = 0), setup.loadingMs);
@@ -64,11 +68,14 @@ g.__createIndexedDbPersister = (s: any, name: string, _interval: unknown, onIgno
       p.inFlight++;
       p.maxInFlight = Math.max(p.maxInFlight, p.inFlight);
       const snapshot = JSON.stringify({ ...s.getTables(), values: s.getValues() });
+      const content = s.isMergeable?.() ? JSON.parse(JSON.stringify(s.getMergeableContent())) : undefined;
       p.statusAtSave.push(p.status);
       await sleep(setup.saveMs ?? 5);
       p.inFlight--;
+      if (p.killed) return;
       if (setup.saveError) return onIgnoredError(setup.saveError);
       p.saves.push(snapshot);
+      p.written.push(content);
     },
     destroy() {
       p.destroyed = true;
@@ -192,6 +199,75 @@ eq('closing the window: written before it closes', JSON.parse(notes().saves.at(-
 desk.destroy();
 eq('closing the window: listener released on destroy', unlistened, true);
 delete g.window.__TAURI__;
+
+// ---------- the page goes away while a save is in flight: the journal keeps the letters ----------
+
+const ls = new Map<string, string>();
+g.localStorage = {
+  get length() {
+    return ls.size;
+  },
+  key: (i: number) => [...ls.keys()][i] ?? null,
+  getItem: (k: string) => ls.get(k) ?? null,
+  setItem: (k: string, v: string) => void ls.set(k, String(v)),
+  removeItem: (k: string) => void ls.delete(k),
+};
+const journals = () => [...ls.keys()].filter((k) => k.startsWith('notes-app-unsaved:'));
+const title = () => store.getCell('pages', 'space', 'title');
+
+reset({ saveMs: 30 });
+let page1 = await startPersistence();
+store.setRow('pages', 'space', { title: '' }); // "New space"
+await saveNow();
+eq('saved: nothing left in the journal', journals().map((k) => ls.get(k)), []);
+for (const ch of 'Work') store.setCell('pages', 'space', 'title', `${title()}${ch}`); // typed at once
+eq('typing: the journal holds the edits not yet written', journals().length, 1);
+// The page goes away: the save in flight (the first letter) never finishes, no new one starts.
+let stored = notes().written.at(-1);
+notes().killed = true;
+page1.destroy();
+reset({ saveMs: 5, stored });
+eq('the page went away: storage has only the empty title', (stored as any)[0][0].pages[0].space[0].title[0], '');
+let page2 = await startPersistence();
+eq('next start: every letter is back', title(), 'Work');
+eq('next start: and written to storage', (notes().written.at(-1) as any)[0][0].pages[0].space[0].title[0], 'Work');
+eq('next start: the journal is gone once written', journals(), []);
+page2.destroy();
+
+// An old journal never wins over something newer in storage (merged by each cell's stamp).
+reset({ saveMs: 30 });
+page1 = await startPersistence();
+store.setRow('pages', 'space', { title: 'Old' });
+const oldJournal = [...ls.entries()].find(([k]) => k.startsWith('notes-app-unsaved:'))!;
+await saveNow();
+store.setCell('pages', 'space', 'title', 'Newer');
+await saveNow();
+stored = notes().written.at(-1);
+page1.destroy();
+ls.set(oldJournal[0], oldJournal[1]); // left behind (e.g. localStorage was full when it should have been cleared)
+reset({ stored });
+page2 = await startPersistence();
+eq('an old journal: the newer saved title stays', title(), 'Newer');
+eq('an old journal: removed after the start', journals(), []);
+page2.destroy();
+
+// Only this session's edits are journaled – what comes from storage, another tab or sync is kept there.
+reset({ saveMs: 30 });
+page1 = await startPersistence();
+const other = createMergeableStore('other-device');
+other.setRow('pages', 'synced', { title: 'from another device' });
+store.applyMergeableChanges(other.getMergeableContent());
+eq('merged-in changes are not journaled', journals(), []);
+await saveNow();
+page1.destroy();
+
+// A broken journal entry doesn't stop the start.
+reset();
+ls.set('notes-app-unsaved:broken', '{not json');
+page2 = await startPersistence();
+eq('a broken journal: the start goes on, the entry is removed', journals(), []);
+page2.destroy();
+delete g.localStorage;
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

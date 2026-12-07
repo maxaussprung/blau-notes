@@ -1,19 +1,91 @@
 // Web / desktop: persist the notes store and the device-local store into IndexedDB.
-import type { Store } from 'tinybase';
+import { getUniqueId, type MergeableChanges, type Store } from 'tinybase';
 import { createIndexedDbPersister } from 'tinybase/persisters/persister-indexed-db';
 import { localStore } from './local';
-import { store } from './store';
+import { ownTransactionChanges, store } from './store';
 
 type Persister = ReturnType<typeof createIndexedDbPersister>;
 const LOADING = 1; // Status.Loading
+
+/** localStorage keys of the unsaved-edits journals, one per open tab / window (name predates Blau Notes). */
+const JOURNAL_PREFIX = 'notes-app-unsaved:';
+
+function storage(): globalThis.Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null; // storage blocked
+  }
+}
+
+type Journal = { add: (changes: MergeableChanges) => void; mark: () => number; saved: (upTo: number) => void };
+
+/**
+ * The edits of this session that IndexedDB doesn't hold yet, written down synchronously in localStorage.
+ * A save to IndexedDB is asynchronous (it opens the database first) and takes a moment; edits made meanwhile
+ * wait for the next one. When the page goes away in that moment (reload, tab closed, phone kills the page) no new
+ * write can start any more – without this, those last letters would be gone. The next start merges them back
+ * (replayJournals). Entries are dropped once a save that includes them has finished.
+ */
+function createJournal(): Journal | undefined {
+  const ls = storage();
+  if (!ls) return undefined;
+  const key = JOURNAL_PREFIX + getUniqueId();
+  let seq = 0;
+  let entries: [number, MergeableChanges][] = [];
+  const write = () => {
+    try {
+      if (entries.length) ls.setItem(key, JSON.stringify(entries.map(([, c]) => c)));
+      else ls.removeItem(key);
+    } catch {
+      // Full or blocked: the save to IndexedDB still runs as before. An older journal left behind is harmless –
+      // merging keeps the newer stamp of every cell.
+    }
+  };
+  return {
+    add: (changes) => {
+      entries.push([++seq, changes]);
+      write();
+    },
+    mark: () => seq,
+    saved: (upTo) => {
+      if (!entries.length || entries[0][0] > upTo) return;
+      entries = entries.filter(([n]) => n > upTo);
+      write();
+    },
+  };
+}
+
+/**
+ * Start: merges in the edits an earlier session wrote down but couldn't save. Merging is by each cell's stamp, so
+ * an entry IndexedDB already has a newer version of changes nothing. Returns the keys to remove once saved.
+ */
+function replayJournals(): string[] {
+  const ls = storage();
+  if (!ls) return [];
+  const keys: string[] = [];
+  for (let i = 0; i < ls.length; i++) {
+    const key = ls.key(i);
+    if (key?.startsWith(JOURNAL_PREFIX)) keys.push(key);
+  }
+  for (const key of keys) {
+    try {
+      const entries = JSON.parse(ls.getItem(key) ?? '[]') as MergeableChanges[];
+      store.transaction(() => entries.forEach((changes) => store.applyMergeableChanges(changes)));
+    } catch {
+      // Unreadable: nothing to merge.
+    }
+  }
+  return keys;
+}
 
 /**
  * Saves after every change, but never queues more than one save behind the one in flight.
  * TinyBase's own auto-save queues a full write per transaction; with a few MB of notes each write
  * takes ~100 ms, so fast typing builds a backlog and a reload right after typing loses the tail.
- * Here the newest content is always at most one write away.
+ * Here the newest content is always at most one write away – and with a journal, kept in it until written.
  */
-function coalescingSaver(s: Store, persister: Persister) {
+function coalescingSaver(s: Store, persister: Persister, journal?: Journal, saveFailures?: () => number) {
   let running: Promise<void> | null = null;
   let dirty = false;
   let destroyed = false;
@@ -30,7 +102,11 @@ function coalescingSaver(s: Store, persister: Persister) {
               continue;
             }
             dirty = false;
+            // Everything journaled so far is in this save (TinyBase reads the content when the write starts).
+            const upTo = journal?.mark() ?? 0;
+            const failures = saveFailures?.() ?? 0;
             await persister.save();
+            if ((saveFailures?.() ?? 0) === failures) journal?.saved(upTo);
           }
         } finally {
           running = null;
@@ -42,7 +118,12 @@ function coalescingSaver(s: Store, persister: Persister) {
 
   const listenerId = s.addDidFinishTransactionListener(() => {
     const [cells, values] = s.getTransactionChanges();
-    if (Object.keys(cells).length || Object.keys(values).length) void flush();
+    if (!Object.keys(cells).length && !Object.keys(values).length) return;
+    if (journal) {
+      const own = ownTransactionChanges();
+      if (own) journal.add(own);
+    }
+    void flush();
   });
 
   return {
@@ -71,7 +152,9 @@ export async function startPersistence() {
   // TinyBase doesn't throw when a load fails: it reports the error here and carries on with an empty store.
   let starting = true;
   let failure: unknown;
+  let errors = 0; // after the start: a save that reported one keeps its journal entries
   const onIgnoredError = (e: unknown) => {
+    errors++;
     // A brand-new database has no object stores yet: that's "nothing saved yet", not a failure.
     if (starting && (e as { name?: string } | null)?.name !== 'NotFoundError') failure ??= e;
   };
@@ -86,9 +169,15 @@ export async function startPersistence() {
     await persister.startAutoLoad();
     await localPersister.startAutoLoad();
     if (failure) throw failure;
-    savers.push(coalescingSaver(store, persister), coalescingSaver(localStore, localPersister));
+    // Edits an earlier session couldn't save before its page went away; written below, then forgotten.
+    const replayed = replayJournals();
+    savers.push(
+      coalescingSaver(store, persister, createJournal(), () => errors),
+      coalescingSaver(localStore, localPersister),
+    );
     await flushAll();
     if (failure) throw failure;
+    replayed.forEach((key) => storage()?.removeItem(key));
   } catch (e) {
     savers.forEach((s) => s.destroy());
     persister.destroy();
@@ -99,8 +188,8 @@ export async function startPersistence() {
   }
   flushAllNow = flushAll;
 
-  // Leaving the page (reload, tab close, app switch on phones): write right away. A write started
-  // here gets committed by the browser even while the page unloads.
+  // Leaving the page (reload, tab close, app switch on phones): write right away. While a save is still in
+  // flight a new one can't start before the page is gone – the journal keeps those edits for the next start.
   const onLeave = () => {
     if (savers.some((s) => s.pending())) void flushAll();
   };

@@ -57,6 +57,13 @@
   "Your notes couldn't be opened" with Try again – no welcome space, no sync, no editor, so nothing is saved over
   the notes.
 
+- Unsaved-edits journal (web and desktop, `persist.web.ts`, `npm run test:persist`): a save to IndexedDB is
+  asynchronous and edits made during it wait for the next one, which can't start once the page is going away
+  (reload, tab closed, phone killing the page). So every edit made in this session is also written synchronously
+  to localStorage (`notes-app-unsaved:<session>`) and dropped once a finished save includes it. The next start
+  merges any journal left behind into the loaded notes (by each cell's stamp, so it never overrides anything newer),
+  saves, and removes it. The native SQLite persister has no journal (phone app parked).
+
 - Backup before an update (`startPreUpdateBackup()` in `src/data/backup.ts`, `npm run test:preupdate`): right after
   the notes load – before the welcome space, `repairTree()` and sync – the app compares its version
   (`expo-constants`, set from the release tag) with `lastVersion` in the device-local store. If they differ (or

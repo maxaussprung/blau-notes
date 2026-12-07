@@ -23,7 +23,7 @@
  *             feedback in the app. No longer written; leftovers are listed in the Feedback dialog
  *             (src/data/legacyFeedback.ts) until sent to GitHub or removed.
  */
-import { createIndexes, createMergeableStore, getHlcFunctions, getUniqueId } from 'tinybase';
+import { createIndexes, createMergeableStore, getHlcFunctions, getUniqueId, type MergeableChanges } from 'tinybase';
 import { compareOrderKeys, orderKey } from './order';
 
 /**
@@ -52,6 +52,27 @@ export function localCells(): Set<string> {
     }
   }
   return out;
+}
+
+/**
+ * Inside a did-finish-transaction listener: the part of this transaction written by this session (see localCells),
+ * as mergeable changes that can be merged into the store later (applyMergeableChanges) – null if there is none.
+ * Changes merged in from storage, another tab or sync are left out: they are already kept where they came from.
+ */
+export function ownTransactionChanges(): MergeableChanges | null {
+  const own = (hlc: unknown) => typeof hlc === 'string' && !!hlc && decodeHlc(hlc)[2] === OWN_CLIENT;
+  const [[tables], [values]] = store.getTransactionMergeableChanges();
+  const outTables: Record<string, [Record<string, [Record<string, unknown>]>]> = {};
+  for (const [t, [rows]] of Object.entries(tables ?? {})) {
+    const outRows: Record<string, [Record<string, unknown>]> = {};
+    for (const [r, [cells]] of Object.entries(rows ?? {})) {
+      const outCells = Object.fromEntries(Object.entries(cells ?? {}).filter(([, cell]) => own(cell?.[1])));
+      if (Object.keys(outCells).length) outRows[r] = [outCells];
+    }
+    if (Object.keys(outRows).length) outTables[t] = [outRows];
+  }
+  const outValues = Object.fromEntries(Object.entries(values ?? {}).filter(([, value]) => own(value?.[1])));
+  return Object.keys(outTables).length || Object.keys(outValues).length ? ([[outTables], [outValues], 1] as unknown as MergeableChanges) : null;
 }
 
 let housekeeping = 0;
