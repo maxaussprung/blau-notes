@@ -53,6 +53,11 @@ reaches anyone.
   there are new commits since the last tag, and only after the checks pass).
 - The version comes from the tag; `package.json` / `app.json` are set from it during the build, so the `version` in
   the repo is only the starting point.
+- After a release: record what it saves, so every later version is tested to open it (`test:olddata`). Fetch the
+  new tag (`git fetch --tags`), then run `node scripts/olddata/generate.mjs` – it writes
+  `scripts/fixtures/versions/<tag>/` for every tag that has none yet, using that release's own code – and commit
+  the new folder. This is a manual step (see [hard-truths.md](hard-truths.md)); `npm run test:olddata` reminds you
+  which tags have no fixtures.
 
 ## Updates
 

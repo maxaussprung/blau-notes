@@ -55,6 +55,21 @@
   "Your notes couldn't be opened" with Try again – no welcome space, no sync, no editor, so nothing is saved over
   the notes.
 
+## Old data
+
+- `npm run test:olddata` (`scripts/check-olddata.ts`) proves the current code opens notes saved by every released
+  version complete and unchanged: for each `scripts/fixtures/versions/<tag>/` it opens the saved IndexedDB content
+  the way the app starts (`persist.web.ts`, then the start-up repairs), imports that release's exported backup,
+  round-trips a backup, and merges in the sync server's stored form – each time comparing every cell, the live
+  blocks of every page in order, trash state and table cells with `expected.json` (written by the old release),
+  plus the tree invariants.
+- The fixtures are written by each release's own code: `node scripts/olddata/generate.mjs` (all tags without
+  fixtures; or name tags, `--force` to rewrite). It `git archive`s the tag, runs `scripts/olddata/sample.ts` there
+  with the tag's own test loader and a fixed clock and random source (same output every run). Details:
+  `scripts/fixtures/versions/README.md`.
+- A change that rewrites saved data on purpose (a migration) makes this check fail until it says which cells may
+  change and how – write that into `check-olddata.ts` explicitly; never regenerate old fixtures to make it pass.
+
 ## Known limits
 
 - **Phone, the instant after Return or a tap on another block** (the keyboard is still moving to the new block, well

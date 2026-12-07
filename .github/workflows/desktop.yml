@@ -121,7 +121,7 @@ jobs:
       - name: Unit checks
         run: |
           set -euo pipefail
-          for t in paste code tables links markdown linkcolors keys backup undo firstrun primary server; do
+          for t in paste code tables links markdown linkcolors keys backup undo firstrun primary olddata server; do
             echo "::group::test:$t"
             npm run "test:$t"
             echo "::endgroup::"
