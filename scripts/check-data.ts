@@ -460,7 +460,7 @@ function abc() {
   M.addSubpage(s.rootPageId, undefined, 'Yak');
   eq('searchPages: exact, prefix, word, substring; none without a match',
     M.searchPages('plan').map((p) => [p.title, p.path.length]), [['Plan', 2], ['Planets', 2], ['My plan', 2], ['Airplane', 2]]);
-  eq('searchPages: result shape', M.searchPages('Plan', 1), [{ id: plan.childPageId, title: 'Plan', path: ['Work', 'Plan'] }]);
+  eq('searchPages: result shape', M.searchPages('Plan', 1), [{ id: plan.childPageId, title: 'Plan', path: ['Work', 'Plan'], spaceId: w.spaceId }]);
   eq('searchPages: shorter path first on equal score, then by title', M.searchPages('').slice(0, 3).map((p) => p.title), ['Home', 'Work', 'Airplane']);
   eq('searchPages: nothing', M.searchPages('zzz'), []);
   eq('searchPages: default limit 8', M.searchPages('').length, 8);
