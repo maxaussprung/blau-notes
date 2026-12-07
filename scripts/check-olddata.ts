@@ -25,6 +25,11 @@ import { fileURLToPath } from 'node:url';
 import { createMergeableStore } from 'tinybase';
 import { createSqliteNodePersister } from 'tinybase/persisters/persister-sqlite-node';
 import { installBrowserGlobals, type IdbDump } from './olddata/fakeIndexedDb.ts';
+// The model-test loader stubs TinyBase's IndexedDB persister (for check-persist.ts); this check needs the real one,
+// on the fake IndexedDB above. `/with-schemas` is the same module under a name the loader doesn't stub.
+import { createIndexedDbPersister } from 'tinybase/persisters/persister-indexed-db/with-schemas';
+
+(globalThis as any).__createIndexedDbPersister ??= createIndexedDbPersister;
 
 // Before persist.web.ts (and TinyBase's IndexedDB persister) load.
 const idb = installBrowserGlobals();
