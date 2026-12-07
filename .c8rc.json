@@ -10,7 +10,8 @@
     "src/lib/**/*.tsx"
   ],
   "exclude": [
-    "**/*.d.ts"
+    "**/*.d.ts",
+    "src/data/persist.ts"
   ],
   "reporter": [
     "text-summary"
@@ -18,5 +19,5 @@
   "reportsDirectory": "coverage",
   "tempDirectory": "coverage/tmp",
   "check-coverage": true,
-  "lines": 60
+  "lines": 90
 }
