@@ -113,7 +113,7 @@ test('near the bottom of the window the / menu opens upwards, within the window,
   await expect(menu).toHaveCount(0);
 });
 
-test('the code language menu floats: the block below stays put; under the block, or above it at the bottom', async ({ page }) => {
+test('the code language menu floats: the block below stays put; right under its label, or above it at the bottom', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 1400 });
   await addBlock(page);
   await page.keyboard.type('```');
@@ -123,34 +123,39 @@ test('the code language menu floats: the block below stays put; under the block,
   const below = page.getByText('Below', { exact: true });
   await page.getByText('let x = 1').click();
   const before = await rect(below);
-  const code = page.locator('textarea:focus');
-  const codeBox = await rect(code);
+  const label = page.getByRole('button', { name: 'Language: Plain text' });
+  const labelBox = await rect(label);
 
-  await page.getByRole('button', { name: 'Language: Plain text' }).click();
+  await label.click();
   const menu = page.getByRole('menu', { name: 'Language' });
   await expect(menu).toBeVisible();
   expect(await rect(below)).toEqual(before);
   expect(await direction(page)).toBe('down');
-  expect((await rect(menu)).y).toBeGreaterThan(codeBox.y + codeBox.height);
+  // It hangs from the label (over the code), not from the bottom of the block.
+  const down = await rect(menu);
+  expect(down.y).toBeGreaterThanOrEqual(labelBox.y + labelBox.height);
+  expect(down.y).toBeLessThan(labelBox.y + labelBox.height + 12);
+  expect(Math.abs(down.x + down.width - (labelBox.x + labelBox.width))).toBeLessThan(2);
   await expectFullyClickable(page, menu);
   await menu.getByRole('menuitem', { name: 'TypeScript' }).click();
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Language: TypeScript' })).toBeVisible();
   expect(await rect(below)).toEqual(before);
 
-  // The last block, scrolled to the bottom of the window: the menu doesn't fit under it (only the "Add a block" area
-  // is left there) and there is more room above – it opens upwards and is fully usable.
-  await page.setViewportSize({ width: 1000, height: 700 });
+  // Its label at the bottom edge of the window: the menu doesn't fit under it and there is more room above – it opens
+  // upwards and is fully usable.
+  await page.setViewportSize({ width: 1000, height: 600 });
   await below.click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('```');
-  await scrollPageToEnd(page);
-  const last = await rect(page.locator('textarea:focus'));
-  await page.getByRole('button', { name: 'Language: Plain text' }).click();
+  await label.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  const last = await rect(label);
+  await label.click();
   await expect(menu).toBeVisible();
   expect(await direction(page)).toBe('up');
   const m = await rect(menu);
   expect(m.y + m.height).toBeLessThanOrEqual(last.y);
+  expect(m.y + m.height).toBeGreaterThan(last.y - 12);
   expect(m.y).toBeGreaterThanOrEqual(0);
   await expectFullyClickable(page, menu);
   await menu.getByRole('menuitem', { name: 'Java', exact: true }).click();

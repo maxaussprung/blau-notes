@@ -190,7 +190,7 @@ export function useLanguageMenu(id: string, lang: string, focused: boolean, focu
  * The label in the block's top-right corner. `shown`: hovered or edited (desktop), edited (phone); otherwise a
  * language is still named faintly on the phone.
  */
-export function LanguageLabel({ lang, menu, shown, wide }: { lang: string; menu: LanguageMenu; shown: boolean; wide: boolean }) {
+export function LanguageLabel({ lang, menu, shown, wide, labelRef }: { lang: string; menu: LanguageMenu; shown: boolean; wide: boolean; labelRef?: React.Ref<any> }) {
   const t = useTheme();
   const k = useIconScale(1.5);
   const faint = !shown && !wide && !!codeLang(lang) && !menu.open;
@@ -198,6 +198,7 @@ export function LanguageLabel({ lang, menu, shown, wide }: { lang: string; menu:
   const name = langLabel(lang);
   return (
     <Pressable
+      ref={labelRef}
       onPress={menu.toggle}
       {...webData({ langlabel: menu.id })}
       // The code keeps the keyboard focus (web: no focus move on mousedown; native: the page keeps taps).
@@ -236,8 +237,8 @@ export function LanguageLabel({ lang, menu, shown, wide }: { lang: string; menu:
 }
 
 /**
- * The dropdown, floating over the page under the code block (`anchor`) at its right edge, under the label – or above
- * the block when there is no room below. It never moves the blocks below (./Floating).
+ * The dropdown, floating over the page right under the label (`anchor`), over the code – or above the label when
+ * there is no room below. It never moves the blocks below (./Floating).
  */
 export function LanguageDropdown({ lang, menu, wide, anchor }: { lang: string; menu: LanguageMenu; wide: boolean; anchor: Anchor }) {
   const t = useTheme();

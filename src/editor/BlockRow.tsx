@@ -261,7 +261,9 @@ export const BlockRow = memo(function BlockRow({
   const textAnchor = useCallback(() => textBox.current, []);
   /** The code block's box: its language dropdown floats under its right edge. */
   const codeBox = useRef<any>(null);
-  const codeAnchor = useCallback(() => codeBox.current, []);
+  const langLabel = useRef<any>(null);
+  // The language menu hangs from its label; the block is the fallback.
+  const codeAnchor = useCallback(() => langLabel.current ?? codeBox.current, []);
   const pickerKey = trigger ? `${trigger.start}:${trigger.query}` : '';
   const [seenPickerKey, setSeenPickerKey] = useState('');
   if (pickerKey !== seenPickerKey) {
@@ -958,7 +960,7 @@ export const BlockRow = memo(function BlockRow({
     case 'code':
       // The top band holds the language label, so it never covers the first line.
       wrap = { flexDirection: 'row', backgroundColor: t.codeBg, borderRadius: 6, padding: 14, paddingTop: LABEL_BAND };
-      extra = <LanguageLabel lang={lang} menu={langMenu} shown={focused || (editor.isWide && hover)} wide={editor.isWide} />;
+      extra = <LanguageLabel lang={lang} menu={langMenu} shown={focused || (editor.isWide && hover)} wide={editor.isWide} labelRef={langLabel} />;
       footer = focused && (
         <Text style={{ color: t.muted, fontSize: 11, marginTop: 6 }}>
           {Platform.OS === 'web' ? 'Tab indents · ⌘/Ctrl + Enter to leave the code block' : 'Use the toolbar to add a block below'}
