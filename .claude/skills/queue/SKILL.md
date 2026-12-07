@@ -41,6 +41,8 @@ Small judgment calls (wording, spacing, which icon) are not "unclear": decide, a
 - Each agent verifies in the browser at phone width (touch, no hover) and desktop width (keyboard, hover) on its own
   port (`127.0.0.1:<port>`), runs `mise run check` and the matching `npm run test:*`, and updates `README.md` /
   `docs/` / `src/lib/shortcuts.ts` when behaviour or keys change.
+- Every bug fix comes with a test that fails without the fix: a browser spec in `e2e/` (plus a unit check for
+  logic or key handling). A fix without such a test is not done.
 - Review each diff, merge to `main`, smoke-test once, then push `main` (nightly releases ship whatever is on `main`,
   so nothing unverified is pushed). Commit subject: `Area: what changed for the user`, body ends with `Fixes #N`.
 - Comment on the issue with what changed, in user terms, plus a screenshot when it is visual. `Fixes #N` closes it
