@@ -59,6 +59,7 @@
     "test:undo": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/test-undo.ts",
     "test:firstrun": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-first-run.ts",
     "test:primary": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-primary.ts",
+    "test:preupdate": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-pre-update.ts",
     "test:e2e": "playwright test",
     "test:server": "node server/test.mjs"
   },

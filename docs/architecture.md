@@ -55,6 +55,15 @@
   "Your notes couldn't be opened" with Try again – no welcome space, no sync, no editor, so nothing is saved over
   the notes.
 
+- Backup before an update (`startPreUpdateBackup()` in `src/data/backup.ts`, `npm run test:preupdate`): right after
+  the notes load – before the welcome space, `repairTree()` and sync – the app compares its version
+  (`expo-constants`, set from the release tag) with `lastVersion` in the device-local store. If they differ (or
+  nothing is recorded but there are notes: installs from before this existed), it snapshots the tables at once and
+  zips/writes them a second later, so the app shows without waiting. Folder ready → a file in the backup folder;
+  otherwise `keepPreUpdateCopy()` puts the zip into IndexedDB (`notes-app-handles`, key `preUpdateCopy`, replacing
+  the previous one; `preUpdateCopyAt` / `preUpdateCopyVersion` in the local store drive the Settings row).
+  `lastVersion` is written only after that succeeded; a failure is logged and the next start tries again.
+
 ## Known limits
 
 - **Phone, the instant after Return or a tap on another block** (the keyboard is still moving to the new block, well

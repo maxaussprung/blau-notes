@@ -61,6 +61,10 @@ start, every 6 hours and from the menu (**Check for Updates…**) or Settings �
 shows a card – "Restart to update" saves the notes, downloads, verifies the signature, installs and restarts. Only
 *published* releases count (`releases/latest/download/latest.json`), so a draft is never offered.
 
+The first start of a new version backs the notes up before anything else touches them: into the backup folder
+when one is chosen (`blau-notes-before-<version>-….zip`), otherwise as a copy inside the app that Settings →
+Backups can restore (see [concepts.md](concepts.md#backups)).
+
 ### Signing key
 
 Updates are signed with a key of your own, separate from Apple/Windows code signing (the builds aren't code-signed
