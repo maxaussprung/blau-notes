@@ -90,6 +90,7 @@ function tableExists(table) {
   if (!existsSync(file)) return false;
   const ro = new DatabaseSync(file, { readOnly: true });
   try {
+    ro.exec('PRAGMA busy_timeout = 5000;'); // the running server may be writing: wait instead of "database is locked"
     return !!ro.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
   } finally {
     ro.close();
@@ -163,6 +164,7 @@ if (cmd) {
 // ---------- sync ----------
 
 const db = new DatabaseSync(join(DATA_DIR, 'notes.db'));
+db.exec('PRAGMA busy_timeout = 5000;'); // a CLI command may be reading: wait instead of failing to start
 db.exec('PRAGMA journal_mode = WAL;');
 
 /** "u/alice" → "alice", anything else → undefined. */
