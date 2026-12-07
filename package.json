@@ -62,8 +62,9 @@
     "test:firstrun": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-first-run.ts",
     "test:primary": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-primary.ts",
     "test:preupdate": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-pre-update.ts",
-    "test:unit": "for t in paste code tables links markdown linkcolors keys backup undo firstrun primary preupdate; do npm run -s test:$t || exit 1; done",
+    "test:unit": "for t in paste code tables links markdown linkcolors keys backup undo firstrun primary preupdate olddata; do npm run -s test:$t || exit 1; done",
     "coverage": "c8 npm run -s test:unit",
+    "test:olddata": "node --no-warnings --import ./scripts/model-test/register.mjs scripts/check-olddata.ts",
     "test:e2e": "playwright test",
     "test:server": "node server/test.mjs"
   },
