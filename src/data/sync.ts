@@ -59,12 +59,12 @@ export function getSyncConfig(): SyncConfig | null {
 }
 
 /** "notes.example.com" / "https://notes.example.com/" → "wss://notes.example.com" (null if invalid). */
-export function toWsBase(server: string): string | null {
+function toWsBase(server: string): string | null {
   const n = normalizeServer(server);
   return 'url' in n ? n.url.replace(/^http/i, 'ws') : null;
 }
 
-export function syncUrl(c: SyncConfig): string | null {
+function syncUrl(c: SyncConfig): string | null {
   const base = toWsBase(c.server);
   return base && `${base}/u/${encodeURIComponent(c.user)}?key=${encodeURIComponent(c.key)}`;
 }
@@ -73,7 +73,7 @@ export function syncUrl(c: SyncConfig): string | null {
 const CONNECT_TIMEOUT_MS = 8000;
 
 /** Quiet time after the last message from the server before the tree is checked (see liveRepair). */
-export const LIVE_REPAIR_DELAY_MS = 1500;
+const LIVE_REPAIR_DELAY_MS = 1500;
 
 /**
  * During a live session other devices' changes keep arriving. A merge can break the tree (e.g. a sub-page left

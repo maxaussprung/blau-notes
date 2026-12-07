@@ -1,0 +1,14 @@
+// Unused files, exports and dependencies: `npm run knip` / `mise run knip` (part of `mise run check`).
+// Entry points are found by knip's plugins: Expo Router routes in app/, the scripts/ checks named in
+// package.json, Playwright specs in e2e/, the ESLint config. The sync server is its own package.
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "workspaces": {
+    ".": {},
+    // Entry: its package.json `main` (index.mjs, started by the Dockerfile); test.mjs is `npm run test:server`.
+    "server": {}
+  },
+  // knip's Expo plugin expects these from app.json (system UI colour on Android, OTA updates). They only
+  // matter for native builds, which are parked (docs/hard-truths.md); the web and desktop app don't use them.
+  "ignoreDependencies": ["expo-updates", "expo-system-ui"]
+}

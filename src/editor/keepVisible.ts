@@ -24,9 +24,6 @@ export function setKeepVisibleRunner(fn: () => void) {
   };
 }
 
-/** The kept view appeared or changed size: look again (pass as `onLayout`). */
-export const recheckVisible = Platform.OS === 'web' ? undefined : () => run?.();
-
 /** Keep `ref`'s view visible while `on` (and, as far as it fits, the view of `around`). */
 export function useKeepVisible(ref: RefObject<any>, on: boolean, around?: RefObject<any>) {
   useEffect(() => {

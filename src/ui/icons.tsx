@@ -109,7 +109,7 @@ const L = {
  * neighbours. Lucide's own (2 of 24 units) gets hairline-thin at sidebar sizes on 100 % screens (1.33 px at 16),
  * so it is about 1.5 px at 16 and grows to 2 px at 22 and up; at least 1.25 px for the smallest chevrons.
  */
-export const strokeOf = (size: number) => Math.min(2, Math.max(1.25, Math.round(size * 0.094 * 8) / 8));
+const strokeOf = (size: number) => Math.min(2, Math.max(1.25, Math.round(size * 0.094 * 8) / 8));
 
 /**
  * Native: icons next to text follow the system text size like the text does (`fontScale`), at most `max` times

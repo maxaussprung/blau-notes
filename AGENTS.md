@@ -15,15 +15,17 @@ Tools (Node, Rust) are pinned in `mise.toml`; set up with `mise trust && mise in
 ```bash
 mise run web                # start the dev server (web)
 mise run desktop            # Tauri desktop window (needs `mise run web` running)
-mise run lint               # expo lint
+mise run lint               # expo lint, warnings fail
 mise run typecheck          # tsc --noEmit
-mise run check              # lint + typecheck
+mise run knip               # unused files, exports and dependencies (knip.jsonc)
+mise run check              # lint + typecheck + knip
+mise run coverage           # unit checks with coverage of src/; fails below the floor in .c8rc.json
 mise run doctor             # expo-doctor: diagnose dependency and config issues
 npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Run `mise run check` (lint, typecheck, knip) before declaring any task done; `mise run coverage` when tests or logic changed.
 
 ## Navigation & Routing
 

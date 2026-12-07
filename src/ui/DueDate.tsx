@@ -23,7 +23,7 @@ export function useToday(): string {
 }
 
 /** Today → the space's colour, overdue → danger, future and completed → muted. */
-export function dueColor(status: DueStatus, spaceColor: string, t: Theme): string {
+function dueColor(status: DueStatus, spaceColor: string, t: Theme): string {
   if (status === 'today') return spaceColor;
   if (status === 'overdue') return t.danger;
   return t.muted;

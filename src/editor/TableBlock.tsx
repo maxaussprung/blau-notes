@@ -87,7 +87,7 @@ export function tableLinkTarget(blockId: string, setFocus: (f: FocusRequest) => 
 export const tableCell = (blockId: string): CellPos | undefined => lastCell[blockId];
 
 /** Insert a row / column next to `at` (before it or after it); the new cell becomes the menu's target. */
-export function addTableAxis(blockId: string, axis: Axis, at: CellPos, before: boolean): CellPos {
+function addTableAxis(blockId: string, axis: Axis, at: CellPos, before: boolean): CellPos {
   const list = tableAxisIds(blockId, axis);
   const ref = axis === 'tableRows' ? at.r : at.c;
   const i = list.indexOf(ref);
@@ -99,7 +99,7 @@ export function addTableAxis(blockId: string, axis: Axis, at: CellPos, before: b
 }
 
 /** Delete the row / column of `at`; the menu's target moves to the neighbouring one. */
-export function deleteTableAxisAt(blockId: string, axis: Axis, at: CellPos) {
+function deleteTableAxisAt(blockId: string, axis: Axis, at: CellPos) {
   const list = tableAxisIds(blockId, axis);
   const victim = axis === 'tableRows' ? at.r : at.c;
   const i = list.indexOf(victim);

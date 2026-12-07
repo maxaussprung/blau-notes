@@ -5,7 +5,6 @@
  * Import can MERGE (add missing rows, keep whichever version of a row is newer) or REPLACE
  * everything (after automatically backing up the current data first).
  */
-import { Platform } from 'react-native';
 import * as io from '@/lib/backupIO';
 import { readBackupFile, zipBackup } from '@/lib/backupZip';
 import { isDateKey } from '@/lib/dueDate';
@@ -13,7 +12,7 @@ import { localStore } from './local';
 import { BlockType, MAX_INDENT, repairTree } from './model';
 import { store } from './store';
 
-export const BACKUP_FORMAT = 1;
+const BACKUP_FORMAT = 1;
 // `feedback` is legacy (feedback now goes to GitHub Issues): kept so leftover rows survive
 // backups and older backups that contain it still restore. `tableRows/Cols/Cells` hold table blocks'
 // content (older versions ignore them on import).
@@ -48,7 +47,7 @@ export type BackupSummary = {
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
-export const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 export function backupFileName(kind: 'auto' | 'manual' | 'before-import', d = new Date()) {
   return `blau-notes-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
@@ -68,7 +67,7 @@ export async function createBackup(): Promise<Backup> {
   };
 }
 
-export function summarize(b: Backup, skipped = 0): BackupSummary {
+function summarize(b: Backup, skipped = 0): BackupSummary {
   const pages = b.tables.pages ?? {};
   const spaces = Object.values(b.tables.spaces ?? {})
     .filter((s) => !s.trashedAt)
@@ -309,5 +308,4 @@ export async function pickBackupText(): Promise<string | null> {
   const bytes = await io.pickFile();
   return bytes === null ? null : readBackupFile(bytes);
 }
-export const isNative = Platform.OS !== 'web';
 export const backupFolderLabel = io.currentFolderLabel;

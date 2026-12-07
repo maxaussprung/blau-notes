@@ -103,7 +103,7 @@ const NAMED_HIGHLIGHTS = /^(yellow|lime|cyan|aqua|magenta|fuchsia|orange|pink|go
  * A text highlight colour in an inline style (Google Docs: `background-color:#ffff00`): a light, clearly
  * coloured background – not transparent, white or grey (page backgrounds, code, table stripes) and not dark.
  */
-export function isHighlight(style: string): boolean {
+function isHighlight(style: string): boolean {
   const v = style.match(/(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/i)?.[1].trim().replace(/\s*!important$/i, '');
   if (!v) return false;
   if (NAMED_HIGHLIGHTS.test(v)) return true;

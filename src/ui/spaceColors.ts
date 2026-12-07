@@ -21,7 +21,7 @@ export const SPACE_COLORS = {
 
 export type SpaceColor = keyof typeof SPACE_COLORS;
 export const SPACE_COLOR_IDS = Object.keys(SPACE_COLORS) as SpaceColor[];
-export const DEFAULT_SPACE_COLOR: SpaceColor = 'blue';
+const DEFAULT_SPACE_COLOR: SpaceColor = 'blue';
 
 export function resolveSpaceColor(color: unknown, dark: boolean): string {
   const c = SPACE_COLORS[(color as SpaceColor) ?? DEFAULT_SPACE_COLOR] ?? SPACE_COLORS[DEFAULT_SPACE_COLOR];
