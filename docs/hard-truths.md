@@ -50,6 +50,12 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Known flaws we live with
 
+- **2026-12-07 – Without a backup folder, the copy made before an update lives next to the notes.** On desktop and
+  in browsers with no backup folder chosen (and in Chromium after a restart, until the browser gives its OK to the
+  folder again) the pre-update backup is kept in the app's own storage, and only the newest one. It protects
+  against an update that damages the notes, not against losing the app's data as a whole (cleared browser data, an
+  uninstall that removes app data). *Changes when:* a backup folder becomes the default, or Max wants more copies.
+
 - **2026-12-07 – The backup folder grows without limit.** Automatic backups are never deleted by the app any more:
   one file per day the app is opened (plus one each time "Back up now" or a new folder is chosen), all kept. Max
   chose this over "keeps the last 30" so no backup is ever lost by the app. Cleaning the folder up is the user's

@@ -9,18 +9,31 @@ const stub = (src) => 'data:text/javascript,' + encodeURIComponent(src);
 const STUBS = {
   'react-native': stub(`export const Platform = { OS: 'web', select: (o) => ('web' in o ? o.web : o.default) }; export const useColorScheme = () => 'light'; export const Linking = { openURL: async () => {} };`),
   'tinybase/ui-react': stub(`export const useCell = () => undefined;`),
+  // A check can put a real backupIO module (e.g. backupIO.web.ts on a fake IndexedDB) in globalThis.__backupIO
+  // before importing src/data/backup.ts; otherwise these in-memory defaults are used.
   '@/lib/backupIO': stub(`
-    export async function collectImages() { return {}; }
-    export async function prepareImport(b) { return b.tables; }
-    export async function saveSafetyBackup() { return { ok: true, location: 'memory' }; }
-    export async function exportFile() { return { ok: true, location: 'memory' }; }
-    export async function writeToBackupFolder() { return { ok: true, location: 'memory' }; }
-    export const folderKind = 'fixed';
-    export async function backupFolderReady() { return true; }
-    export async function chooseFolder() { return null; }
-    export async function requestFolderPermission() { return true; }
-    export function currentFolderLabel() { return ''; }
-    export async function pickFile() { return null; }`),
+    const real = globalThis.__backupIO;
+    const d = {
+      async collectImages() { return {}; },
+      async prepareImport(b) { return b.tables; },
+      async saveSafetyBackup() { return { ok: true, location: 'memory' }; },
+      async exportFile() { return { ok: true, location: 'memory' }; },
+      async writeToBackupFolder() { return { ok: true, location: 'memory' }; },
+      folderKind: 'fixed',
+      async backupFolderReady() { return true; },
+      async chooseFolder() { return null; },
+      async requestFolderPermission() { return true; },
+      currentFolderLabel() { return ''; },
+      async pickFile() { return null; },
+      async keepPreUpdateCopy() { return { ok: false, reason: 'not here' }; },
+      async readPreUpdateCopy() { return null; },
+    };
+    const m = real ?? d;
+    export const collectImages = m.collectImages, prepareImport = m.prepareImport, saveSafetyBackup = m.saveSafetyBackup,
+      exportFile = m.exportFile, writeToBackupFolder = m.writeToBackupFolder, folderKind = m.folderKind,
+      backupFolderReady = m.backupFolderReady, chooseFolder = m.chooseFolder, requestFolderPermission = m.requestFolderPermission,
+      currentFolderLabel = m.currentFolderLabel, pickFile = m.pickFile, keepPreUpdateCopy = m.keepPreUpdateCopy,
+      readPreUpdateCopy = m.readPreUpdateCopy;`),
   // For check-backup-folder.ts, which runs the real backupIO files against an in-memory folder.
   'expo-document-picker': stub(`export async function getDocumentAsync() { return { canceled: true, assets: null }; }`),
   'expo-sharing': stub(`export async function isAvailableAsync() { return false; } export async function shareAsync() {}`),
