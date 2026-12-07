@@ -14,7 +14,9 @@
 - Organising pages: `movePage()` in `model.ts` moves a page's owner `page` block into another page (before / after a
   sibling's block, or at the end) – a plain block move, one undo step. The sidebar tree's drag and drop lives in
   `src/ui/pageTreeDrag.tsx`, where a drop lands in `src/lib/treeDrop.ts` (pure, tested in `test:model`). The editor's block drag can drop into a
-  sub-page block (`src/lib/blockDrop.ts`) or onto a sidebar page (`sidebarDropTarget()` in `pageTreeDrag.tsx`).
+  sub-page block (`src/lib/blockDrop.ts`) or onto a sidebar page (`sidebarDropTarget()` in `pageTreeDrag.tsx`). The other
+  way round, a page dragged out of the tree onto the open page (wide layout, mouse) asks the editor's
+  `setPageLinkDropTarget()` registration where it is, and the drop calls `insertPageLinkBlock()` – a link, no move.
 - Primary space (★, opens at start): the `spaces` row's optional `primaryAt` cell (a timestamp). `primarySpaceId()`
   in `model.ts` picks the live space with the highest `primaryAt` (ties: the larger id), else the first live space –
   exactly one by construction, also after a sync merge (the later star wins) and when the primary is trashed.

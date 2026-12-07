@@ -627,6 +627,24 @@ export function pageLinkState(pageId: string): { state: 'live' | 'trashed' | 'mi
   return { state: isPageAlive(pageId) ? 'live' : 'trashed', title: String(page.title ?? '') };
 }
 
+/**
+ * A new text block holding just a link to `targetPageId`, right before `beforeId` on `pageId` (null = at the end) –
+ * a page dragged from the sidebar into the editor. Any live page may be linked, also in another space or the page
+ * itself. One transaction, so one undo step. Returns the new block's id, or '' when nothing was added.
+ */
+export function insertPageLinkBlock(pageId: string, beforeId: string | null, targetPageId: string): string {
+  if (!isPageAlive(pageId) || !isPageAlive(targetPageId)) return '';
+  const ids = orderedIds(pageId);
+  const at = beforeId === null ? ids.length : ids.indexOf(beforeId);
+  if (at < 0) return '';
+  const title = String(store.getCell('pages', targetPageId, 'title') || 'Untitled');
+  // After the block above the spot (null = top of the page; undefined = the end).
+  const after = at === ids.length ? undefined : at === 0 ? null : ids[at - 1];
+  let id = '';
+  store.transaction(() => (id = addBlock(pageId, after, { text: linkMarkdown(title, pageHref(targetPageId)) })));
+  return id;
+}
+
 /** Live pages (other than itself) whose live blocks or table cells link to `pageId`, sorted by path. */
 export function backlinks(pageId: string): { id: string; path: string[] }[] {
   const sources = new Set<string>();

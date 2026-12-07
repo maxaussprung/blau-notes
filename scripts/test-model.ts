@@ -600,6 +600,30 @@ async function assertions() {
     eq('block drop: below everything = end of the page', blockDropAt(boxes, 99), { kind: 'before', id: null });
     eq('block drop: lower edge of the last sub-page = end', blockDropAt(boxes, 95), { kind: 'before', id: null });
   }
+  // A page dragged from the sidebar into a page: a text block with a link to it (insertPageLinkBlock)
+  {
+    const { rootPageId: R } = M.createSpace('link drop');
+    const a = M.addBlock(R, undefined, { text: 'a' });
+    const sub = M.addSubpage(R, undefined, 'Sub');
+    const b = M.addBlock(R, undefined, { text: 'b' });
+    const { rootPageId: far } = M.createSpace('Far away');
+    const before = JSON.stringify(store.getTable('pages'));
+    const mid = M.insertPageLinkBlock(R, b, sub.childPageId);
+    eq('link drop: between blocks, a text block with just the link', [M.liveBlockIds(R), cell('blocks', mid, 'type'), cell('blocks', mid, 'text')],
+      [[a, sub.blockId, mid, b], 'text', `[Sub](page:${sub.childPageId})`]);
+    const top = M.insertPageLinkBlock(R, a, far);
+    const end = M.insertPageLinkBlock(R, null, R);
+    eq('link drop: at the top, a page in another space; at the end, the page itself', [M.liveBlockIds(R), texts(R)[0], texts(R)[5]],
+      [[top, a, sub.blockId, mid, b, end], `[Far away](page:${far})`, `[link drop](page:${R})`]);
+    eq('link drop: no page moves, no page is written', JSON.stringify(store.getTable('pages')) === before, true);
+    M.setPageTitle(far, '');
+    eq('link drop: an untitled page is linked as "Untitled"', cell('blocks', M.insertPageLinkBlock(far, null, far), 'text'), `[Untitled](page:${far})`);
+    M.trashBlock(sub.blockId);
+    eq('link drop: refused for a trashed page, a block not on the page, or a trashed target',
+      [M.insertPageLinkBlock(sub.childPageId, null, R), M.insertPageLinkBlock(R, 'nope', far), M.insertPageLinkBlock(R, null, sub.childPageId)], ['', '', '']);
+    M.restoreBlock(sub.blockId);
+    eq('link drop: invariants hold', invariants(), []);
+  }
   // code block languages (the `lang` cell): copy / paste, Markdown, HTML, turn into, Trash, backups (below)
   {
     const { rootPageId: Q } = M.createSpace('code');

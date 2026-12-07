@@ -8,6 +8,8 @@
  * - While dragging: the page (and its sub-pages) is dimmed and a copy follows the pointer, the target row is
  *   outlined or a line shows the spot; near the list's top / bottom edge it scrolls; resting over a folded
  *   page unfolds it. Esc cancels (keyboard). Drops that would change nothing or aren't allowed show nothing.
+ * - Mouse, wide layout: carried out of the tree to the right and over the open page's editor, the page is not
+ *   moved – the editor shows where a link to it goes, and the drop inserts that link (`pageLinkDropTarget`).
  */
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, PanResponder, Platform, Text, View } from 'react-native';
@@ -51,7 +53,29 @@ type Drag = {
   granted: boolean;
   /** Blocks dragged in the editor (no page of the tree is moving): which pages may take them. */
   accepts?: (pageId: string) => boolean;
+  /** The pointer is over the open page's editor: dropping links the page there instead of moving it. */
+  overEditor?: boolean;
 };
+
+/**
+ * The open page's editor as a drop target for a page dragged out of the sidebar tree (wide layout, mouse): the
+ * drop inserts a link to that page. The tree calls begin when a mouse drag starts, at for every move (true =
+ * the editor shows the spot and takes the drop), end when it stops (commit = insert the link at the spot).
+ */
+export type PageLinkDropTarget = {
+  begin: (pageId: string) => void;
+  at: (x: number, y: number) => boolean;
+  end: (commit: boolean) => void;
+};
+
+let linkDropTarget: PageLinkDropTarget | null = null;
+/** The editor registers itself while it can take a dragged page (wide layout); returns the unregister function. */
+export function setPageLinkDropTarget(t: PageLinkDropTarget): () => void {
+  linkDropTarget = t;
+  return () => {
+    if (linkDropTarget === t) linkDropTarget = null;
+  };
+}
 
 /**
  * The sidebar tree as a drop target for blocks dragged in the page editor (wide layout, where both are visible):
@@ -135,6 +159,15 @@ function createTreeDrag(setters: Setters) {
     if (!dr?.rows) return;
     const relY = pointer.y - (dr.treeTop - (scrollY - dr.scrollAt));
     const relX = pointer.x - dr.treeLeft;
+    // Out of the tree to the right, over the editor: a link goes there; nothing in the tree is a target.
+    if (!dr.accepts && dr.mouse) {
+      dr.overEditor = relX > dr.treeWidth && !!linkDropTarget?.at(pointer.x, pointer.y);
+      if (dr.overEditor) {
+        dr.drop = null;
+        stopUnfold(dr);
+        return overlay?.({ drop: null, target: null, ghostTop: 0, ghostLeft: 0, ghostWidth: 0, pageId: '' });
+      }
+    }
     const raw = treeDropAt(dr.rows, relY, (relX - TREE_PAD) / TREE_INDENT);
     const inside = relX >= 0 && relX <= dr.treeWidth;
     const drop = dr.accepts
@@ -204,6 +237,7 @@ function createTreeDrag(setters: Setters) {
     if (!dr) return;
     const { top, height } = viewport;
     const y = pointer.y;
+    if (dr.overEditor) return stopAutoScroll(); // the editor scrolls itself
     const inTop = y < top + EDGE;
     const inBottom = y > top + height - EDGE;
     if (!inTop || y < dr.startY - 8) dr.edgeTop = true;
@@ -236,6 +270,7 @@ function createTreeDrag(setters: Setters) {
     setters.setScrollEnabled(false);
     setBodySelectable(false);
     scrollView?.measureInWindow?.((_x: number, top: number, _w: number, height: number) => (viewport = { top, height }));
+    if (mouse) linkDropTarget?.begin(id);
     measure(dr);
   };
 
@@ -252,6 +287,7 @@ function createTreeDrag(setters: Setters) {
     setters.setScrollEnabled(true);
     setBodySelectable(true);
     overlay?.(null);
+    if (dr.mouse && !dr.accepts) linkDropTarget?.end(commit && !!dr.overEditor);
     if (!commit || !dr.drop) return;
     const [parent, place] = placeOf(dr.drop);
     const wasParent = parentOf(dr.id);
