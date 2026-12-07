@@ -35,9 +35,11 @@ true, strike it through and say what replaced it – don't delete it.
   it.** ~~The only gate is the checks run before a push.~~ Since 2026-12-06 the release itself runs typecheck,
   lint, the unit checks and the browser tests first and releases nothing when one fails – but nobody looks at
   the app before it ships. A bad push is fixed by pushing a fix, not by pulling a release.
-- **2026-12-06 – The "nightly" release runs around 12:00 UTC, not at night.** It is scheduled for 03:17 UTC, but
-  GitHub started the runs of 5 and 6 December at about 12:00 UTC. It does run every day; the time is not ours to
-  control.
+- **2026-12-07 – When the daily release starts is not ours to control.** Scheduled for 03:17 UTC, GitHub started
+  the runs of 5 and 6 December at about 12:00 UTC – in the afternoon for Max, who wants the build in the morning.
+  The schedule is now 21:17 UTC: on time that is late evening (22:17 CET), with the same delay about 06:00 UTC.
+  Either way the build should be there in the morning, but work pushed after the run waits a day. *Check:* the
+  start times of the first runs after this change.
 - **2026-12-04 – The installers are not code-signed.** macOS asks on first launch (right-click → Open) and Windows
   may warn. Updates are signed with the project's own updater key, which is what keeps them safe. *Changes when:*
   someone pays for Apple and Windows signing certificates.

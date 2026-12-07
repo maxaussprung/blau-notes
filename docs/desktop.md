@@ -36,7 +36,7 @@ mise run desktop:build  # release build → src-tauri/target/release/bundle/
 
 ## Releasing a version
 
-Releases happen by themselves (`.github/workflows/desktop.yml`): every night (03:17 UTC) GitHub Actions checks
+Releases happen by themselves (`.github/workflows/desktop.yml`): every evening (scheduled 21:17 UTC; GitHub may start it hours late, so count on the early morning) GitHub Actions checks
 whether `main` has new commits since the last version tag. If not, nothing happens. If so, it first runs the checks
 on that commit – typecheck, lint, the unit checks (`test:*` except the slow `test:model`, including `test:server`)
 and the browser tests. Only when they pass does it tag the next patch version (`v0.1.3` → `v0.1.4`), build
