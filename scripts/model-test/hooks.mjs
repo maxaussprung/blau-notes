@@ -63,7 +63,8 @@ export async function load(url, ctx, next) {
     const path = fileURLToPath(url);
     const out = ts.transpileModule(readFileSync(path, 'utf8'), {
       fileName: path,
-      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+      // Inline source maps: coverage (npm run coverage) maps back to the .ts lines.
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, inlineSourceMap: true },
     });
     return { format: 'module', source: out.outputText, shortCircuit: true };
   }

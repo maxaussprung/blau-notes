@@ -9,8 +9,6 @@ import { PageIcon } from '@/ui/icons';
 import { pageLinkColors, usePageSpaceTextColor } from '@/ui/spaceColors';
 import { mono, Theme } from '@/ui/theme';
 
-export { parseInline, tokenize } from './links';
-
 /** Current title + liveness of a link target, re-rendered when either changes. */
 function usePageLink(pageId: string): string {
   const subscribe = useCallback((cb: () => void) => {
@@ -28,7 +26,7 @@ function usePageLink(pageId: string): string {
  * Enter / Space on a focused link opens it. Links are nested <Text>s with role="link", which
  * react-native-web leaves to the browser (it expects a real <a href>), so nothing fired by keyboard.
  */
-export function linkKeyProps(open: () => void): object {
+function linkKeyProps(open: () => void): object {
   return {
     onKeyDown: (e: any) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;

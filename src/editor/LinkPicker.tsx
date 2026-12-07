@@ -47,7 +47,7 @@ export function optionHref(o: LinkOption, afterBlockId: string): { href: string;
   return { href: pageHref(childPageId), label: o.title };
 }
 
-export function LinkOptionsList({
+function LinkOptionsList({
   options, active, onPick, onHover, empty,
 }: {
   options: LinkOption[];
@@ -109,7 +109,7 @@ type Place = { anchor: Anchor; dx?: number; keep?: boolean; dataSet?: Record<str
  * The dropdown's one look (for `[[` / `@`, ⌘K and Move to…): a header, an optional field, the options – floating
  * over the page under its block (./Floating). Web: a click in it doesn't move keyboard focus before the pick.
  */
-export function LinkMenu({
+function LinkMenu({
   header, options, active, onPick, onHover, empty, input, rootRef, place,
 }: {
   header: string;

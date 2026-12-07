@@ -13,7 +13,7 @@ import { compareOrder, orderBetween, toOrder } from './order';
 import { store } from './store';
 
 export type Axis = 'tableRows' | 'tableCols';
-export const TABLE_STORE_TABLES = ['tableRows', 'tableCols', 'tableCells'] as const;
+const TABLE_STORE_TABLES = ['tableRows', 'tableCols', 'tableCells'] as const;
 
 export const cellKey = (rowId: string, colId: string) => `${rowId}_${colId}`;
 

@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect } from 'react';
+import React, { useEffect, useEffectEvent } from 'react';
 import { Text, View } from 'react-native';
 import { useTable } from 'tinybase/ui-react';
 import { isPageAlive, pagePath, spaceOf } from '@/data/model';
@@ -20,8 +20,13 @@ export default function PageScreen() {
   const alive = isPageAlive(id);
   const space = spaceOf(id);
 
+  // Follow the page into its space when the page (or its space) changes – not when the user picks another
+  // space in the switcher while this page is open.
+  const followSpace = useEffectEvent((s: string) => {
+    if (s !== currentSpaceId) setCurrentSpaceId(s);
+  });
   useEffect(() => {
-    if (space && space !== currentSpaceId) setCurrentSpaceId(space);
+    if (space) followSpace(space);
   }, [space]);
 
   if (!alive) {

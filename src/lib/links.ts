@@ -9,7 +9,7 @@
 
 import { type Inline, inlineText, parseInline } from './inlineMarkdown.ts';
 
-export const PAGE_SCHEME = 'page:';
+const PAGE_SCHEME = 'page:';
 
 export const pageHref = (pageId: string) => PAGE_SCHEME + pageId;
 
@@ -19,7 +19,7 @@ export function pageIdOf(href: string): string | undefined {
 }
 
 /** The app's deep-link scheme (app.json `expo.scheme`; kept from the old name on purpose). */
-export const APP_SCHEME = 'notesapp';
+const APP_SCHEME = 'notesapp';
 
 /** An http(s) origin other apps can reach (not the desktop app's own webview origin), else null. */
 function webOrigin(origin?: string | null): string | null {

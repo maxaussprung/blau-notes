@@ -733,7 +733,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
 
   useEffect(() => {
     live.current.clearSelection(); // another page: the old selection's blocks aren't here
-    setFocus(focusBlockId ? focusReq(focusBlockId, 'end') : null);
+    live.current.setFocus(focusBlockId ? focusReq(focusBlockId, 'end') : null);
     if (focusTitle) setTimeout(() => titleRef.current?.focus(), 50);
   }, [pageId, focusBlockId, focusTitle]);
 
@@ -1037,16 +1037,24 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
     });
   };
 
+  // The handlers the rows call through the API below. The API object only changes with its deps (rows re-render
+  // when it does); its handler calls go to the latest closures. Rows call them from events and passive effects only.
+  const handlers = { setFocus, openBlockLink, selectBlock, selectEditingBlock, handleTap, beginDrag, moveDrag, endDrag };
+  const latest = useRef(handlers);
+  useLayoutEffect(() => {
+    latest.current = handlers;
+  });
+
   const api: EditorApi = useMemo(
     () => ({
       pageId,
       focus,
       getFocusId: () => focusRef.current?.id,
       getFocus: () => focusRef.current,
-      setFocus,
+      setFocus: (f) => latest.current.setFocus(f),
       openMenu: (id) => setMenuFor(id),
       openLink: setLinkTarget,
-      openBlockLink,
+      openBlockLink: (id) => latest.current.openBlockLink(id),
       notify,
       isWide,
       reorderMode,
@@ -1054,9 +1062,9 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       selected,
       selecting,
       setSelecting,
-      selectBlock,
-      selectEditingBlock,
-      handleTap,
+      selectBlock: (id, how) => latest.current.selectBlock(id, how),
+      selectEditingBlock: (id) => latest.current.selectEditingBlock(id),
+      handleTap: (id) => latest.current.handleTap(id),
       dragGroup,
       registerLayout: (id, y, h) => {
         if (Platform.OS !== 'web') layouts.current[id] = { y, h };
@@ -1065,9 +1073,9 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
         if (view) rowViews.current[id] = view;
         else delete rowViews.current[id];
       },
-      beginDrag,
-      moveDrag,
-      endDrag,
+      beginDrag: (id, startPageY) => latest.current.beginDrag(id, startPageY),
+      moveDrag: (dy, pageY, pageX) => latest.current.moveDrag(dy, pageY, pageX),
+      endDrag: (commit) => latest.current.endDrag(commit),
     }),
     [pageId, focus, isWide, reorderMode, dragGroup, selected, selecting],
   );

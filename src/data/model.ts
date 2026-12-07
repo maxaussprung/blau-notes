@@ -1,14 +1,14 @@
 import { codeLang } from '@/lib/codeLangs';
 import { isDateKey, todayKey } from '@/lib/dueDate';
 import { newId } from '@/lib/id';
-import { linkMarkdown, linksToPage, matchScore, pageHref, pageLinkIds } from '@/lib/links';
+import { linkMarkdown, linksToPage, matchScore, pageHref } from '@/lib/links';
 import { SPACE_COLOR_IDS, SpaceColor } from '@/ui/spaceColors';
 import { compareOrder, MIN_GAP, orderBetween as between, toOrder } from './order';
 import { LIVE_BLOCKS, indexes, store, withoutUndo } from './store';
 import { deleteTableData, fillTable, insertTableAxis, tableAxis, tableText } from './tables';
 
 export * from './tables';
-export { linkMarkdown, pageHref, pageIdOf, pageLinkIds, wrapLink } from '@/lib/links';
+export { pageHref, wrapLink } from '@/lib/links';
 
 export type BlockType =
   | 'text'
@@ -55,7 +55,7 @@ export type Page = {
   updatedAt: number;
 };
 
-export type Space = {
+type Space = {
   rootPageId: string;
   order: number;
   color: SpaceColor;
@@ -625,21 +625,6 @@ export function pageLinkState(pageId: string): { state: 'live' | 'trashed' | 'mi
   const page = getPage(pageId);
   if (!page) return { state: 'missing', title: '' };
   return { state: isPageAlive(pageId) ? 'live' : 'trashed', title: String(page.title ?? '') };
-}
-
-/** Pages linked from a page's live blocks and table cells. */
-export function pageLinksOf(pageId: string): string[] {
-  const out = new Set<string>();
-  for (const id of liveBlockIds(pageId)) {
-    for (const p of pageLinkIds(String(store.getCell('blocks', id, 'text') ?? ''))) out.add(p);
-  }
-  for (const key of store.getRowIds('tableCells')) {
-    const blockId = String(store.getCell('tableCells', key, 'blockId') ?? '');
-    const b = getBlock(blockId);
-    if (!b || b.pageId !== pageId || b.trashedAt) continue;
-    for (const p of pageLinkIds(String(store.getCell('tableCells', key, 'text') ?? ''))) out.add(p);
-  }
-  return [...out];
 }
 
 /** Live pages (other than itself) whose live blocks or table cells link to `pageId`, sorted by path. */

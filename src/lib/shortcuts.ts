@@ -49,7 +49,7 @@ const k = (...keys: Key[]): Combo => ({ keys });
  * app uses ⌘⌥N on Apple (plain ⌥N types a dead-key ˜ there) and Alt+N elsewhere (Ctrl+Alt would be AltGr).
  * Handled in src/lib/globalKeys.ts (web, Windows desktop app) and src-tauri/src/lib.rs (desktop app on macOS / Linux).
  */
-export const NEW_PAGE_KEYS: Combo[] = [
+const NEW_PAGE_KEYS: Combo[] = [
   { keys: ['Mod', 'N'], app: 'desktop' },
   { keys: ['Mod', 'Alt', 'N'], only: 'apple', app: 'web' },
   { keys: ['Alt', 'N'], only: 'other', app: 'web' },

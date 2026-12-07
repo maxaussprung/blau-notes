@@ -29,8 +29,16 @@ description = "Release build of the desktop app → src-tauri/target/release/bun
 run = "npm run desktop:build"
 
 [tasks.lint]
-description = "Lint with expo lint"
+description = "Lint with expo lint (warnings fail)"
 run = "npm run lint"
+
+[tasks.knip]
+description = "Find unused files, exports and dependencies (knip.jsonc)"
+run = "npm run knip"
+
+[tasks.coverage]
+description = "Unit checks with coverage of src/; fails below the floor in .c8rc.json"
+run = "npm run coverage"
 
 [tasks.typecheck]
 description = "Typecheck with tsc --noEmit"
@@ -41,5 +49,5 @@ description = "Diagnose dependency and config issues"
 run = "npx expo-doctor"
 
 [tasks.check]
-description = "Lint + typecheck"
-depends = ["lint", "typecheck"]
+description = "Lint + typecheck + unused code"
+depends = ["lint", "typecheck", "knip"]

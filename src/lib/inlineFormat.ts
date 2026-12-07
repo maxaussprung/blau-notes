@@ -12,7 +12,7 @@ import { type FormatKind, formatSpans, type Span } from './inlineMarkdown.ts';
 export type { FormatKind } from './inlineMarkdown.ts';
 
 /** Toolbar order. */
-export const FORMAT_KINDS: FormatKind[] = ['bold', 'italic', 'strike', 'code', 'highlight'];
+const FORMAT_KINDS: FormatKind[] = ['bold', 'italic', 'strike', 'code', 'highlight'];
 
 const MARK: Record<Exclude<FormatKind, 'code'>, string> = { bold: '**', italic: '*', strike: '~~', highlight: '==' };
 
