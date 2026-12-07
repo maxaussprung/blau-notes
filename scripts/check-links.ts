@@ -1,4 +1,4 @@
-import { asLooseUrl, asUrl, inlineHtml, linkMarkdown, pageIdFromUrl, pageShareUrl, linksToPage, matchScore, pageIdOf, pageLinkIds, pageTrigger, tokenize, triggerPicker, wrapLink } from '../src/lib/links.ts';
+import { asLooseUrl, asUrl, inlineHtml, linkMarkdown, pageIdFromUrl, pageShareUrl, linksToPage, matchScore, pageIdOf, pageLinkIds, pageTrigger, tokenize, wrapLink } from '../src/lib/links.ts';
 import { parseMarkdownTable, tableToMarkdown } from '../src/lib/markdownTable.ts';
 import { parseMarkdown } from '../src/lib/pasteMarkdown.ts';
 let fails = 0;
@@ -43,8 +43,6 @@ eq('@ trigger', pageTrigger('hi @Getting st', 14), { start: 3, query: 'Getting s
 eq('e-mail is no trigger', pageTrigger('me@home', 7), null);
 eq('closed [[ is no trigger', pageTrigger('[[a]] x', 7), null);
 eq('trigger only before the caret line', pageTrigger('@a\nb', 4), null);
-eq('[[ may create a page and stays open', [triggerPicker('[[', 0), triggerPicker('[[', 3)], [{ create: true, open: true }, { create: true, open: true }]);
-eq('@ never creates, open only while a page matches', [triggerPicker('@', 0), triggerPicker('@', 2)], [{ create: false, open: false }, { create: false, open: true }]);
 eq('matchScore order', [matchScore('Projects', 'proj'), matchScore('My projects', 'proj'), matchScore('Reprojects', 'proj'), matchScore('X', 'proj')], [3, 2, 1, 0]);
 
 // page links survive export paths

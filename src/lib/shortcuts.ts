@@ -144,7 +144,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
         does: 'Link with your own text',
         note: 'The keys link the selected text or insert a link: paste a URL or search pages. Not in code blocks. Phone: the link button in the toolbar.',
       },
-      { type: ['[[', '@'], does: 'Link to a page: pick with ↑ ↓ and Enter or Tab, Esc to dismiss', note: '@ only links existing pages; “New page …” with [[ creates a sub-page and links it.' },
+      { type: ['[[', '@'], does: 'Link to a page: pick with ↑ ↓ and Enter or Tab, Esc to dismiss', note: 'Links existing pages only; while no page matches, the picker stays closed.' },
       { type: ['https://…', 'www.…', '<https://…>'], does: 'Link showing the address', note: 'A typed address becomes a link, the text stays as it is.' },
       {
         keys: [k('Mod', 'Enter'), k('Enter'), k('Space')],
@@ -241,7 +241,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       },
       { action: 'As in blocks', does: 'Inline formatting in a cell', note: 'The same keys, Markdown and toolbar – see Inline formatting.' },
       { keys: [k('Mod', 'K')], does: 'Link the selected text in a cell', note: 'Also table menu → Link… (phone: the link button in the toolbar).' },
-      { type: ['[[', '@'], does: 'In a cell: link to a page', note: 'Same picker as in blocks: ↑ ↓, Enter or Tab, Esc. With [[, “New page …” creates a sub-page below the table and links it.' },
+      { type: ['[[', '@'], does: 'In a cell: link to a page', note: 'Same picker as in blocks: ↑ ↓, Enter or Tab, Esc; existing pages only.' },
       { keys: [k('Esc')], does: 'Stop editing and select the table' },
     ],
   },

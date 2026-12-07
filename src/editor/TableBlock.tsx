@@ -28,7 +28,7 @@ import {
 import { indexes, store, TABLE_COLS, TABLE_ROWS } from '@/data/store';
 import { pastedGrid } from '@/lib/cellPaste';
 import { selectableText, webData } from '@/lib/desktop';
-import { asUrl, linkMarkdown, pageTrigger, triggerPicker, wrapLink } from '@/lib/links';
+import { asUrl, linkMarkdown, pageTrigger, wrapLink } from '@/lib/links';
 import { InlineMarkdown } from '@/lib/markdown';
 import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
 import { isApple } from '@/lib/shortcuts';
@@ -41,7 +41,8 @@ import { useEditor } from './EditorContext';
 import { useKeepVisible } from './keepVisible';
 import { clearFormatTarget, type FormatAction, formatSelectionChanged, type FormatTarget, setFormatTarget } from './formatting';
 import { breakUndoStep } from './undo';
-import { LinkOption, linkOptions, LinkTarget, optionHref, PagePicker } from './LinkPicker';
+import { type LinkOption, linkOptions, optionHref } from '@/lib/linkOptions';
+import { LinkTarget, PagePicker } from './LinkPicker';
 
 type CellPos = { r: string; c: string };
 type Caret = number | 'end';
@@ -74,7 +75,7 @@ export function tableLinkTarget(blockId: string, setFocus: (f: FocusRequest) => 
     text,
     start: same ? Math.min(s.start, text.length) : text.length,
     end: same ? Math.min(s.end, text.length) : text.length,
-    afterBlockId: blockId,
+    blockId,
     apply: (value, caret) => {
       setCellText(blockId, at.r, at.c, value);
       lastCell[blockId] = at;
@@ -486,22 +487,22 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
   const trigOn = trig && active && trig.r === active.r && trig.c === active.c ? trig : null;
   const trigId = trigOn ? `${trigOn.r}:${trigOn.c}:${trigOn.start}` : '';
   const trigLive = trigOn && trigId !== dismissed ? trigOn : null;
-  const pickOptions: LinkOption[] = trigLive ? linkOptions(trigLive.query, { create: triggerPicker(trigLive.kind, 0).create }) : [];
-  // As in blocks: `@` links existing pages only and is open while a page matches.
-  const pickerOpen = !!trigLive && triggerPicker(trigLive.kind, pickOptions.filter((o) => o.kind === 'page').length).open;
+  const pickOptions: LinkOption[] = trigLive ? linkOptions(trigLive.query) : [];
+  // As in blocks: `[[` and `@` link existing pages only and are open while a page matches.
+  const pickerOpen = pickOptions.length > 0;
 
   const onTrigger = (pos: CellPos, tr: Trigger | null) => {
     setTrig(tr ? { ...pos, ...tr } : null);
     setPickIndex(0);
   };
 
-  /** Replace the trigger text in the cell with a link to the chosen page (`[[` "New page": a sub-page below the table). */
+  /** Replace the trigger text in the cell with a link to the chosen (existing) page. */
   function pickPage(o: LinkOption | undefined) {
     if (!trigOn || !o) return;
     const { r, c, start } = trigOn;
     const cur = cellValue(r, c);
     const end = Math.min(start + trigOn.kind.length + trigOn.query.length, cur.length);
-    const link = optionHref(o, id);
+    const link = optionHref(o);
     if (!link) return;
     const md = linkMarkdown(link.label, link.href);
     const tail = cur.slice(end);
@@ -560,7 +561,7 @@ export function TableBlock({ id, width }: { id: string; width: number }) {
         text: k.text,
         start: k.start,
         end: k.end,
-        afterBlockId: id,
+        blockId: id,
         apply: (value, caret) => {
           setCellText(id, r, c, value);
           // A fresh focus request: by now the table has lost the editor focus to the link field

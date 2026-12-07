@@ -12,7 +12,7 @@ import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 import { looksLikeMarkdown, parseMarkdown } from '@/lib/pasteMarkdown';
 import { selectableText, webData } from '@/lib/desktop';
 import { pickImage } from '@/lib/images';
-import { asUrl, inlineText, linkMarkdown, pageIdOf, pageTrigger, parseInline, safeHref, triggerPicker, wrapLink } from '@/lib/links';
+import { asUrl, inlineText, linkMarkdown, pageIdOf, pageTrigger, parseInline, safeHref, wrapLink } from '@/lib/links';
 import { openUrl } from '@/lib/openUrl';
 import { InlineMarkdown } from '@/lib/markdown';
 import { formatForKey, toggleFormat } from '@/lib/inlineFormat';
@@ -27,7 +27,8 @@ import {
 import { enterAction, forwardChange, splitOnInput, textChange } from './keys';
 import { spaceKey } from '@/ui/primitives';
 import { tabbables } from './focus';
-import { LinkOption, linkOptions, optionHref, PagePicker } from './LinkPicker';
+import { type LinkOption, linkOptions, optionHref } from '@/lib/linkOptions';
+import { PagePicker } from './LinkPicker';
 import { useEditor } from './EditorContext';
 import { useKeepVisible } from './keepVisible';
 import { type Anchor, FloatingMenu } from './Floating';
@@ -250,9 +251,9 @@ export const BlockRow = memo(function BlockRow({
       ? pageTrigger(text, Math.min(caretPos, text.length))
       : null;
   const triggerOn = trigger && trigger.start !== dismissedAt ? trigger : null;
-  const pickOptions: LinkOption[] = triggerOn ? linkOptions(triggerOn.query, { create: triggerPicker(triggerOn.kind, 0).create }) : [];
-  // `@` links existing pages only: it is open while a page matches (else it was just an "@" in a sentence).
-  const pickerOpen = !!triggerOn && triggerPicker(triggerOn.kind, pickOptions.filter((o) => o.kind === 'page').length).open;
+  const pickOptions: LinkOption[] = triggerOn ? linkOptions(triggerOn.query) : [];
+  // `[[` and `@` link existing pages only: open while a page matches (else the typed text stays text).
+  const pickerOpen = pickOptions.length > 0;
   // Phone: the block's text with its open menu stays above the keyboard.
   const textBox = useRef<any>(null);
   useKeepVisible(textBox, slashOpen || pickerOpen);
@@ -271,15 +272,12 @@ export const BlockRow = memo(function BlockRow({
     setPickIndex(0);
   }
 
-  /**
-   * Replace the trigger text with a link to the chosen page (`[[Name` for a page that doesn't exist yet
-   * creates it first, as a sub-page block after this one; `@` only offers existing pages).
-   */
+  /** Replace the trigger text with a link to the chosen (existing) page. */
   function pickPage(o: LinkOption | undefined) {
     if (!trigger || !o) return;
     const cur = draftRef.current;
     const end = Math.min(caretPos, cur.length);
-    const link = optionHref(o, id);
+    const link = optionHref(o);
     if (!link) return;
     const md = linkMarkdown(link.label, link.href);
     const tail = cur.slice(end);
@@ -300,7 +298,7 @@ export const BlockRow = memo(function BlockRow({
       text: draftRef.current,
       start,
       end,
-      afterBlockId: id,
+      blockId: id,
       apply: (value, caret) => {
         updateBlock(id, { text: value });
         editor.setFocus(focusReq(id, caret));

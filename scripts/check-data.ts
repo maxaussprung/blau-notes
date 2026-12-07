@@ -14,6 +14,7 @@ import * as M from '@/data/model';
 import { compareOrder, compareOrderKeys, MIN_GAP, orderBetween, orderKey, toOrder } from '@/data/order';
 import { indexes, isHousekeeping, LIVE_BLOCKS, PAGE_LINKS, store, TABLE_COLS, TABLE_ROWS, undoSkip, withoutUndo } from '@/data/store';
 import { zipBackup } from '@/lib/backupZip';
+import { linkOptions, optionHref } from '@/lib/linkOptions';
 import { SPACE_COLOR_IDS } from '@/ui/spaceColors';
 
 let fails = 0;
@@ -464,6 +465,14 @@ function abc() {
   eq('searchPages: shorter path first on equal score, then by title', M.searchPages('').slice(0, 3).map((p) => p.title), ['Home', 'Work', 'Airplane']);
   eq('searchPages: nothing', M.searchPages('zzz'), []);
   eq('searchPages: default limit 8', M.searchPages('').length, 8);
+  // `[[`, `@` and ⌘K link only existing pages: no row creates one, and nothing matching means no rows (picker closed).
+  eq('linkOptions: matching pages only, no create row', linkOptions('Plan').map((o) => o.kind === 'page' && o.title), ['Plan', 'Planets', 'My plan', 'Airplane']);
+  eq('linkOptions: nothing matching, no rows', [linkOptions('Recipes'), linkOptions('Recipes', { url: true })], [[], []]);
+  eq('linkOptions (⌘K): a web address is its only row when no page matches', linkOptions('plan.com', { url: true }).map((o) => o.kind), ['url']);
+  eq('linkOptions (⌘K): a search is pages only, no create row', linkOptions('plan', { url: true }).map((o) => o.kind), ['page', 'page', 'page', 'page']);
+  eq('optionHref: page and web links', [optionHref({ kind: 'page', id: 'p1', title: 'Plan', path: [], spaceId: 's' }), optionHref({ kind: 'url', href: 'https://a.b' })],
+    [{ href: 'page:p1', label: 'Plan' }, { href: 'https://a.b', label: 'https://a.b' }]);
+  eq('optionHref: Move to…\'s "New sub-page here" makes no link', optionHref({ kind: 'new', label: 'New sub-page here', hint: '' }), null);
 }
 
 // ---------- paste ----------

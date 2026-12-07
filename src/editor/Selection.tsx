@@ -3,7 +3,8 @@ import { Platform, Text, TextInput, View } from 'react-native';
 import { allPages, expandSelection, getBlock, moveBlocksToPage, pagePath, trashBlocks, turnIntoPage } from '@/data/model';
 import { Button } from '@/ui/primitives';
 import { useTheme } from '@/ui/theme';
-import { LinkOption, SearchMenu } from './LinkPicker';
+import { type LinkOption } from '@/lib/linkOptions';
+import { SearchMenu } from './LinkPicker';
 import { type Anchor } from './Floating';
 
 const blocks = (n: number) => (n === 1 ? '1 block' : `${n} blocks`);
@@ -136,7 +137,7 @@ export function MovePrompt({
       .slice(0, 8);
     return [
       ...pages.map((p): LinkOption => ({ kind: 'page', id: p.id, title: p.path[p.path.length - 1], path: p.path, spaceId: p.spaceId })),
-      { kind: 'new', title: '', label: 'New sub-page here', hint: 'With the selected blocks' },
+      { kind: 'new', label: 'New sub-page here', hint: 'With the selected blocks' },
     ];
   };
 

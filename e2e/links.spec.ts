@@ -24,28 +24,55 @@ test('⌘/Ctrl+K links the selected word to a page', async ({ page }) => {
   await expect.poll(lastBlocks(page, 1)).toEqual([expect.stringMatching(/^read the \[guide\]\(page:[\w-]+\) first$/)]);
 });
 
-test('@ only links existing pages: no "New page" row, and nothing to link keeps it closed', async ({ page }) => {
-  await addBlock(page);
-  await page.keyboard.type('@Getting');
-  const picker = page.getByText('LINK TO PAGE');
-  await expect(picker).toBeVisible();
-  await expect(page.getByRole('button', { name: /Getting started/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /New page/ })).toHaveCount(0);
+for (const trigger of ['@', '[[']) {
+  test(`${trigger} only links existing pages: no "New page" row, and nothing to link keeps it closed`, async ({ page }) => {
+    await addBlock(page);
+    await page.keyboard.type(`${trigger}Getting`);
+    const picker = page.getByText('LINK TO PAGE');
+    await expect(picker).toBeVisible();
+    await expect(page.getByRole('button', { name: /Getting started/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /New page/ })).toHaveCount(0);
 
-  // A name no page has: no picker, no create row – Enter is a plain new line, no page appears.
-  await page.keyboard.press('Escape');
-  await addBlock(page);
-  await page.keyboard.type('@Recipes');
-  await expect(picker).toBeHidden();
-  await expect(page.getByRole('button', { name: /New page/ })).toHaveCount(0);
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('treeitem', { name: 'Recipes' })).toHaveCount(0);
-  await expect.poll(lastBlocks(page, 2)).toEqual(['@Recipes', '']);
+    // A name no page has: no picker, no create row – Enter is a plain new line, no page appears.
+    await page.keyboard.press('Escape');
+    await addBlock(page);
+    await page.keyboard.type(`${trigger}Recipes`);
+    await expect(picker).toBeHidden();
+    await expect(page.getByRole('button', { name: /New page/ })).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('treeitem', { name: 'Recipes' })).toHaveCount(0);
+    await expect.poll(lastBlocks(page, 2)).toEqual([`${trigger}Recipes`, '']);
+  });
+}
 
-  // `[[` still offers to create the page and link it.
-  await page.keyboard.type('[[Recipes');
-  await expect(page.getByRole('button', { name: /New page “Recipes”/ })).toBeVisible();
-});
+for (const [label, size] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`⌘/Ctrl+K only links existing pages or a web address: no "New page" row (${label})`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await addBlock(page);
+    await page.keyboard.type('read the recipes');
+    await page.keyboard.press('ControlOrMeta+k');
+    const search = page.getByLabel('Search pages or paste a link');
+    await expect(search).toBeFocused();
+
+    await search.fill('Recipes');
+    await expect(page.getByText('No matching pages')).toBeVisible();
+    await expect(page.getByRole('button', { name: /New page/ })).toHaveCount(0);
+    // Enter with nothing to pick links nothing and creates nothing.
+    await search.press('Enter');
+    await expect(page.getByRole('treeitem', { name: 'Recipes' })).toHaveCount(0);
+
+    await search.fill('Getting');
+    await expect(page.getByRole('button', { name: /Getting started/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /New page/ })).toHaveCount(0);
+
+    // A web address still gets its own row.
+    await search.fill('example.com');
+    await expect(page.getByRole('button', { name: /https:\/\/example\.com/ })).toBeVisible();
+    await search.press('Escape');
+    await expect(search).toBeHidden();
+    await expect.poll(lastBlocks(page, 1)).toEqual(['read the recipes']);
+  });
+}
 
 /** Text colour (rgb) of the first link whose text contains `name`, and the stroke of its page mark. */
 async function linkColors(page: Page, name: string) {

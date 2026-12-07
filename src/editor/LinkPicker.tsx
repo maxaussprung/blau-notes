@@ -6,47 +6,14 @@
  */
 import React, { ReactNode, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, View } from 'react-native';
-import { addSubpage, getBlock, pageHref, searchPages, wrapLink } from '@/data/model';
-import { asLooseUrl } from '@/lib/links';
+import { wrapLink } from '@/data/model';
+import { type LinkOption, linkOptions, optionHref } from '@/lib/linkOptions';
 import { LinkIcon, PageIcon, PlusIcon, useIconScale } from '@/ui/icons';
 import { useSpaceTextColor } from '@/ui/spaceColors';
 import { Theme, useTheme } from '@/ui/theme';
 import { webData } from '@/lib/desktop';
 import { afterModalsClose } from './focus';
 import { type Anchor, FloatingMenu } from './Floating';
-
-export type LinkOption =
-  | { kind: 'url'; href: string }
-  | { kind: 'page'; id: string; title: string; path: string[]; spaceId: string }
-  /** "New page '<title>'" – or another create row with its own `label` / `hint` (Move to…: "New sub-page here"). */
-  | { kind: 'new'; title: string; label?: string; hint?: string };
-
-/** Options for a query: a URL (⌘K only), matching pages, then "New page '<query>'" (with `create`; not for `@`). */
-export function linkOptions(query: string, opts: { url?: boolean; create?: boolean } = {}): LinkOption[] {
-  const out: LinkOption[] = [];
-  const href = opts.url ? asLooseUrl(query) : null;
-  if (href) out.push({ kind: 'url', href });
-  const pages = searchPages(query, href ? 3 : 8);
-  for (const p of pages) out.push({ kind: 'page', ...p });
-  const q = query.trim();
-  if (opts.create && q && !href && !pages.some((p) => p.title.toLowerCase() === q.toLowerCase())) {
-    out.push({ kind: 'new', title: q });
-  }
-  return out;
-}
-
-/**
- * The page a chosen option links to. "New page" creates a sub-page (owned by a new `page` block
- * after `afterBlockId`) through the model, so ownership stays intact; the link only points at it.
- */
-export function optionHref(o: LinkOption, afterBlockId: string): { href: string; label: string } | null {
-  if (o.kind === 'url') return { href: o.href, label: o.href };
-  if (o.kind === 'page') return { href: pageHref(o.id), label: o.title };
-  const b = getBlock(afterBlockId);
-  if (!b) return null;
-  const { childPageId } = addSubpage(b.pageId, afterBlockId, o.title);
-  return { href: pageHref(childPageId), label: o.title };
-}
 
 function LinkOptionsList({
   options, active, onPick, onHover, empty,
@@ -84,10 +51,10 @@ function LinkOptionsList({
               <OptionIcon o={o} t={t} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={{ color: t.text, fontSize: 14 }}>
-                  {o.kind === 'url' ? o.href : (o.label ?? `New page “${o.title}”`)}
+                  {o.kind === 'url' ? o.href : o.label}
                 </Text>
                 <Text numberOfLines={1} style={{ color: t.muted, fontSize: 12 }}>
-                  {o.kind === 'url' ? 'Link to web page' : (o.hint ?? 'Sub-page of this page')}
+                  {o.kind === 'url' ? 'Link to web page' : o.hint}
                 </Text>
               </View>
             </>
@@ -170,8 +137,8 @@ export type LinkTarget = {
   text: string;
   start: number;
   end: number;
-  /** Where "New page" puts the sub-page block: after this block, on its page. The menu shows under it. */
-  afterBlockId: string;
+  /** The block (or table) the text is in: the menu shows under it. */
+  blockId: string;
   apply: (text: string, caret: number) => void;
 };
 
@@ -336,7 +303,7 @@ export function LinkPrompt({ target, onClose, anchor, dx }: { target: LinkTarget
   };
 
   const pick = (o: LinkOption) => {
-    const link = optionHref(o, target.afterBlockId);
+    const link = optionHref(o);
     if (!link) return;
     const r = wrapLink(target.text, target.start, target.end, link.href, link.label);
     // After the menu (and its focused field) is gone, so the block / cell keeps the focus.
@@ -348,7 +315,7 @@ export function LinkPrompt({ target, onClose, anchor, dx }: { target: LinkTarget
       header="LINK"
       placeholder="Search pages or paste a link"
       hint="Arrow keys choose, Enter or Tab links, Escape cancels"
-      options={(q) => linkOptions(q, { url: true, create: true })}
+      options={(q) => linkOptions(q, { url: true })}
       onPick={pick}
       onClose={onClose}
       onCancel={cancel}

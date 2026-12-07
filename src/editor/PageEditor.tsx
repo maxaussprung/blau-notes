@@ -1132,7 +1132,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
       text: b.text,
       start: Math.min(s.start, b.text.length),
       end: Math.min(s.end, b.text.length),
-      afterBlockId: blockId,
+      blockId,
       apply: (text: string, caret: number) => {
         updateBlock(blockId, { text });
         setFocus(focusReq(blockId, caret));
@@ -1282,7 +1282,7 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
                 {blockIds.map((id) => (
                   <React.Fragment key={id}>
                     <BlockRow id={id} number={numbers[id] ?? 0} containerWidth={contentWidth} />
-                    {linkTarget?.afterBlockId === id && (
+                    {linkTarget?.blockId === id && (
                       // ⌘/Ctrl+K / "Link…": the link dropdown, floating under its block (or table).
                       <LinkPrompt
                         target={linkTarget}

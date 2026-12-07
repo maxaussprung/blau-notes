@@ -102,8 +102,9 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
 ### Page links
 
 - Type `[[` or `@` to pick any page in any space (arrows / Enter / Esc, or tap).
-- `@` only links pages that exist: it has no "New page …" row and stays closed while no page matches (then the
-  "@" is just text). "New page …" from `[[` (and ⌘/Ctrl+K) creates a sub-page here and links it.
+- Linking only points at pages that exist: `[[`, `@` and ⌘/Ctrl+K have no "New page …" row. `[[` and `@` stay
+  closed while no page matches (then the typed text stays text); ⌘/Ctrl+K still offers a typed web address. New
+  pages come from /page, the sidebar or Move to… → "New sub-page here".
 - Each page in these pickers (and in Move to…) shows its path – space / parent pages – in the colour of its space,
   with the page icon: the same text colour as a link to it.
 - Stored as `[Title](page:<pageId>)` (kept in copy, export and backups); a link never owns its page – only a
