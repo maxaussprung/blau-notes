@@ -24,7 +24,7 @@ import { breakUndoStep } from './undo';
 const web = Platform.OS === 'web' && typeof document !== 'undefined';
 
 /** Height of the band at the top of a code block that holds the language label. */
-export const LABEL_BAND = 26;
+export const LABEL_BAND = 20;
 
 /** Dropdown entries: Plain text, then the languages ('' = plain). */
 const ENTRIES: { id: string; label: string }[] = [{ id: '', label: PLAIN_LABEL }, ...CODE_LANGS];

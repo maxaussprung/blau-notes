@@ -180,3 +180,20 @@ test('copying a code block gives a ```ts fence and a language-ts class', async (
   expect(copied[0]).toBe('```ts\nlet a = 1;\n```');
   expect(copied[1]).toContain('<pre><code class="language-ts">let a = 1;</code></pre>');
 });
+
+test('a code block has the same space above and below its code', async ({ page }) => {
+  await newCodeBlock(page);
+  await page.keyboard.type('const hello = "world";');
+  await page.keyboard.press('Escape');
+  const gaps = await page.getByText('hello', { exact: false }).last().evaluate((el) => {
+    let box: HTMLElement | null = el as HTMLElement;
+    while (box && getComputedStyle(box).backgroundColor === 'rgba(0, 0, 0, 0)') box = box.parentElement;
+    const b = box!.getBoundingClientRect();
+    // The code's text: the outermost element inside the box that holds it.
+    let text = el as HTMLElement;
+    while (text.parentElement && text.parentElement !== box) text = text.parentElement;
+    const r = text.getBoundingClientRect();
+    return { top: Math.round(r.top - b.top), bottom: Math.round(b.bottom - r.bottom) };
+  });
+  expect(Math.abs(gaps.top - gaps.bottom)).toBeLessThanOrEqual(1);
+});

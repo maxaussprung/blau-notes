@@ -945,8 +945,8 @@ export const BlockRow = memo(function BlockRow({
       wrap = { flexDirection: 'row', borderLeftWidth: 3, borderLeftColor: t.text, paddingLeft: 12 };
       break;
     case 'code':
-      // The top band holds the language label, so it never covers the first line.
-      wrap = { flexDirection: 'row', backgroundColor: t.codeBg, borderRadius: 6, padding: 14, paddingTop: LABEL_BAND };
+      // The top band holds the language label, so it never covers the first line; the bottom matches it.
+      wrap = { flexDirection: 'row', backgroundColor: t.codeBg, borderRadius: 6, paddingHorizontal: 14, paddingVertical: LABEL_BAND };
       extra = <LanguageLabel lang={lang} menu={langMenu} shown={focused || (editor.isWide && hover)} wide={editor.isWide} labelRef={langLabel} />;
       footer = focused && (
         <Text style={{ color: t.muted, fontSize: 11, marginTop: 6 }}>
