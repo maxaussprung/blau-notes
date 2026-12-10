@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMergeableStore, type MergeableStore } from 'tinybase';
 import { decodeContent, encodeContent, newerChanges } from '@/data/notebookSync';
-import { connect, SyncError, type SyncAccount } from '@/data/syncClient';
+import { checkServer, connect, SyncError, type SyncAccount } from '@/data/syncClient';
 import type { ImageStore } from '@/lib/imageStore';
 import {
   createSyncKey,
@@ -193,6 +193,13 @@ try {
   eq('connect: offline', await errorOf(connect('http://127.0.0.1:9', key)), 'offline: Can’t reach 127.0.0.1:9 – retrying in the background.');
   const notServer = (async () => new Response('<html>', { status: 200 })) as unknown as typeof fetch;
   eq('connect: something that isn’t a sync server', await errorOf(connect('https://example.com', key, { fetch: notServer })), 'not-a-server: example.com doesn’t answer like a Notit sync server. Check the address.');
+  eq('checkServer: there, takes new keys', await errorOf(checkServer(url, { create: true })), 'no error');
+  eq('checkServer: offline', await errorOf(checkServer('http://127.0.0.1:9')), 'offline: Can’t reach 127.0.0.1:9. Check your connection – sync can only be turned on while the server is reachable.');
+  eq('checkServer: an invalid address', await errorOf(checkServer('ftp://x')), 'invalid-address: Use an http(s):// or ws(s):// address, or just the host name.');
+  eq('checkServer: not a sync server', await errorOf(checkServer('https://example.com', { fetch: notServer })), 'not-a-server: example.com doesn’t answer like a Notit sync server. Check the address.');
+  const closedServer = (async () => new Response(JSON.stringify({ notit: 1, newKeys: false }), { headers: { 'X-Notit-Sync': '1' } })) as typeof fetch;
+  eq('checkServer: no new keys taken', await errorOf(checkServer('https://example.com', { create: true, fetch: closedServer })), 'closed: This sync server doesn’t take new sync keys.');
+  eq('checkServer: an existing key may still be entered there', await errorOf(checkServer('https://example.com', { fetch: closedServer })), 'no error');
 
   const netA = network();
   const netB = network();

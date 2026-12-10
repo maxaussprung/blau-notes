@@ -349,6 +349,9 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
     const method = req.method;
     if (method === 'OPTIONS') return send(res, 204);
 
+    // GET /v1 (no key needed): the app checks the server is there – and takes new keys – before it shows new words.
+    if (path.length === 0 && method === 'GET') return send(res, 200, { notit: 1, newKeys: newAccountsPerDay > 0 });
+
     // POST /accounts
     if (path.length === 1 && path[0] === 'accounts' && method === 'POST') {
       const id = sha256Hex(tokenOf(req));

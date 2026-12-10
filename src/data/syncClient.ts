@@ -252,6 +252,35 @@ function httpApi(server: string, secrets: SyncSecrets, o: ConnectOptions) {
 }
 
 /**
+ * Checks that `server` answers now as a Notit sync server – and, with `create`, that it takes new sync keys – before
+ * the app shows new words or asks for them. Throws SyncError: invalid-address, offline, not-a-server, closed.
+ */
+export async function checkServer(server: string, o: { create?: boolean; fetch?: typeof fetch; timeoutMs?: number } = {}) {
+  const address = normalizeServer(server);
+  if ('error' in address) throw new SyncError('invalid-address', address.error);
+  const host = address.url.replace(/^https?:\/\//, '').split('/')[0];
+  const doFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(() => ctrl?.abort(), o.timeoutMs ?? 15_000);
+  let res: Response;
+  try {
+    res = await doFetch(`${address.url}/v1`, { signal: ctrl?.signal });
+  } catch {
+    throw new SyncError('offline', `Can’t reach ${host}. Check your connection – sync can only be turned on while the server is reachable.`);
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!res.headers.get(SYNC_HEADER)) {
+    throw new SyncError('not-a-server', `${host} doesn’t answer like a Notit sync server. Check the address.`);
+  }
+  let info: { newKeys?: unknown } = {};
+  try {
+    info = (await res.json()) as { newKeys?: unknown };
+  } catch {}
+  if (o.create && info.newKeys === false) throw new SyncError('closed', 'This sync server doesn’t take new sync keys.');
+}
+
+/**
  * Opens the account of `syncKey` (24 words, see src/lib/syncKey.ts) on `server`. With `create`, a key the server
  * doesn't know yet gets an account (new accounts are rate-limited per network). Throws SyncError: invalid-key,
  * invalid-address, offline, not-a-server, unknown-key (without `create`), rate-limited, closed.

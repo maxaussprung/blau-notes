@@ -13,7 +13,7 @@ import { useCell, useValue } from 'tinybase/ui-react';
 import { OFFICIAL_SYNC_SERVER } from '@/config';
 import { DEVICE } from '@/data/local';
 import { currentNotebookId, currentNotebookName, NOTEBOOKS } from '@/data/notebooks';
-import { deleteEverything, setNotebookSync, syncUsage, turnOffSync, turnOnSync } from '@/data/sync';
+import { checkSyncServer, deleteEverything, setNotebookSync, syncUsage, turnOffSync, turnOnSync } from '@/data/sync';
 import {
   chosenServer, deleteWordTyped, DELETE_WORD, deviceSync, formatUsage, isNotebookSynced, serverLabel, type ServerChoice,
 } from '@/data/syncSettings';
@@ -75,11 +75,21 @@ function SyncSetup() {
     setProblem('');
     setStep(next);
   };
-  const pickServer = (next: 'create' | 'enter') => {
+  const pickServer = async (next: 'create' | 'enter') => {
+    if (busy) return;
     const s = chosenServer(choice, address);
     if ('error' in s) {
       setProblem(s.error);
       addressRef.current?.focus?.();
+      return;
+    }
+    // No words before the server is known to be there (and, for a new key, to take one).
+    setBusy(true);
+    setProblem('');
+    const p = await checkSyncServer(s.url, next === 'create');
+    setBusy(false);
+    if (p) {
+      setProblem(p);
       return;
     }
     setServer(s.url);
@@ -170,8 +180,9 @@ function SyncSetup() {
         )}
         {error}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 }}>
-          <Button label="Create sync key" kind="primary" onPress={() => pickServer('create')} />
-          <Button label="I have a sync key" onPress={() => pickServer('enter')} />
+          <Button label="Create sync key" kind="primary" onPress={() => void pickServer('create')} />
+          <Button label="I have a sync key" onPress={() => void pickServer('enter')} />
+          {busy && <ActivityIndicator accessibilityLabel="Checking the server" color={t.muted} />}
           <Button label="Cancel" onPress={() => go('off')} />
         </View>
       </View>

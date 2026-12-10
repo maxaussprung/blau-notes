@@ -90,6 +90,8 @@ try {
 
   // ---------- accounts ----------
   const a = token();
+  const hello = await http(port, 'GET', '/v1');
+  check(hello.status === 200 && hello.json?.newKeys === true && hello.headers['x-notit-sync'] === '1', 'GET /v1 without a token: the server is there and takes new keys');
   check((await http(port, 'POST', '/v1/accounts')).status === 401, 'POST /accounts without a token: 401');
   check((await http(port, 'POST', '/v1/accounts', { token: 'short' })).status === 401, 'a malformed token: 401');
   const made = await http(port, 'POST', '/v1/accounts', { token: a });
@@ -286,6 +288,7 @@ try {
 
   const c = await start({ newAccountsPerDay: 0 });
   const closed = await http(c.port, 'POST', '/v1/accounts', { token: token() });
+  check((await http(c.port, 'GET', '/v1')).json?.newKeys === false, 'NEW_ACCOUNTS_PER_DAY=0: GET /v1 says no new keys');
   check(closed.status === 403 && closed.json?.code === 'closed' && /doesn’t take new sync keys/.test(closed.json.error), 'NEW_ACCOUNTS_PER_DAY=0: no new keys (403)');
   await c.close();
 }

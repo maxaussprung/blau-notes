@@ -264,6 +264,18 @@ for (const [name, size] of sizes) {
   });
 }
 
+test('no sync key can be made or entered while the server can’t be reached', async ({ page }) => {
+  await chooseOwnServer(page, 'http://127.0.0.1:9'); // nothing listens there
+  await page.getByRole('button', { name: 'Create sync key' }).click();
+  await expect(page.getByRole('alert')).toHaveText(/^Can’t reach 127\.0\.0\.1:9\. Check your connection/);
+  await expect(page.getByRole('heading', { name: 'Your sync key' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Sync key, 24 words' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'I have a sync key' }).click();
+  await expect(page.getByRole('alert')).toHaveText(/^Can’t reach 127\.0\.0\.1:9/);
+  await expect(page.getByRole('radio', { name: 'My own server…' })).toBeVisible(); // still choosing the server
+  await shot(page, '02b-server-offline-desktop');
+});
+
 test('From sync while sync is off says how to turn it on', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openWelcomePage(page);

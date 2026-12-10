@@ -19,7 +19,7 @@ import { repairTree, treeNeedsRepair } from './model';
 import { deviceStore, setSyncStatus } from './local';
 import { currentNotebookId, hasNotebook, notebookName, notebookStorage, NOTEBOOKS } from './notebooks';
 import { store } from './store';
-import { connect, SyncError, type SyncAccount } from './syncClient';
+import { checkServer, connect, SyncError, type SyncAccount } from './syncClient';
 import {
   addFromSync, clearDeviceSync, deviceSync, markLocalOnly, markRemoteName, markSynced, notebookSyncId, notOnDevice,
   reconcileRemote, saveDeviceSync, serverIdFor, type DeviceSync,
@@ -92,6 +92,16 @@ function closeAccount() {
 /** A failure as a message to show: SyncError messages are plain language already. */
 const messageOf = (e: unknown) =>
   e instanceof SyncError ? e.message : 'That didn’t work. Check your connection and try again.';
+
+/** Before new words are shown (`create`) or asked for: is the server there? Null when it is, else what's wrong. */
+export async function checkSyncServer(server: string, create: boolean): Promise<string | null> {
+  try {
+    await checkServer(server, { create, ...options });
+    return null;
+  } catch (e) {
+    return messageOf(e);
+  }
+}
 
 /**
  * Turns sync on for this device: with `create`, a new sync key gets its account on `server`; without, the key must
