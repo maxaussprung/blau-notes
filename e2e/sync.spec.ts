@@ -125,6 +125,10 @@ for (const [name, size] of sizes) {
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByText('Synced', { exact: true })).toBeVisible();
+      // The switch sits at the right end of its row, after the label and the notebook's name.
+      const switchBox = (await toggle.boundingBox())!;
+      const column = (await page.getByText(/^Other notebooks: in the notebook menu/).boundingBox())!;
+      expect(Math.abs(switchBox.x + switchBox.width - (column.x + column.width))).toBeLessThanOrEqual(1);
       await shot(page, `05-settings-sync-on-${name}`);
 
       // A second notebook that stays on this device only.

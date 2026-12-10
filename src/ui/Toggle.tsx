@@ -16,6 +16,7 @@ export function Toggle({
   label,
   accessibilityLabel,
   labelFirst,
+  wide,
 }: {
   value: boolean;
   onValueChange: (v: boolean) => void;
@@ -23,6 +24,8 @@ export function Toggle({
   accessibilityLabel?: string;
   /** Label before the switch (default after). */
   labelFirst?: boolean;
+  /** Fill the row: the label on the left, the switch at the right end (settings rows). */
+  wide?: boolean;
 }) {
   const t = useTheme();
   const [hover, setHover] = useState(false);
@@ -88,12 +91,13 @@ export function Toggle({
       hitSlop={6}
       style={[
         { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+        wide ? { flex: 1, justifyContent: 'space-between' } : null,
         Platform.OS === 'web' ? ({ outlineStyle: 'none', cursor: 'pointer' } as any) : null,
       ]}
     >
-      {labelFirst && text}
+      {(labelFirst || wide) && text}
       {track}
-      {!labelFirst && text}
+      {!(labelFirst || wide) && text}
     </Pressable>
   );
 }

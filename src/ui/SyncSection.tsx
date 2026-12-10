@@ -338,18 +338,21 @@ function SyncOn({ server, words }: { server: string; words: string }) {
         />
       </View>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 14 }}>
         <Toggle
+          wide
           value={synced}
           accessibilityLabel={`Sync this notebook (“${name}”)`}
-          label={<Text style={{ color: t.text, fontSize: 15 }}>Sync this notebook</Text>}
-          labelFirst={false}
+          label={
+            <Text style={{ color: t.text, fontSize: 15, flexShrink: 1 }}>
+              Sync this notebook <Text style={{ color: t.muted, fontSize: 13 }}>“{name}”</Text>
+            </Text>
+          }
           onValueChange={(on) => {
             setProblem('');
             void setNotebookSync(id, on).then((p) => p && setProblem(p));
           }}
         />
-        <Text style={{ color: t.muted, fontSize: 13, flexShrink: 1 }}>“{name}”</Text>
       </View>
       {synced && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
