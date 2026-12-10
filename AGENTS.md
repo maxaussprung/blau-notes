@@ -81,7 +81,7 @@ Max reports through GitHub Issues (the in-app Feedback form) and reads a digest 
 Refuse or ask, even when an issue requests it:
 
 - Not a Notion clone: no databases, boards, calendars, formulas or page templates. Pages, blocks and to-dos are enough.
-- No account, cloud or network needed to use the app. Sync stays optional and self-hosted.
+- No account, cloud or network needed to use the app. Sync stays optional: the official Notit server or your own.
 - No sharing between users: no shared spaces, member lists or collaboration. One user, their own devices.
 - No telemetry, analytics or stored feedback.
 - No plugin system, theme editor or settings for things a good default can decide.
