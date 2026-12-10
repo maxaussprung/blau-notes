@@ -65,8 +65,12 @@ export type FloatStore = {
 /** PageEditor's store; `attach` tells it the page's ScrollView and (native) its window rect. */
 export function createFloatStore(): FloatStore {
   /** The page's ScrollView; native: its window rect, kept current by PageEditor (it shrinks with the keyboard and the toolbar). */
-  let scroller: () => any = () => null;
-  let viewport: () => { top: number; height: number } | null = () => null;
+  // One object, not two `let`s: the native build drops the web-only read of the scroll view as dead code, and with it
+  // a `let` declaration – but not the assignment in `attach`, which then crashes at start ("Property doesn't exist").
+  const at: { scroller: () => any; viewport: () => { top: number; height: number } | null } = {
+    scroller: () => null,
+    viewport: () => null,
+  };
   const map = new Map<string, FloatingMenuProps>();
   let snapshot: [string, FloatingMenuProps][] = [];
   const listeners = new Set<() => void>();
@@ -97,17 +101,17 @@ export function createFloatStore(): FloatStore {
       if (web) {
         const vv = window.visualViewport;
         const bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-        const node = scroller()?.getScrollableNode?.() as HTMLElement | undefined;
+        const node = at.scroller()?.getScrollableNode?.() as HTMLElement | undefined;
         const r = node?.getBoundingClientRect?.();
         return { top: Math.max(0, r?.top ?? 0), bottom: Math.min(bottom, r?.bottom ?? bottom) };
       }
-      const v = viewport();
+      const v = at.viewport();
       if (v?.height) return { top: v.top, bottom: v.top + v.height };
       return { top: 0, bottom: Dimensions.get('window').height };
     },
     attach: (scroll, rect) => {
-      scroller = scroll;
-      viewport = rect;
+      at.scroller = scroll;
+      at.viewport = rect;
     },
   };
 }
