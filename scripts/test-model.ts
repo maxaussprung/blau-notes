@@ -222,19 +222,19 @@ async function assertions() {
   }
   // #5 / #6 backups
   {
-    const r = parseBackup('{"app":"simple-notes","format":1,"tables":null}');
+    const r = parseBackup('{"app":"notit","format":1,"tables":null}');
     ok('parseBackup: tables null → clear error', !r.ok && /damaged/.test(r.error), r);
     ok('parseBackup: null', !parseBackup('null').ok);
-    ok('parseBackup: array tables', !parseBackup('{"app":"simple-notes","format":1,"tables":[]}').ok);
-    ok('parseBackup: format -5 rejected', !parseBackup('{"app":"simple-notes","format":-5,"tables":{}}').ok);
-    ok('parseBackup: format 1.5 rejected', !parseBackup('{"app":"simple-notes","format":1.5,"tables":{}}').ok);
-    ok('parseBackup: newer format', !parseBackup('{"app":"simple-notes","format":99,"tables":{}}').ok);
-    ok('parseBackup: missing tables', !parseBackup('{"app":"simple-notes","format":1}').ok);
-    ok('parseBackup: tables [] refused', !parseBackup('{"app":"simple-notes","format":1,"tables":[]}').ok);
-    ok('parseBackup: tables {} refused (replace would wipe everything)', !parseBackup('{"app":"simple-notes","format":1,"tables":{}}').ok);
-    ok('parseBackup: only a space without root page refused', !parseBackup('{"app":"simple-notes","format":1,"tables":{"spaces":{"s":{"rootPageId":"x"}}}}').ok);
+    ok('parseBackup: array tables', !parseBackup('{"app":"notit","format":1,"tables":[]}').ok);
+    ok('parseBackup: format -5 rejected', !parseBackup('{"app":"notit","format":-5,"tables":{}}').ok);
+    ok('parseBackup: format 1.5 rejected', !parseBackup('{"app":"notit","format":1.5,"tables":{}}').ok);
+    ok('parseBackup: newer format', !parseBackup('{"app":"notit","format":99,"tables":{}}').ok);
+    ok('parseBackup: missing tables', !parseBackup('{"app":"notit","format":1}').ok);
+    ok('parseBackup: tables [] refused', !parseBackup('{"app":"notit","format":1,"tables":[]}').ok);
+    ok('parseBackup: tables {} refused (replace would wipe everything)', !parseBackup('{"app":"notit","format":1,"tables":{}}').ok);
+    ok('parseBackup: only a space without root page refused', !parseBackup('{"app":"notit","format":1,"tables":{"spaces":{"s":{"rootPageId":"x"}}}}').ok);
     const dirty = parseBackup(JSON.stringify({
-      app: 'blau-notes', format: 1, tables: {
+      app: 'notit', format: 1, tables: {
         spaces: { s: { rootPageId: 'r', order: 1, trashedAt: 0 }, s2: { rootPageId: 'nope' } },
         pages: { r: { spaceId: 's', parentBlockId: '', title: 'Root' } },
         blocks: {
@@ -437,7 +437,7 @@ async function assertions() {
     const clip = M.clipBlocks([t]);
     const data = new Map<string, string>();
     const dt = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '' } as unknown as DataTransfer;
-    dt.setData('application/x-simple-notes-blocks', JSON.stringify({ v: 1, blocks: clip }));
+    dt.setData('application/x-notit-blocks', JSON.stringify({ v: 1, blocks: clip }));
     const read = readBlocks(dt)!;
     const r = M.pasteClipBlocks(Q, t, read, 0);
     eq('in-app paste keeps due date and page link', [M.getBlock(r.ids[0])!.due, M.getBlock(r.ids[0])!.text], ['2026-12-08', 'see [Q](page:' + Q + ')']);
@@ -650,7 +650,7 @@ async function assertions() {
     eq('in-app clipboard keeps the language', read[0].lang, 'ts');
     const pasted = M.pasteClipBlocks(Q, c, read, 0).ids[0];
     eq('in-app paste keeps the language', [M.getBlock(pasted)!.type, M.getBlock(pasted)!.lang], ['code', 'ts']);
-    data.set('application/x-simple-notes-blocks', JSON.stringify({ v: 1, blocks: [{ type: 'code', text: 'x', indent: 0, lang: '<script>' }, { type: 'text', text: 'y', indent: 0, lang: 'ts' }] }));
+    data.set('application/x-notit-blocks', JSON.stringify({ v: 1, blocks: [{ type: 'code', text: 'x', indent: 0, lang: '<script>' }, { type: 'text', text: 'y', indent: 0, lang: 'ts' }] }));
     eq('clipboard: unknown language or a language on another block type is dropped', readBlocks(dt)!.map((b) => b.lang ?? ''), ['', '']);
     const e = M.addBlock(Q, undefined, { text: '' });
     M.insertPasted(e, '', '', parseMarkdown('```java\nint x;\n```') as M.PasteBlock[]);

@@ -12,7 +12,7 @@ const errorOf = (fn: () => unknown) => {
 
 // A realistic backup: a few spaces, pages and a few thousand blocks of everyday text (umlauts, emoji, todos, links).
 function sampleBackup() {
-  const words = 'Einkaufen Milch Brot Termin Zahnarzt meeting notes project idea call back review draft Blaumeise garden ☕ 🐦 über Größe naïve'.split(' ');
+  const words = 'Einkaufen Milch Brot Termin Zahnarzt meeting notes project idea call back review draft Notit garden ☕ 🐦 über Größe naïve'.split(' ');
   const t0 = 1764700000000;
   const tables: Record<string, Record<string, Record<string, string | number | boolean>>> = { spaces: {}, pages: {}, blocks: {}, tableRows: {}, tableCols: {}, tableCells: {}, feedback: {} };
   let seed = 7;
@@ -35,31 +35,31 @@ function sampleBackup() {
       }
     }
   }
-  return { app: 'simple-notes', format: 1, createdAt: new Date(t0).toISOString(), tables };
+  return { app: 'notit', format: 1, createdAt: new Date(t0).toISOString(), tables };
 }
 
 // round trip
 const json = JSON.stringify(sampleBackup());
 const zip = zipBackup(json);
 eq('zip starts with PK\\x03\\x04', Array.from(zip.slice(0, 4)), [0x50, 0x4b, 0x03, 0x04]);
-eq('zip has exactly one entry, blau-notes-backup.json', Object.keys(unzipSync(zip)), [BACKUP_ENTRY_NAME]);
+eq('zip has exactly one entry, notit-backup.json', Object.keys(unzipSync(zip)), [BACKUP_ENTRY_NAME]);
 eq('round trip gives the same JSON', readBackupFile(zip) === json, true);
-const pretty = JSON.stringify({ app: 'blau-notes', note: 'Grüße 🐦 – “quotes”' }, null, 1);
+const pretty = JSON.stringify({ app: 'notit', note: 'Grüße 🐦 – “quotes”' }, null, 1);
 eq('round trip keeps non-ASCII text', readBackupFile(zipBackup(pretty)), pretty);
 
 // old plain-JSON backups
 eq('plain JSON bytes accepted', readBackupFile(strToU8(json)) === json, true);
-eq('plain JSON with BOM and leading whitespace accepted', readBackupFile(strToU8('﻿\n  {"app":"simple-notes"}')), '\n  {"app":"simple-notes"}');
+eq('plain JSON with BOM and leading whitespace accepted', readBackupFile(strToU8('﻿\n  {"app":"notit"}')), '\n  {"app":"notit"}');
 
 // zips made elsewhere (e.g. "Compress" in Finder: folder + __MACOSX metadata)
 const finderZip = zipSync({ 'Backup/': new Uint8Array(), [`Backup/${BACKUP_ENTRY_NAME}`]: strToU8(json), [`__MACOSX/Backup/._${BACKUP_ENTRY_NAME}`]: new Uint8Array([0, 5, 22, 7]) });
 eq('backup inside a folder in the zip is found', readBackupFile(finderZip) === json, true);
-eq('a re-zipped file with another .json name is accepted', readBackupFile(zipSync({ 'blau-notes-auto-2026-01-01-120000.json': strToU8(json) })) === json, true);
+eq('a re-zipped file with another .json name is accepted', readBackupFile(zipSync({ 'notit-auto-2026-01-01-120000.json': strToU8(json) })) === json, true);
 
 // rejected
-eq('zip without a .json entry rejected', errorOf(() => readBackupFile(zipSync({ 'photo.jpg': new Uint8Array([1, 2, 3]), 'readme.txt': strToU8('hi') }))), 'This zip file doesn’t contain a Blau Notes backup.');
+eq('zip without a .json entry rejected', errorOf(() => readBackupFile(zipSync({ 'photo.jpg': new Uint8Array([1, 2, 3]), 'readme.txt': strToU8('hi') }))), 'This zip file doesn’t contain a Notit backup.');
 eq('damaged zip rejected', errorOf(() => readBackupFile(zip.slice(0, 40))), 'This zip file is damaged and can’t be opened.');
-const notBackup = 'This is not a Blau Notes backup. Choose a backup file ending in .zip (or .json for older backups).';
+const notBackup = 'This is not a Notit backup. Choose a backup file ending in .zip (or .json for older backups).';
 eq('random bytes rejected', errorOf(() => readBackupFile(new Uint8Array(Array.from({ length: 500 }, (_, i) => (i * 37 + 11) % 256)))), notBackup);
 eq('a PDF rejected', errorOf(() => readBackupFile(strToU8('%PDF-1.7\n...'))), notBackup);
 eq('an empty file rejected', errorOf(() => readBackupFile(new Uint8Array())), notBackup);

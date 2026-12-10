@@ -11,7 +11,7 @@
  * device hasn't uploaded it, the device is offline, or the server is older and has no image storage – is tried
  * again later, quietly, waiting longer each time. Nothing here blocks typing: it all runs in the background.
  *
- * Every answer of a server that stores images carries the `X-Blau-Images` header. Without it (an older server
+ * Every answer of a server that stores images carries the `X-Notit-Images` header. Without it (an older server
  * answering with its web app, a proxy's error page) nothing is uploaded or believed.
  */
 import type { ImageStore } from '@/lib/imageStore';
@@ -19,7 +19,7 @@ import { sha256Hex } from '@/lib/sha256';
 import { parseImageRef, referencedImages, typeOfExtension } from './imageRefs';
 import { store } from './store';
 
-const IMAGES_HEADER = 'X-Blau-Images';
+const IMAGES_HEADER = 'X-Notit-Images';
 
 export type ImageSyncTarget = {
   /** The server's http(s) address as normalizeServer() returns it (no trailing slash). */

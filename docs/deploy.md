@@ -1,4 +1,4 @@
-# Deploying the Blau Notes server
+# Deploying the Notit server
 
 One server hosts the **web app** and the **sync service**. Every device keeps a full local copy
 of its notes and works offline; the server keeps a merged copy per user so devices catch up
@@ -8,7 +8,7 @@ whenever they reconnect. Each user's notes are isolated.
             your server (Docker)
  ┌─────────────────────────────────────┐
  │ caddy   :80/:443  automatic HTTPS   │
- │   └── notes :8080                    │
+ │   └── notit :8080                    │
  │        ├─ web app (static files)     │
  │        ├─ sync  wss://DOMAIN/u/<user>│
  │        └─ /data  notes.db, users.json│
@@ -25,8 +25,8 @@ whenever they reconnect. Each user's notes are isolated.
 ## First deploy
 
 ```bash
-git clone https://github.com/maxaussprung/blau-notes.git
-cd blau-notes
+git clone https://github.com/maxaussprung/blau-notes.git notit
+cd notit
 cp .env.example .env        # then set DOMAIN=notes.example.com
 mkdir -p data && sudo chown 1000:1000 data   # the container runs as an unprivileged user (uid 1000)
 docker compose pull         # prebuilt image from ghcr.io (or: docker compose build)
@@ -46,26 +46,26 @@ When enabled, every push to `main` runs the workflow:
 
 1. **check** – install + typecheck (a broken commit never ships)
 2. **image** – builds the Docker image (amd64 + arm64) and publishes it to
-   `ghcr.io/maxaussprung/blau-notes` as `:latest` and `:sha-<commit>` (the image is named after the
-   repository; servers set up while it was `simple-notes` keep their folder via `DEPLOY_PATH`)
+   `ghcr.io/maxaussprung/notit` as `:latest` and `:sha-<commit>` (the image is named after the app, not
+   the repository; the server folder is `notit`, or whatever the `DEPLOY_PATH` secret says)
 3. **deploy** – connects to your server over SSH and runs
-   `git pull && docker compose pull notes && docker compose up -d`
+   `git pull && docker compose pull notit && docker compose up -d --remove-orphans`
 
 Downtime is a few seconds; apps stay usable offline and resync afterwards.
 
 ### One-time setup
 
 **1. Make the image public** (or log in on the server instead): after the first workflow run,
-GitHub → your profile → Packages → `blau-notes` → Package settings → Change visibility → Public.
+GitHub → your profile → Packages → `notit` → Package settings → Change visibility → Public.
 Private alternative on the server: `docker login ghcr.io` with a token that has `read:packages`.
 
 **2. A deploy user and key on the server** (run on the server):
 
 ```bash
 sudo adduser --disabled-password deploy && sudo usermod -aG docker deploy
-sudo -iu deploy git clone https://github.com/maxaussprung/blau-notes.git
-sudo -iu deploy sh -c 'cd blau-notes && cp .env.example .env && mkdir -p data'   # edit DOMAIN
-sudo chown 1000:1000 ~deploy/blau-notes/data
+sudo -iu deploy git clone https://github.com/maxaussprung/blau-notes.git notit
+sudo -iu deploy sh -c 'cd notit && cp .env.example .env && mkdir -p data'   # edit DOMAIN
+sudo chown 1000:1000 ~deploy/notit/data
 ```
 
 Note: being in the `docker` group gives root-equivalent access on that machine – keep the key safe.
@@ -73,8 +73,8 @@ Note: being in the `docker` group gives root-equivalent access on that machine �
 **3. A key pair for GitHub Actions** (run on your Mac):
 
 ```bash
-ssh-keygen -t ed25519 -N "" -C "blau-notes deploy" -f ~/.ssh/blau-notes-deploy
-ssh-copy-id -i ~/.ssh/blau-notes-deploy.pub deploy@YOUR_SERVER
+ssh-keygen -t ed25519 -N "" -C "notit deploy" -f ~/.ssh/notit-deploy
+ssh-copy-id -i ~/.ssh/notit-deploy.pub deploy@YOUR_SERVER
 ```
 
 **4. GitHub secrets** (repo → Settings → Secrets and variables → Actions, or with `gh`):
@@ -82,8 +82,8 @@ ssh-copy-id -i ~/.ssh/blau-notes-deploy.pub deploy@YOUR_SERVER
 ```bash
 gh secret set DEPLOY_HOST --body "YOUR_SERVER"            # IP or hostname
 gh secret set DEPLOY_USER --body "deploy"
-gh secret set DEPLOY_PATH --body "blau-notes"             # path relative to the user's home
-gh secret set DEPLOY_SSH_KEY < ~/.ssh/blau-notes-deploy
+gh secret set DEPLOY_PATH --body "notit"             # path relative to the user's home
+gh secret set DEPLOY_SSH_KEY < ~/.ssh/notit-deploy
 ssh-keyscan YOUR_SERVER | gh secret set DEPLOY_KNOWN_HOSTS
 ```
 
@@ -93,7 +93,7 @@ Watch runs under the repo's **Actions** tab.
 ### Roll back
 
 ```bash
-NOTES_TAG=sha-abc1234 docker compose up -d     # any earlier commit's image
+NOTIT_TAG=sha-abc1234 docker compose up -d     # any earlier commit's image
 ```
 
 ## Users
@@ -101,11 +101,11 @@ NOTES_TAG=sha-abc1234 docker compose up -d     # any earlier commit's image
 Create one user per person. The access key is printed once – store it in your password manager.
 
 ```bash
-docker compose exec notes node index.mjs add-user alice
-docker compose exec notes node index.mjs list-users
-docker compose exec notes node index.mjs reset-key alice     # new key, old one stops working
-docker compose exec notes node index.mjs remove-user alice   # revoke access, notes stay in the DB
-docker compose exec notes node index.mjs add-user alice      # after remove-user: access again, notes are back
+docker compose exec notit node index.mjs add-user alice
+docker compose exec notit node index.mjs list-users
+docker compose exec notit node index.mjs reset-key alice     # new key, old one stops working
+docker compose exec notit node index.mjs remove-user alice   # revoke access, notes stay in the DB
+docker compose exec notit node index.mjs add-user alice      # after remove-user: access again, notes are back
 ```
 
 User names may use lowercase letters, digits, `-` and `_` – but `-` and `_` count as the same for storage
@@ -130,8 +130,15 @@ On the web app served by your server, the server field is pre-filled.
 Not needed with automatic deploys. Otherwise:
 
 ```bash
-git pull && docker compose pull notes && docker compose up -d
+git pull && docker compose pull notit && docker compose up -d --remove-orphans
 ```
+
+**A server set up before the app was called Notit** keeps its notes: `data/` (`notes.db`, `users.json`,
+`images/`) is read exactly as before, and users and keys stay. What changed around it: the compose service is
+`notit` (was `notes` – `--remove-orphans` stops the old container), the image is `ghcr.io/maxaussprung/notit`
+(built by the *Build & deploy* workflow; make it public once, see above), and `NOTIT_TAG` replaces `NOTES_TAG`.
+The folder name doesn't matter. Apps from before the rename don't recognise the new server's image answers (they
+look for the old header) and keep their image files on the device until they are updated.
 
 ## Backups
 
@@ -144,7 +151,7 @@ Everything lives in `./data` next to `docker-compose.yml`:
 Back up safely while running:
 
 ```bash
-docker compose exec notes node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('/data/notes.db').exec(\"VACUUM INTO '/data/backup.db'\")"
+docker compose exec notit node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('/data/notes.db').exec(\"VACUUM INTO '/data/backup.db'\")"
 cp data/backup.db ~/backups/notes-$(date +%F).db && cp data/users.json ~/backups/
 rsync -a data/images/ ~/backups/images/    # image files never change once written: copying them is always safe
 ```
@@ -171,12 +178,12 @@ The app transfers them over plain HTTP next to the sync connection, with the sam
   so no path can leave the user's folder. An upload is hashed while it arrives and stored only if the hash matches
   the name; a half-finished or refused upload leaves nothing behind. A stored file is never replaced.
 - At most 50 MB per file (the app refuses bigger images when they are added).
-- Every answer under `/images/` carries `X-Blau-Images: 1`. The app trusts nothing without it.
+- Every answer under `/images/` carries `X-Notit-Images: 1`. The app trusts nothing without it.
 - Files are never deleted – not when an image block is deleted, not when a user is removed. They can accumulate;
   remove a user's folder by hand if you need the space back.
 
 **Until the server runs this version** (the manual deploy workflow, or [Updating manually](#updating-manually)), an
-older server has no image storage: the app notices (no `X-Blau-Images`), keeps the files on the device that added
+older server has no image storage: the app notices (no `X-Notit-Images`), keeps the files on the device that added
 them and quietly tries again later. Meanwhile an image added on one device shows "Image not on this device yet" on
 the others; after the update the files are uploaded and appear everywhere without anyone doing anything.
 

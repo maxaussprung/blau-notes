@@ -47,10 +47,10 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## This project
 
-This is **Blau Notes** (formerly Simple Notes): small and colourful like the Blaumeise – only the necessary features,
-with a playful touch. Read `README.md` first, then `docs/concepts.md` and `docs/architecture.md` (`docs/desktop.md`
-for releases and updates). Old-name identifiers (storage, bundle ids, backup magic) are kept on purpose – don't
-rename them. Key invariants:
+This is **Notit** (Note + tit, after the blue tit; formerly Blau Notes and Simple Notes): small and colourful – only
+the necessary features, with a playful touch. Read `README.md` first, then `docs/concepts.md` and `docs/architecture.md` (`docs/desktop.md`
+for releases and updates). Every name and identifier is Notit / `notit`; old names stay only where old backups are
+read (the accepted backup magics) and in the Windows upgrade code pinned for existing installs. Key invariants:
 
 - Nothing exists loose: every block belongs to a page; every non-root page is owned by exactly one `page` block; a space is its root page.
 - All data goes through `src/data/model.ts` on the single TinyBase MergeableStore (sync-ready). Don't add a second source of truth.
@@ -99,6 +99,7 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-10 – The app is called Notit (Note + tit, the blue tit); every name and identifier is notit, no Simple Notes / Blau Notes left, without data migration: after the update the app starts empty and notes come back via sync or Import backup. Phone app id com.maxaussprung.notit. (Max, chat)
 - 2026-12-07 – Images keep their original quality: new images are stored as the original file outside the notes data and synced as separate files through the sync server; existing images stay as they are. Resizing on the page is unchanged. (Max, chat)
 - 2026-12-07 – `@`, `[[` and ⌘K link only existing pages (no "New page" row; Move to… keeps "New sub-page here"). Page rows in pickers show their path and icon in the space's colour. (Max, chat)
 - 2026-12-07 – `- [ ] text` is checkbox syntax and always pastes as a checkbox, also with `(due …)` at the end (that stays text); to-dos come from `() ` or /todo, and copy and paste inside the app keeps a to-do. (Max, chat)
@@ -127,4 +128,4 @@ answered here; if a new request contradicts a line, ask.
 - 2026-12-03 – Releases are nightly patch versions from `main`; 1.0.0 is kept for the first stable release. (README)
 - 2026-12-03 – Messages are in plain language and count correctly ("1 block"), no technical error text. (commits 0f6fb93, updater errors)
 - 2026-12-03 – Commit subjects read as release notes: `Area: what changed for the user`. (commit history)
-- 2026-12-01 – Old-name identifiers (Simple Notes) stay wherever installs or data depend on them. (#12, README)
+- 2026-12-01 – ~~Old-name identifiers (Simple Notes) stay wherever installs or data depend on them~~ – superseded by the Notit line (2026-12-10). (#12, README)

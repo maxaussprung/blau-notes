@@ -1,4 +1,4 @@
-// Blau Notes sync server: hosts the web app and syncs each user's notes over WebSockets.
+// Notit sync server: hosts the web app and syncs each user's notes over WebSockets.
 //
 //   node index.mjs                    start the server
 //   node index.mjs add-user <name>    create a user and print their access key
@@ -190,11 +190,11 @@ const IMAGE_PATH = /^\/images\/([^/]*)\/([^/]*)$/;
 // answers these paths with its web app). Any origin may ask (the desktop app, a dev server): the key travels in a
 // header, never in a cookie, so a foreign page has nothing to borrow.
 const IMAGE_HEADERS = {
-  'X-Blau-Images': '1',
+  'X-Notit-Images': '1',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, PUT, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-  'Access-Control-Expose-Headers': 'X-Blau-Images',
+  'Access-Control-Expose-Headers': 'X-Notit-Images',
   'Access-Control-Max-Age': '600',
   'X-Content-Type-Options': 'nosniff',
   'Cache-Control': 'no-store',
@@ -398,7 +398,7 @@ const wsServer = createWsServer(new WebSocketServer({ server, maxPayload: 32 * 1
 server.listen(PORT, () => {
   const all = loadUsers();
   const users = Object.keys(all).filter((n) => isActive(all[n]));
-  console.log(`Blau Notes server on :${server.address().port} · data ${DATA_DIR} · web ${WEB_DIR}`);
+  console.log(`Notit server on :${server.address().port} · data ${DATA_DIR} · web ${WEB_DIR}`);
   if (!users.length) console.log('No users yet. Create one with: node index.mjs add-user <name>');
   // Created before add-user refused such names: these users already share one set of notes.
   const shared = Object.keys(all).filter((n) => sharingTable(all, n).length);

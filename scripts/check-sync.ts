@@ -29,7 +29,7 @@ const status = () => [statusStore.getValue('status'), statusStore.getValue('deta
 const fetched: [string, string, string][] = [];
 g.fetch = async (url: string, init: RequestInit) => {
   fetched.push([String(init.method), url, String((init.headers as Record<string, string>).Authorization)]);
-  return new Response(null, { status: 200, headers: { 'X-Blau-Images': '1' } });
+  return new Response(null, { status: 200, headers: { 'X-Notit-Images': '1' } });
 };
 
 // ---------- the server address ----------

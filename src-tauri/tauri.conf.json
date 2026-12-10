@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "Blau Notes",
+  "productName": "Notit",
   "version": "../package.json",
-  "identifier": "com.maxaussprung.simplenotes",
+  "identifier": "com.maxaussprung.notit",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:8081",
@@ -11,7 +11,7 @@
   "app": {
     "windows": [
       {
-        "title": "Blau Notes",
+        "title": "Notit",
         "width": 1200,
         "height": 800,
         "minWidth": 420,
@@ -42,6 +42,9 @@
     "windows": {
       "wix": {
         "upgradeCode": "1668b0d9-6f87-594e-b835-bb0f87e64d83"
+      },
+      "nsis": {
+        "installerHooks": "./windows/installer-hooks.nsh"
       }
     }
   },

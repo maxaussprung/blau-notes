@@ -208,7 +208,7 @@ export default function SettingsScreen() {
 
         <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 32 }}>About</Text>
         <Text style={{ color: t.muted, fontSize: 14, marginTop: 4 }}>
-          {APP_NAME} {Constants.expoConfig?.version ?? ''} – small and colourful, like the Blaumeise it is named after.
+          {APP_NAME} {Constants.expoConfig?.version ?? ''} – Note + tit: small and colourful, like the blue tit.
           Only what you need to take notes.
         </Text>
         {/* Desktop app: the same check as the menu's Check for Updates… (Windows has no menu). The result shows in the update card. */}

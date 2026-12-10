@@ -1,11 +1,11 @@
 /**
- * Web + desktop: image files (src/data/imageRefs.ts) live in their own IndexedDB database, `blau-notes-images`,
+ * Web + desktop: image files (src/data/imageRefs.ts) live in their own IndexedDB database, `notit-images`,
  * outside the notes store: one object store `images` of Blobs, keyed by file name (`<sha256>.<ext>`). Files are
  * only ever added – the app never deletes one (see docs/hard-truths.md).
  */
 import type { ImageStore } from './imageStore';
 
-const DB_NAME = 'blau-notes-images';
+const DB_NAME = 'notit-images';
 const STORE = 'images';
 
 let opening: Promise<IDBDatabase> | null = null;
