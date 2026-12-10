@@ -6,7 +6,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import type { Backup } from '@/data/backup';
 import { APP_NAME } from '@/config';
 import { imageRef, parseImageRef, referencedImages, typeOfExtension } from '@/data/imageRefs';
-import { localStore } from '@/data/local';
+import { deviceStore } from '@/data/local';
 import { base64ToBytes, bytesToBase64 } from './base64';
 import { imageStore } from './imageStore.web';
 import { isDesktopApp } from './openUrl';
@@ -62,7 +62,7 @@ function download(data: Uint8Array, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-const desktopDir = () => String(localStore.getValue('backupDir') ?? '');
+const desktopDir = () => String(deviceStore.getValue('backupDir') ?? '');
 const join = (dir: string, name: string) => `${dir.replace(/[\\/]+$/, '')}/${name}`;
 
 // ---------- API (same shape as backupIO.ts) ----------
@@ -114,7 +114,7 @@ export async function prepareImport(b: Backup): Promise<Backup['tables']> {
 
 export function currentFolderLabel(): string {
   if (folderKind === 'desktop') return desktopDir();
-  if (folderKind === 'browser') return String(localStore.getValue('backupDirLabel') ?? '');
+  if (folderKind === 'browser') return String(deviceStore.getValue('backupDirLabel') ?? '');
   return '';
 }
 
@@ -140,7 +140,7 @@ export async function chooseFolder(): Promise<string | null> {
   if (folderKind === 'desktop') {
     const dir = await tauri().dialog.open({ directory: true, multiple: false, title: 'Choose a folder for daily backups' });
     if (!dir || Array.isArray(dir)) return null;
-    localStore.setValue('backupDir', String(dir));
+    deviceStore.setValue('backupDir', String(dir));
     return String(dir);
   }
   if (folderKind === 'browser') {
@@ -148,7 +148,7 @@ export async function chooseFolder(): Promise<string | null> {
       // The browser remembers the last folder per id.
       const handle = await (window as any).showDirectoryPicker({ id: 'notit-backups', mode: 'readwrite' });
       await setHandle(handle);
-      localStore.setValue('backupDirLabel', handle.name);
+      deviceStore.setValue('backupDirLabel', handle.name);
       return handle.name;
     } catch {
       return null; // cancelled
@@ -206,11 +206,12 @@ export async function saveSafetyBackup(data: Uint8Array, name: string): Promise<
 
 /**
  * No backup folder (or it can't be written): keep the copy made before a new version's first start in the app's
- * own storage (IndexedDB). Only the newest such copy is kept – it replaces the previous one.
+ * own storage (IndexedDB). Only the newest such copy is kept – it replaces the previous one; one per notebook (`key`:
+ * storageNames().preUpdateKey in src/data/notebooks.ts).
  */
-export async function keepPreUpdateCopy(data: Uint8Array): Promise<Result> {
+export async function keepPreUpdateCopy(data: Uint8Array, key = 'preUpdateCopy'): Promise<Result> {
   try {
-    await kvSet('preUpdateCopy', data);
+    await kvSet(key, data);
     return { ok: true, location: 'the app' };
   } catch (e: any) {
     return { ok: false, reason: e?.message ?? String(e) };
@@ -218,8 +219,8 @@ export async function keepPreUpdateCopy(data: Uint8Array): Promise<Result> {
 }
 
 /** The copy kept by keepPreUpdateCopy (zip bytes); null if there is none. */
-export async function readPreUpdateCopy(): Promise<Uint8Array | null> {
-  const v = await kvGet('preUpdateCopy').catch(() => undefined);
+export async function readPreUpdateCopy(key = 'preUpdateCopy'): Promise<Uint8Array | null> {
+  const v = await kvGet(key).catch(() => undefined);
   return v instanceof Uint8Array ? v : v instanceof ArrayBuffer ? new Uint8Array(v) : null;
 }
 

@@ -2,6 +2,36 @@
 
 How Notit is organised and what each feature does. Keys are listed in full in [shortcuts.md](shortcuts.md).
 
+## Notebooks
+
+- **Notebook** – a whole set of spaces: what the app held before there were notebooks. A device can have several
+  (e.g. personal and work); each keeps its own spaces, pages, Trash, primary space and sync settings. Nothing is
+  shared between them, and a link only points into the notebook it is in.
+- **Switcher** – at the top of the sidebar, above the spaces: the open notebook's name. It opens a dropdown that
+  hangs from it (over the sidebar, nothing below moves) listing the notebooks of this device, the open one ticked,
+  each with Rename and Delete – and on the desktop app "Open in new window" – plus "New notebook…". Esc or a
+  press outside closes it.
+- **Switching** – picking another notebook loads the app again in it, in the same window or tab; a reload stays
+  in it, and the next start opens the one opened last on this device.
+- **New notebook…** asks for a name (needed, at most 60 characters, not one that's already taken) and opens it with
+  one empty space named after it – no welcome tour.
+- **Desktop app: a window per notebook** – "Open in new window" opens the notebook in its own window titled with its
+  name (or brings that window to the front). Every window has its own notes in memory, undo and saving; the menu acts
+  on the window in front.
+- **Delete** – asks first, naming how many pages go ("“Work” and all its 12 pages will be deleted from this
+  device…"), then saves a backup of that notebook (into the backup folder, else as a download / a file you pick on
+  the desktop) and only then deletes it from the device. If the backup can't be saved, nothing is deleted. The last
+  notebook can't be deleted. Another window showing it opens another notebook.
+- **Storage stays inside the app** – no folder to choose: the browser's / desktop app's IndexedDB, SQLite on the
+  phone. The first notebook, "My notes", is the storage the app always had (nothing moved); every other notebook has
+  its own databases (`notit-nb-<id>`). Settings → Danger zone → "Where your notes are stored" shows the open
+  notebook's location (desktop: the app's data folder with "Show in Finder / Explorer"), only for developers.
+- **Per notebook:** notes, sync settings, the primary space, the sidebar's tree, the copy kept before an update.
+  **Per device:** the list of notebooks, the theme, the sidebar width, backup on/off and the backup folder.
+- **Web app warning** – the web app (not the desktop or phone app) says calmly in Settings, and once in the sidebar
+  until dismissed: "Your notes are only stored in this browser. Clearing browser data – or, in Safari, not opening
+  Notit for 7 days – deletes them. Turn on sync or make backups."
+
 ## Spaces and pages
 
 - **Space** – a workspace. Each space *is* a root page (the space's name is the root page's title).
@@ -124,17 +154,23 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
 - Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder (iOS: Files app →
   Notit → Backups, on by default; desktop/Chromium: switch it on, then choose a folder). The setting reads "Back
   up automatically every morning (keeps all backups)".
-- Automatic backups are never deleted by the app: one file per day, all kept (`notit-auto-<date>-<time>.zip`).
+- Backup file names carry the notebook's name (`notit-<notebook>-auto-<date>-<time>.zip`, e.g.
+  `notit-My-notes-auto-…`). The daily backup and "Back up now" save every notebook of the device, one file each
+  (another notebook without blocks, or one that can't be read, is left out); Export and Import are for the open
+  notebook. Backup on/off and the folder are per device.
+- Automatic backups are never deleted by the app: one file per day and notebook, all kept.
   Clearing out old ones is up to the user (see [hard-truths.md](hard-truths.md)).
 - The first backup of a day is made at the first check on a new calendar day (local time, from midnight): a few
   seconds after start, whenever the window or tab is shown again and once an hour, so an app left open for days
   still backs up once a day.
 - Before a new app version first starts, the app backs up the notes as they were – always, no setting. Into the
-  backup folder when there is one (`notit-before-<version>-<date>-<time>.zip`; iOS always), otherwise
+  backup folder when there is one (`notit-<notebook>-before-<version>-<date>-<time>.zip`; iOS always), otherwise
   (desktop/browser without a folder, or the browser hasn't given its OK yet) as a copy in the app's own storage:
   only the newest such copy is kept, and Settings → Backups shows "Restore the copy from before the update…"
   (opens the normal Merge / Replace choice) while there is one. A first install makes none.
 - "Backup due" (Settings row in the sidebar) only shows while daily backups are switched on.
+- Each notebook makes this copy the first time it is opened in the new version (the others aren't touched until
+  then); the copy kept in the app is per notebook.
 - A backup is a `.zip` holding one `notit-backup.json` (the same JSON format as before); older plain `.json`
   backups still import.
 - A backup carries the image files the notes use (the original bytes), and importing it brings them back – only

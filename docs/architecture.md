@@ -8,7 +8,8 @@
 - `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks`,
   `tableRows` / `tableCols` / `tableCells` (table blocks' content, merged per cell – `src/data/tables.ts`) (plus
   legacy `feedback` rows from older versions, listed in the Feedback dialog until sent to GitHub or removed).
-- `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web.
+- `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web; one set of databases per notebook
+  (below).
 - `src/data/model.ts` – all data operations (create, move, trash, restore, …). `repairTree()` restores the tree
   invariants after merges (sync, backup import): orphaned sub-pages get a new owner block, nothing is dropped.
 - Organising pages: `movePage()` in `model.ts` moves a page's owner `page` block into another page (before / after a
@@ -37,11 +38,51 @@
   language label and dropdown). Unfocused code is coloured on every platform; while editing on web a coloured mirror
   sits under the field's transparent text (native edits plain) – `npm run test:code`.
 
+## Notebooks
+
+- A notebook is one MergeableStore's worth of notes (everything above) with its own storage inside the app. A page
+  (window, tab) shows exactly one: `store`, `localStore`, the undo history and the persister belong to it.
+  Switching saves and loads the page again (`reloadInto()` in `src/lib/notebookWindows.ts`; native, parked: the
+  layout resets the stores and loads again in place).
+- `src/data/notebooks.ts` – the list (`notebooks` table of `deviceStore`: `{ name, createdAt, order }`), names
+  (checked: needed, ≤ 60 characters, unique ignoring case), which one a window opens (`chooseNotebook()`: the one in
+  the address `/?notebook=<id>`, the one this window showed before a reload – sessionStorage – the one opened last
+  on this device, the first) and `storageNames()`: "My notes" (id `main`) keeps IndexedDB `notit` / `notit-local`,
+  the journal prefix `notit-unsaved:` and SQLite `notit.db`, so nothing moved; another notebook gets
+  `notit-nb-<id>` / `notit-nb-<id>-local` / `notit-nb-<id>-unsaved:` / `notit-nb-<id>.db`. The prefixes never
+  overlap, so a journal is only replayed into its own notebook.
+- `deviceStore` (`src/data/local.ts`, IndexedDB `notit-notebooks`; native: table `device` in `notit.db`) holds the
+  list and what belongs to the device: the notebook opened last, the sidebar width, backup on/off, the backup folder,
+  the last backup, "backup due", the dismissed web hint. It is loaded first (`startDevicePersistence()`), then the
+  notebook. The first start with notebooks makes the existing notes "My notes" (`ensureRegistry()`) and copies the
+  device values that used to live in `notit-local` over once (`adoptDeviceValues()`; values the device already has
+  win). `localStore` stays per notebook: sync settings, `pristine` / `seedSpaceId`, `lastVersion`, the pre-update copy.
+  Several windows share `deviceStore`, so it is a MergeableStore and each window merges what the others saved
+  (once a second and right before each of its own saves) – TinyBase's own loading would replace the store, and a
+  window saving just before it saw another's new notebook would drop it.
+- Image files stay in one store for all notebooks (`notit-images`): they are named by their content, so a file is
+  the same whichever notebook refers to it, and nothing is ever deleted (see Images).
+- `src/data/notebookActions.ts` – switch, "New notebook…" (adds it and opens it; `seedFirstRun()` gives a new
+  notebook one empty space named after it instead of the welcome space), delete: a backup of the notebook first
+  (`saveSafetyBackup`, `notit-<name>-before-delete-….zip`) – nothing is deleted if it fails – then off the list,
+  other windows get `LEAVE_WAIT_MS` to notice (`watchOpenNotebookRemoved()`: they stop saving and open another),
+  then its databases and journals go (`removeNotebookStorage()`). Never the last one.
+- Backups of every notebook: `backUpNow()` (daily and "Back up now") writes the open notebook from memory and reads
+  each other one once from its storage (`readNotebookTables()`), one file per notebook named after it.
+- Desktop windows (`src/lib/notebookWindows.ts`): "Open in new window" makes a `WebviewWindow` labelled `nb-<id>`
+  at `/?notebook=<id>`, titled with the notebook's name (or focuses it); every window sets its title to its
+  notebook. `src-tauri/capabilities/default.json` allows windows `main` and `nb-*`; the native menu is sent to the
+  focused window only (`src-tauri/src/lib.rs`), and `onMenuAction()` listens to its own window.
+- UI: `src/ui/NotebookSwitcher.tsx` (top of the sidebar), `src/ui/PromptDialog.tsx` (name), `src/ui/StorageSection.tsx`
+  (Settings → Danger zone), `src/ui/WebStorageNotice.tsx` (web app only). Checks: `npm run test:notebooks`
+  (`scripts/check-notebooks.ts`, on the real IndexedDB persister over a fake IndexedDB) and `e2e/notebooks.spec.ts`.
+
 ## Sync
 
 - `server/` – self-hosted sync server (Node, TinyBase WsServer + SQLite). One isolated store per user, access keys,
   serves the web build. Deploy with Docker + Caddy: see [deploy.md](deploy.md).
-- `src/data/sync.ts` – client side of sync; settings live in a device-local store (`src/data/local.ts`). After
+- `src/data/sync.ts` – client side of sync; settings live in the open notebook's device-local store
+  (`src/data/local.ts`), so each notebook syncs on its own. After
   each (re)connect it exchanges everything (load, then save); if that fails the status turns offline ("Can't reach
   … – retrying") and it reconnects, so it never stays on "Syncing…".
 - First run (`src/data/firstRun.ts`, `npm run test:firstrun`): a new device seeds a welcome space and is `pristine`
@@ -100,8 +141,8 @@
 - Unsaved-edits journal (web and desktop, `persist.web.ts`, `npm run test:persist`): a save to IndexedDB is
   asynchronous and edits made during it wait for the next one, which can't start once the page is going away
   (reload, tab closed, phone killing the page). So every edit made in this session is also written synchronously
-  to localStorage (`notit-unsaved:<session>`) and dropped once a finished save includes it. The next start
-  merges any journal left behind into the loaded notes (by each cell's stamp, so it never overrides anything newer),
+  to localStorage (`notit-unsaved:<session>`; another notebook: `notit-nb-<id>-unsaved:<session>`) and dropped once
+  a finished save includes it. The next start of that notebook merges any journal left behind into the loaded notes (by each cell's stamp, so it never overrides anything newer),
   saves, and removes it. The native SQLite persister has no journal (phone app parked).
 
 - Backup before an update (`startPreUpdateBackup()` in `src/data/backup.ts`, `npm run test:preupdate`): right after
@@ -109,8 +150,9 @@
   (`expo-constants`, set from the release tag) with `lastVersion` in the device-local store. If they differ (or
   nothing is recorded but there are notes: installs from before this existed), it snapshots the tables at once and
   zips/writes them a second later, so the app shows without waiting. Folder ready → a file in the backup folder;
-  otherwise `keepPreUpdateCopy()` puts the zip into IndexedDB (`notit-handles`, key `preUpdateCopy`, replacing
-  the previous one; `preUpdateCopyAt` / `preUpdateCopyVersion` in the local store drive the Settings row).
+  otherwise `keepPreUpdateCopy()` puts the zip into IndexedDB (`notit-handles`, key `preUpdateCopy` – another
+  notebook: `preUpdateCopy:<id>` – replacing the previous one; `preUpdateCopyAt` / `preUpdateCopyVersion` in the
+  notebook's local store drive the Settings row). Each notebook does this when it is first opened in a new version.
   `lastVersion` is written only after that succeeded; a failure is logged and the next start tries again.
 
 ## Old data

@@ -5,7 +5,10 @@ import { useValue } from 'tinybase/ui-react';
 import { APP_NAME } from '@/config';
 import { LOCAL, localStore, STATUS } from '@/data/local';
 import { normalizeServer, USER_NAME } from '@/data/sync';
+import { currentNotebookName } from '@/data/notebooks';
 import { BackupSection } from '@/ui/BackupSection';
+import { StorageSection } from '@/ui/StorageSection';
+import { WebStorageNotice } from '@/ui/WebStorageNotice';
 import { Header } from '@/ui/Header';
 import { isDesktopApp } from '@/lib/openUrl';
 import { comboText } from '@/lib/shortcuts';
@@ -102,11 +105,13 @@ export default function SettingsScreen() {
       <Header title="Settings" />
       <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60, maxWidth: 560, width: '100%', alignSelf: 'center' }}>
         <Text style={{ color: t.text, fontSize: 30, fontWeight: '700' }}>Settings</Text>
+        <WebStorageNotice />
 
         <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 24 }}>Sync</Text>
         <Text style={{ color: t.muted, fontSize: 14, marginTop: 4 }}>
           Connect to your notes server to keep this device in sync with your others. Everything keeps working
-          offline; changes are exchanged whenever the server is reachable.
+          offline; changes are exchanged whenever the server is reachable. Set up for this notebook, “
+          {currentNotebookName()}”: each notebook syncs on its own.
         </Text>
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 }}>
@@ -217,6 +222,8 @@ export default function SettingsScreen() {
             <Button label="Check for updates" onPress={() => void checkForUpdate(true)} />
           </View>
         )}
+
+        <StorageSection />
       </ScrollView>
     </View>
   );

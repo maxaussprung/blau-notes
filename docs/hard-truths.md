@@ -21,6 +21,11 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Not tested
 
+- **2026-12-10 – A window per notebook has never opened in the real desktop app.** "Open in new window", the
+  window title, the menu going to the window in front and "Show in Finder / Explorer" are checked against a stubbed
+  Tauri API in Chromium and with `cargo check`, not in a running Tauri build (WebKit / WebView2). *Changes when:*
+  Max tries it in a build, or the desktop window joins the automatic tests.
+
 - **2026-12-07 – Image files in the desktop window's storage are only tested in Chromium.** The new image store
   keeps Blobs in IndexedDB; the browser tests prove it in Chromium, but the installed desktop app uses the system
   web view (WebKit on macOS and Linux, WebView2 on Windows). Image sync between the desktop app and a server on
@@ -65,6 +70,11 @@ true, strike it through and say what replaced it – don't delete it.
   someone pays for Apple and Windows signing certificates.
 
 ## Known flaws we live with
+
+- **2026-12-10 – With several windows open, a day's automatic backup can be written twice.** Each window checks
+  whether today's backup is due; they share that answer only through the device's storage, which another window
+  sees about a second later. Two windows checking at the same moment both write it – an extra file, never a missing
+  one. *Changes when:* the extra files bother someone (a lock across windows would fix it).
 
 - **2026-12-10 – The rename to Notit moved the storage: the first start after it is empty on every device.** Max
   wanted every name and identifier to be Notit and explicitly no data migration. The desktop app's data folder

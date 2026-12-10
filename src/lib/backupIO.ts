@@ -84,10 +84,10 @@ export function currentFolderLabel() {
 }
 
 /** Not needed here: the Backups folder is always there, so the copy before an update goes into it. */
-export async function keepPreUpdateCopy(_data: Uint8Array): Promise<Result> {
+export async function keepPreUpdateCopy(_data: Uint8Array, _key?: string): Promise<Result> {
   return { ok: false, reason: 'no app storage for copies on this platform' };
 }
-export async function readPreUpdateCopy(): Promise<Uint8Array | null> {
+export async function readPreUpdateCopy(_key?: string): Promise<Uint8Array | null> {
   return null;
 }
 

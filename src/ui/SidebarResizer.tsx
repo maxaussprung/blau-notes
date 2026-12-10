@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { useValue } from 'tinybase/ui-react';
-import { LOCAL, localStore } from '@/data/local';
+import { DEVICE, deviceStore } from '@/data/local';
 import { clampSidebarWidth, keyedSidebarWidth, maxSidebarWidth, SIDEBAR_MIN } from '@/lib/sidebarWidth';
 import { useTheme } from './theme';
 
@@ -12,7 +12,7 @@ const KEY = 'sidebarWidth';
  * on this device, else the default – clamped to the window.
  */
 export function useSidebarWidth(windowWidth: number) {
-  const stored = useValue(KEY, LOCAL);
+  const stored = useValue(KEY, DEVICE);
   const [dragging, setDragging] = useState<number | null>(null);
   return { width: clampSidebarWidth(dragging ?? stored, windowWidth), setDragging };
 }
@@ -65,10 +65,10 @@ export function SidebarResizer({
       start = null;
       document.body.style.userSelect = '';
       setActive(false);
-      if (moved) localStore.setValue(KEY, last);
+      if (moved) deviceStore.setValue(KEY, last);
       setDragging(null);
     };
-    const onDouble = () => localStore.delValue(KEY);
+    const onDouble = () => deviceStore.delValue(KEY);
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onMove);
     el.addEventListener('pointerup', onUp);
@@ -104,7 +104,7 @@ export function SidebarResizer({
         const next = keyedSidebarWidth(width, e.nativeEvent?.key ?? e.key, !!(e.nativeEvent?.shiftKey ?? e.shiftKey), windowWidth);
         if (next === undefined) return;
         e.preventDefault();
-        localStore.setValue(KEY, next);
+        deviceStore.setValue(KEY, next);
       }}
       style={{
         position: 'absolute',

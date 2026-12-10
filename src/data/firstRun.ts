@@ -7,13 +7,19 @@
  * don't count. Changes merged in by sync must not clear it, or the first sync couldn't tell an untouched welcome
  * space from one the person already wrote in.
  */
-import { liveSpaceIds, seedIfEmpty, trashSpace } from './model';
+import { createSpace, liveSpaceIds, seedIfEmpty, trashSpace } from './model';
 import { localStore } from './local';
+import { currentNotebookId, currentNotebookName, FIRST_NOTEBOOK_ID } from './notebooks';
 import { isHousekeeping, localCells, store } from './store';
 
-/** Seeds the welcome space if there is no data yet and remembers it as untouched. */
-export function seedFirstRun(): string | undefined {
-  const seeded = seedIfEmpty();
+/**
+ * Seeds a notebook that has no data yet and remembers the seed as untouched: "My notes" gets the welcome space; a
+ * notebook made with "New notebook…" one empty space named after it (no welcome tour).
+ */
+export function seedFirstRun(notebookId = currentNotebookId(), name = currentNotebookName()): string | undefined {
+  let seeded: string | undefined;
+  if (notebookId === FIRST_NOTEBOOK_ID) seeded = seedIfEmpty();
+  else if (store.getRowCount('spaces') === 0) seeded = createSpace(name).spaceId;
   if (seeded) localStore.setValues({ ...localStore.getValues(), pristine: true, seedSpaceId: seeded });
   return seeded;
 }

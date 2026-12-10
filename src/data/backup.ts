@@ -10,8 +10,9 @@
 import * as io from '@/lib/backupIO';
 import { readBackupFile, zipBackup } from '@/lib/backupZip';
 import { isDateKey } from '@/lib/dueDate';
-import { localStore } from './local';
+import { deviceStore, localStore } from './local';
 import { BlockType, MAX_INDENT, repairTree } from './model';
+import { currentNotebookId, currentNotebookName, fileLabel, listNotebooks, notebookStorage, storageNames } from './notebooks';
 import { store } from './store';
 
 const BACKUP_FORMAT = 1;
@@ -51,14 +52,22 @@ export type BackupSummary = {
 const pad = (n: number) => String(n).padStart(2, '0');
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-/** `before-<version>`: the copy made before a new app version's first start (see startPreUpdateBackup). */
-export function backupFileName(kind: 'auto' | 'manual' | 'before-import' | `before-${string}`, d = new Date()) {
-  return `notit-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
+/**
+ * `notit-<notebook>-<kind>-<date>-<time>.zip`, e.g. `notit-My-notes-auto-2026-12-07-081500.zip`.
+ * `before-<version>`: the copy made before a new app version's first start (see startPreUpdateBackup);
+ * `before-delete`: the copy made before a notebook is deleted (src/data/notebookActions.ts).
+ */
+export function backupFileName(kind: 'auto' | 'manual' | 'before-import' | 'before-delete' | `before-${string}`, d = new Date(), notebook = currentNotebookName()) {
+  return `notit-${fileLabel(notebook)}-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
 }
 
 /** A copy of the notes as they are right now (synchronous: nothing can change them in between). */
 function snapshotTables(): Backup['tables'] {
-  const all = store.getTables() as Record<string, Rows>;
+  return pickTables(store.getTables() as Record<string, Rows>);
+}
+
+/** The backed-up tables out of a notebook's tables. */
+export function pickTables(all: Record<string, Rows>): Backup['tables'] {
   const tables: Backup['tables'] = {};
   for (const t of TABLES) tables[t] = all[t] ?? {};
   return tables;
@@ -254,8 +263,8 @@ export async function exportBackup() {
 }
 
 function recordBackup(location: string) {
-  localStore.setValues({
-    ...localStore.getValues(),
+  deviceStore.setValues({
+    ...deviceStore.getValues(),
     lastBackupAt: Date.now(),
     lastBackupLocation: location,
     lastAutoDay: dayKey(),
@@ -263,12 +272,25 @@ function recordBackup(location: string) {
   });
 }
 
-/** Write a backup into the backup folder now. Automatic backups are all kept: the app never deletes one. */
+/**
+ * Write a backup of every notebook into the backup folder now, one file each, named after the notebook. Automatic
+ * backups are all kept: the app never deletes one. The open notebook is always written; another one is left out
+ * when it holds no blocks or can't be read.
+ */
 export async function backUpNow(): Promise<{ ok: true; location: string } | { ok: false; reason: string }> {
-  const b = await createBackup();
-  const res = await io.writeToBackupFolder(zipBackup(JSON.stringify(b)), backupFileName('auto'));
+  const d = new Date();
+  let res: { ok: true; location: string } | { ok: false; reason: string } = { ok: false, reason: 'nothing to back up' };
+  for (const nb of listNotebooks().length ? listNotebooks() : [{ id: currentNotebookId(), name: currentNotebookName() }]) {
+    const open = nb.id === currentNotebookId();
+    const saved = open ? null : await notebookStorage().read(nb.id).catch(() => null);
+    const tables = open ? snapshotTables() : saved && pickTables(saved);
+    if (!tables || (!open && !Object.keys(tables.blocks ?? {}).length)) continue;
+    const b = await createBackup(tables);
+    res = await io.writeToBackupFolder(zipBackup(JSON.stringify(b)), backupFileName('auto', d, nb.name));
+    if (!res.ok) break;
+  }
   if (res.ok) recordBackup(res.location);
-  else localStore.setValue('backupDue', true);
+  else deviceStore.setValue('backupDue', true);
   return res;
 }
 
@@ -278,7 +300,7 @@ export async function backUpNow(): Promise<{ ok: true; location: string } | { ok
  * on phones the app's own Backups folder is always there, so they're on unless switched off.
  * Pass the stored `autoBackup` value (e.g. from useValue) to use it in a component.
  */
-export function autoBackupOn(value: unknown = localStore.getValue('autoBackup')): boolean {
+export function autoBackupOn(value: unknown = deviceStore.getValue('autoBackup')): boolean {
   if (io.folderKind === 'none') return false;
   return value === undefined ? io.folderKind === 'fixed' : value === true;
 }
@@ -296,15 +318,15 @@ export function runDailyBackup(): Promise<void> {
 
 async function dailyBackup() {
   if (!autoBackupOn()) return;
-  if (localStore.getValue('lastAutoDay') === dayKey()) return;
+  if (deviceStore.getValue('lastAutoDay') === dayKey()) return;
   if (store.getRowCount('blocks') === 0) return;
   if (!(await io.backupFolderReady())) {
-    localStore.setValue('backupDue', true);
+    deviceStore.setValue('backupDue', true);
     return;
   }
   await backUpNow().catch((e) => {
     console.warn('Daily backup failed', e);
-    localStore.setValue('backupDue', true);
+    deviceStore.setValue('backupDue', true);
   });
 }
 
@@ -347,10 +369,11 @@ export function startPreUpdateBackup(version: string, delayMs = 1000): Promise<v
       ? await io.writeToBackupFolder(data, name).catch((e) => ({ ok: false as const, reason: String(e) }))
       : null;
     if (inFolder?.ok) {
-      localStore.setValues({ ...localStore.getValues(), lastBackupAt: Date.now(), lastBackupLocation: inFolder.location, lastVersion: version });
+      deviceStore.setValues({ ...deviceStore.getValues(), lastBackupAt: Date.now(), lastBackupLocation: inFolder.location });
+      localStore.setValue('lastVersion', version);
       return;
     }
-    const kept = await io.keepPreUpdateCopy(data);
+    const kept = await io.keepPreUpdateCopy(data, storageNames(currentNotebookId()).preUpdateKey);
     if (!kept.ok) throw new Error(`Could not keep a copy of the notes before version ${version}: ${inFolder?.reason ?? kept.reason}`);
     localStore.setValues({ ...localStore.getValues(), preUpdateCopyAt: Date.now(), preUpdateCopyVersion: version, lastVersion: version });
   })().finally(() => {
@@ -361,7 +384,7 @@ export function startPreUpdateBackup(version: string, delayMs = 1000): Promise<v
 
 /** The copy kept in the app's own storage before the last update, as backup JSON text; null if there is none. */
 export async function readPreUpdateCopy(): Promise<string | null> {
-  const bytes = await io.readPreUpdateCopy();
+  const bytes = await io.readPreUpdateCopy(storageNames(currentNotebookId()).preUpdateKey);
   return bytes ? readBackupFile(bytes) : null;
 }
 

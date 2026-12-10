@@ -104,7 +104,8 @@ read under the old names are **backups** – files marked `simple-notes` (or `bl
 notes from before the rename come back. The sync server's storage (`data/notes.db`, `users.json`, `images/`) did not
 change, so notes also come back through sync.
 
-Where the desktop app keeps its notes (the web view's IndexedDB) and settings:
+Where the desktop app keeps its notes (the web view's IndexedDB – one set of databases per notebook, see
+[architecture.md](architecture.md#notebooks); Settings → Danger zone shows the folder) and settings:
 
 - **macOS:** `~/Library/WebKit/com.maxaussprung.notit/` (notes) and
   `~/Library/Application Support/com.maxaussprung.notit/` (remembered backup folder access).

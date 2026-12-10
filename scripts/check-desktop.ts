@@ -35,6 +35,16 @@ g.window = {
         return () => void log.push(`unlisten ${name}`);
       },
     },
+    // The menu goes to the window in front only (src-tauri/src/lib.rs): each window listens to its own events.
+    window: {
+      getCurrentWindow: () => ({
+        label: 'main',
+        listen: async (name: string, h: (e: { payload: unknown }) => void) => {
+          menuListeners[`window:${name}`] = h;
+          return () => void log.push(`unlisten window:${name}`);
+        },
+      }),
+    },
     core: { invoke: (cmd: string) => (invokeAnswer[cmd] ?? (async () => null))() },
     app: { getVersion: async () => '0.1.40' },
   },
@@ -94,27 +104,27 @@ eq('context menu: kept while text is selected anywhere', contextMenu(el(false)),
 g.__selectionCollapsed = true;
 eq('context menu: no target → hidden', contextMenu(null), true);
 
-menuListeners.menu({ payload: 'undo' });
+menuListeners['window:menu']({ payload: 'undo' });
 eq('Edit → Undo with no editor open: the field’s own undo', log.splice(0), ['execCommand undo']);
 const history: string[] = [];
 const release = D.setHistoryMenuHandler((d) => void history.push(d));
-menuListeners.menu({ payload: 'redo' });
-menuListeners.menu({ payload: 'settings' }); // not an edit action
+menuListeners['window:menu']({ payload: 'redo' });
+menuListeners['window:menu']({ payload: 'settings' }); // not an edit action
 eq('Edit → Redo with the editor open: the editor’s history', [history, log.splice(0)], [['redo'], []]);
 const other = D.setHistoryMenuHandler(() => void history.push('other'));
 release(); // an old release doesn't remove the newer handler
-menuListeners.menu({ payload: 'undo' });
+menuListeners['window:menu']({ payload: 'undo' });
 eq('history handler: a stale release keeps the current one', history.at(-1), 'other');
 other();
-menuListeners.menu({ payload: 'undo' });
+menuListeners['window:menu']({ payload: 'undo' });
 eq('history handler: released → back to the field', log.splice(0), ['execCommand undo']);
 
 const actions: string[] = [];
 const stopMenu = D.onMenuAction((a) => void actions.push(a));
-menuListeners.menu({ payload: 'new-page' });
+menuListeners['window:menu']({ payload: 'new-page' });
 stopMenu();
 await tick();
-eq('menu actions: delivered, and unlistened on stop', [actions, log.splice(0)], [['new-page'], ['unlisten menu']]);
+eq('menu actions: delivered, and unlistened on stop', [actions, log.splice(0)], [['new-page'], ['unlisten window:menu']]);
 
 // ---------- updates ----------
 

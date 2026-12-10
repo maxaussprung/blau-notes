@@ -61,6 +61,15 @@ const L = {
     ['path', { d: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z' }],
     ['path', { d: 'M14 2v5a1 1 0 0 0 1 1h5' }],
   ],
+  notebook: [
+    ['path', { d: 'M2 6h4' }], ['path', { d: 'M2 10h4' }], ['path', { d: 'M2 14h4' }], ['path', { d: 'M2 18h4' }],
+    ['rect', { width: '16', height: '20', x: '4', y: '2', rx: '2' }], ['path', { d: 'M16 2v20' }],
+  ],
+  pencil: [
+    ['path', { d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z' }],
+    ['path', { d: 'm15 5 4 4' }],
+  ],
+  appWindow: [['rect', { x: '2', y: '4', width: '20', height: '16', rx: '2' }], ['path', { d: 'M10 4v4' }], ['path', { d: 'M2 8h20' }], ['path', { d: 'M6 4v4' }]],
   house: [
     ['path', { d: 'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8' }],
     ['path', { d: 'M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' }],
@@ -193,6 +202,12 @@ export const ReorderIcon = icon(L.arrowUpDown, 'ReorderIcon');
 export const PageIcon = icon(L.file, 'PageIcon');
 /** A house: the space's root page. */
 export const HomeIcon = icon(L.house, 'HomeIcon');
+/** A notebook: a whole set of spaces (the switcher at the top of the sidebar). */
+export const NotebookIcon = icon(L.notebook, 'NotebookIcon');
+/** A pencil: rename. */
+export const RenameIcon = icon(L.pencil, 'RenameIcon');
+/** A window: open in a new window (desktop app). */
+export const WindowIcon = icon(L.appWindow, 'WindowIcon');
 
 /**
  * A star: the primary space (space switcher). Outline in `color`; `fill` fills the same shape (the primary one),

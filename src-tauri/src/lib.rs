@@ -1,5 +1,5 @@
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use std::sync::Mutex;
 use tauri::State;
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -189,7 +189,15 @@ pub fn run() {
     .on_menu_event(|app, event| {
       let id = event.id().as_ref();
       if APP_ACTIONS.contains(&id) {
-        let _ = app.emit("menu", id);
+        // Each notebook can have its own window: only the one in front acts on the menu (src/lib/desktop.ts
+        // listens to its own window's events). No window in front (macOS, all minimised): the first one.
+        let front = app
+          .webview_windows()
+          .into_iter()
+          .find(|(_, w)| w.is_focused().unwrap_or(false))
+          .map(|(label, _)| label)
+          .unwrap_or_else(|| "main".to_string());
+        let _ = app.emit_to(front.as_str(), "menu", id);
       }
     })
     .setup(|app| {

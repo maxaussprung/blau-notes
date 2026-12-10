@@ -80,7 +80,7 @@ const handle = {
 
 g.__backupIO = await import('../src/lib/backupIO.web.ts');
 const B = await import('../src/data/backup.ts');
-const { localStore } = await import('../src/data/local.ts');
+const { deviceStore, localStore } = await import('../src/data/local.ts');
 const { store } = await import('../src/data/store.ts');
 const M = await import('../src/data/model.ts');
 const { readBackupFile } = await import('../src/lib/backupZip.ts');
@@ -147,16 +147,16 @@ eq('the next start tries again and succeeds', [localStore.getValue('lastVersion'
 
 // ---------- with a backup folder: the copy is a file there, next to the others, nothing deleted ----------
 kv.set('backupDir', handle);
-localStore.setValue('backupDirLabel', 'Backups');
-folder.set('notit-auto-2026-12-01-080000.zip', new Uint8Array([1, 2, 3]));
+deviceStore.setValue('backupDirLabel', 'Backups');
+folder.set('notit-My-notes-auto-2026-12-01-080000.zip', new Uint8Array([1, 2, 3]));
 const copyAt = localStore.getValue('preUpdateCopyAt');
 await B.startPreUpdateBackup('0.2.0', 0);
 const names = [...folder.keys()].sort();
-eq('folder: a file named after the version, the old file untouched', [names.length, /^notit-before-0\.2\.0-\d{4}-\d\d-\d\d-\d{6}\.zip$/.test(names[1]), [...folder.get(names[0])!]], [2, true, [1, 2, 3]]);
+eq('folder: a file named after the version, the old file untouched', [names.length, /^notit-My-notes-before-0\.2\.0-\d{4}-\d\d-\d\d-\d{6}\.zip$/.test(names[1]), [...folder.get(names[0])!]], [2, true, [1, 2, 3]]);
 eq('folder: the file is a normal backup', B.parseBackup(readBackupFile(folder.get(names[1])!)).ok, true);
-eq('folder: counts as the last backup', [localStore.getValue('lastBackupLocation'), localStore.getValue('lastVersion')], ['Backups', '0.2.0']);
+eq('folder: counts as the last backup', [deviceStore.getValue('lastBackupLocation'), localStore.getValue('lastVersion')], ['Backups', '0.2.0']);
 eq('folder: the copy in the app is left as it was', localStore.getValue('preUpdateCopyAt'), copyAt);
-eq('a version with odd characters makes a safe file name', B.backupFileName(`before-${'1.0.0+build/7'.replace(/[^\w.-]/g, '-')}`, new Date(2026, 11, 7, 8, 15)), 'notit-before-1.0.0-build-7-2026-12-07-081500.zip');
+eq('a version with odd characters makes a safe file name', B.backupFileName(`before-${'1.0.0+build/7'.replace(/[^\w.-]/g, '-')}`, new Date(2026, 11, 7, 8, 15)), 'notit-My-notes-before-1.0.0-build-7-2026-12-07-081500.zip');
 
 // ---------- an install from before versions were recorded ----------
 localStore.delValue('lastVersion');

@@ -2,7 +2,7 @@ import { router, usePathname } from 'expo-router';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
 import { useCell, useRowIds, useSliceRowIds, useTable, useValue } from 'tinybase/ui-react';
-import { STATUS } from '@/data/local';
+import { DEVICE, STATUS } from '@/data/local';
 import { autoBackupOn } from '@/data/backup';
 import { SyncDot, SYNC_LABEL } from './SyncStatus';
 import { childPages, createSpace, isPageAlive, liveSpaceIds, movePage, pagePath, primarySpaceId, setPrimarySpace, setSpaceColor, trashSpace } from '@/data/model';
@@ -13,6 +13,8 @@ import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from '
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
 import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, PageIcon, PlusIcon, SettingsIcon, StarIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
+import { NotebookSwitcher } from './NotebookSwitcher';
+import { WebStorageHint } from './WebStorageNotice';
 import { useTheme } from './theme';
 import { movedMessage, parentOf, TreeDragOverlay, usePageTreeDrag, useTreeDrag } from './pageTreeDrag';
 
@@ -420,6 +422,8 @@ export function Sidebar() {
     <View role="navigation" aria-label="Sidebar" style={{ flex: 1, backgroundColor: t.sidebar }} {...webData(chrome)}>
       {/* macOS desktop app: room for the traffic lights, and a handle to drag the window. */}
       {isMacDesktopApp && <View style={{ height: TITLE_BAR_HEIGHT }} {...webData(dragRegion)} />}
+      {/* Above the spaces: which notebook this is; its dropdown floats over the list below. */}
+      <NotebookSwitcher />
       <ScrollView {...treeDrag.scrollProps} contentContainerStyle={{ padding: 8, paddingBottom: 24 }}>
         <SpaceSwitcher close={close} />
 
@@ -440,6 +444,7 @@ export function Sidebar() {
           {treeDrag.announcement}
         </Text>
       </ScrollView>
+      <WebStorageHint />
       <View style={{ borderTopWidth: 1, borderTopColor: t.border, padding: 8 }}>
         <Row active={path === '/trash'} aria-current={path === '/trash' ? 'page' : undefined} onPress={() => go('/trash', close)}>
           <TrashIcon size={icon} color={t.muted} />
@@ -475,8 +480,8 @@ export function Sidebar() {
 function BackupDueBadge() {
   const t = useTheme();
   // Only a warning for someone who switched daily backups on (and e.g. hasn't chosen the folder yet).
-  const dueValue = useValue('backupDue', 'local');
-  const autoValue = useValue('autoBackup', 'local');
+  const dueValue = useValue('backupDue', DEVICE);
+  const autoValue = useValue('autoBackup', DEVICE);
   const due = !!dueValue && autoBackupOn(autoValue);
   return due ? <Text style={{ color: t.warning, fontSize: 12 }}>Backup due</Text> : null;
 }

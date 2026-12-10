@@ -79,7 +79,7 @@ if (platform === 'browser') {
 
 const io = platform === 'native' ? await import('../src/lib/backupIO.ts') : await import('../src/lib/backupIO.web.ts');
 const { backupFileName } = await import('../src/data/backup.ts');
-if (platform === 'desktop') (await import('../src/data/local.ts')).localStore.setValue('backupDir', '/Users/me/Backups');
+if (platform === 'desktop') (await import('../src/data/local.ts')).deviceStore.setValue('backupDir', '/Users/me/Backups');
 
 eq(`${platform}: the folder kind`, io.folderKind, { browser: 'browser', desktop: 'desktop', native: 'fixed' }[platform]);
 eq(`${platform}: starts with 40 automatic backups and 3 other files`, folder.size, 43);
@@ -95,7 +95,7 @@ eq(`${platform}: nothing was deleted`, deleted, []);
 eq(`${platform}: every file that was there is still there, unchanged`, before.filter(([n, c]) => folder.get(n) !== c).map(([n]) => n), []);
 eq(`${platform}: the 6 new backups were added (49 files in all)`, [folder.size, days.map((d) => folder.get(backupFileName('auto', d)))],
   [49, days.map((d) => `backup of ${d.getDate()}`)]);
-eq(`${platform}: a backup is named after its day and second`, backupFileName('auto', days[0]), 'notit-auto-2026-12-07-081500.zip');
+eq(`${platform}: a backup is named after its day and second`, backupFileName('auto', days[0]), 'notit-My-notes-auto-2026-12-07-081500.zip');
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

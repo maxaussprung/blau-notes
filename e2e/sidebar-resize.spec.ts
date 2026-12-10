@@ -18,7 +18,7 @@ async function drag(page: Page, dx: number) {
   await page.mouse.up();
 }
 
-const stored = (page: Page) => page.evaluate(() => (globalThis as any).__notesDev.localStore.getValue('sidebarWidth') ?? null);
+const stored = (page: Page) => page.evaluate(() => (globalThis as any).__notesDev.deviceStore.getValue('sidebarWidth') ?? null);
 
 test('desktop: dragging the sidebar edge resizes it, the width survives a reload, double-click resets', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

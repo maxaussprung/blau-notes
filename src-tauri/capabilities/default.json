@@ -1,16 +1,23 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "enables the default permissions",
+  "description": "the app windows: the first one (\"main\") and one per notebook opened in its own window (\"nb-<id>\", src/lib/notebookWindows.ts)",
   "windows": [
-    "main"
+    "main",
+    "nb-*"
   ],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
     "core:window:allow-destroy",
+    "core:window:allow-set-title",
+    "core:window:allow-set-focus",
+    "core:window:allow-unminimize",
+    "core:window:allow-show",
+    "core:webview:allow-create-webview-window",
     "opener:allow-open-url",
     "opener:allow-default-urls",
+    "opener:allow-reveal-item-in-dir",
     "dialog:allow-open",
     "dialog:allow-save",
     {

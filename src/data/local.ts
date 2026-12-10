@@ -1,11 +1,20 @@
 /**
- * Device-local state that must NEVER sync: sync credentials, first-run bookkeeping, the sidebar width.
- * Lives in its own plain Store, persisted next to the notes store.
+ * Device-local state that must NEVER sync, in two plain Stores:
+ *
+ * - `localStore` – this notebook on this device: sync credentials, first-run bookkeeping, the version that last ran
+ *   (pre-update backup). One per notebook (src/data/notebooks.ts), persisted next to the notebook's notes.
+ * - `deviceStore` – this device, whichever notebook is open: the list of notebooks (`notebooks` table), the one
+ *   opened last, the sidebar width and the backup settings (on/off, folder, when the last one was made).
  */
-import { createStore } from 'tinybase';
+import { createMergeableStore, createStore } from 'tinybase';
 
 export const localStore = createStore();
 export const LOCAL = 'local'; // Provider id for hooks: useValue('syncServer', LOCAL)
+
+// Mergeable, so windows and tabs writing it at the same time merge (each cell by its stamp) instead of the last
+// save replacing what another window added – e.g. a notebook made there a moment ago.
+export const deviceStore = createMergeableStore();
+export const DEVICE = 'device'; // Provider id for hooks: useValue('sidebarWidth', DEVICE)
 
 /** In-memory, per-session sync status (not persisted). */
 export const statusStore = createStore();

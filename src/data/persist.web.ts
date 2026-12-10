@@ -1,22 +1,21 @@
-// Web / desktop: persist the notes store and the device-local store into IndexedDB.
-import { getUniqueId, type MergeableChanges, type Store } from 'tinybase';
+// Web / desktop: persist the notes store and the device-local stores into IndexedDB.
+import { createMergeableStore, getUniqueId, type MergeableChanges, type Store } from 'tinybase';
 import { createIndexedDbPersister } from 'tinybase/persisters/persister-indexed-db';
-import { localStore } from './local';
+import { deviceStore, localStore } from './local';
+import { currentNotebookId, DEVICE_DB, FIRST_NOTEBOOK_ID, storageNames, type NotebookTables } from './notebooks';
 import { ownTransactionChanges, store } from './store';
 
 type Persister = ReturnType<typeof createIndexedDbPersister>;
 const LOADING = 1; // Status.Loading
 
 /**
- * IndexedDB names of the notes and of the device-local store. Versions before the app was called Notit saved into
- * `notes-app` / `notes-app-local`: those databases are never read, moved or deleted – notes from then come back
- * through sync or by importing a backup (no data migration, by decision).
+ * IndexedDB names of the notes and of the device-local store of the first notebook, "My notes" (the others':
+ * storageNames() in src/data/notebooks.ts). Versions before the app was called Notit saved into `notes-app` /
+ * `notes-app-local`: those databases are never read, moved or deleted – notes from then come back through sync or
+ * by importing a backup (no data migration, by decision).
  */
-export const NOTES_DB = 'notit';
-export const LOCAL_DB = 'notit-local';
-
-/** localStorage keys of the unsaved-edits journals, one per open tab / window. */
-const JOURNAL_PREFIX = 'notit-unsaved:';
+export const NOTES_DB = storageNames(FIRST_NOTEBOOK_ID).notes;
+export const LOCAL_DB = storageNames(FIRST_NOTEBOOK_ID).local;
 
 function storage(): globalThis.Storage | null {
   try {
@@ -35,10 +34,10 @@ type Journal = { add: (changes: MergeableChanges) => void; mark: () => number; s
  * write can start any more – without this, those last letters would be gone. The next start merges them back
  * (replayJournals). Entries are dropped once a save that includes them has finished.
  */
-function createJournal(): Journal | undefined {
+function createJournal(prefix: string): Journal | undefined {
   const ls = storage();
   if (!ls) return undefined;
-  const key = JOURNAL_PREFIX + getUniqueId();
+  const key = prefix + getUniqueId();
   let seq = 0;
   let entries: [number, MergeableChanges][] = [];
   const write = () => {
@@ -68,13 +67,14 @@ function createJournal(): Journal | undefined {
  * Start: merges in the edits an earlier session wrote down but couldn't save. Merging is by each cell's stamp, so
  * an entry IndexedDB already has a newer version of changes nothing. Returns the keys to remove once saved.
  */
-function replayJournals(): string[] {
+function replayJournals(prefix: string): string[] {
   const ls = storage();
   if (!ls) return [];
   const keys: string[] = [];
   for (let i = 0; i < ls.length; i++) {
     const key = ls.key(i);
-    if (key?.startsWith(JOURNAL_PREFIX)) keys.push(key);
+    // Only this notebook's: another notebook's journal waits for that notebook (prefixes never overlap).
+    if (key?.startsWith(prefix)) keys.push(key);
   }
   for (const key of keys) {
     try {
@@ -93,7 +93,7 @@ function replayJournals(): string[] {
  * takes ~100 ms, so fast typing builds a backlog and a reload right after typing loses the tail.
  * Here the newest content is always at most one write away – and with a journal, kept in it until written.
  */
-function coalescingSaver(s: Store, persister: Persister, journal?: Journal, saveFailures?: () => number) {
+function coalescingSaver(s: Store, persister: Pick<Persister, 'getStatus' | 'save'>, journal?: Journal, saveFailures?: () => number) {
   let running: Promise<void> | null = null;
   let dirty = false;
   let destroyed = false;
@@ -151,12 +151,113 @@ export function saveNow(): Promise<void> {
   return flushAllNow();
 }
 
+/** How often a window looks at what other windows saved into the device store. */
+const DEVICE_PULL_MS = 1000;
+
 /**
- * Starts loading and saving. Rejects when the saved notes can't be read or nothing can be written (storage
- * blocked, broken or full): the app must then not start as if it were empty, or the welcome space would be
- * saved over the notes.
+ * Loads the device store (the list of notebooks, this device's settings) and keeps it saved. Called before the
+ * notebook is opened: which one that is depends on it. Rejects when it can't be read.
+ *
+ * Several windows and tabs share it. TinyBase's own loading replaces the store with what was saved, so a window that
+ * saved just before seeing another's new notebook would drop it. Here every look at the saved store (once a second,
+ * and right before each save) merges it in cell by cell instead, by the stamps of the mergeable store – nothing one
+ * window wrote is lost to another's save.
  */
-export async function startPersistence() {
+export async function startDevicePersistence(pullMs = DEVICE_PULL_MS) {
+  let failure: unknown;
+  let starting = true;
+  const onIgnoredError = (e: unknown) => {
+    if (starting && (e as { name?: string } | null)?.name !== 'NotFoundError') failure ??= e;
+  };
+  const persister = createIndexedDbPersister(deviceStore, DEVICE_DB, undefined, onIgnoredError);
+  const pull = async () => {
+    const saved = createMergeableStore();
+    const reader = createIndexedDbPersister(saved, DEVICE_DB, undefined, onIgnoredError);
+    try {
+      await reader.load();
+      deviceStore.applyMergeableChanges(saved.getMergeableContent());
+    } finally {
+      reader.destroy();
+    }
+  };
+  try {
+    if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is not available');
+    await persister.load();
+    if (failure) throw failure;
+  } catch (e) {
+    persister.destroy();
+    throw e;
+  } finally {
+    starting = false;
+  }
+  const saver = coalescingSaver(deviceStore, {
+    getStatus: () => persister.getStatus(),
+    save: async () => {
+      await pull();
+      return persister.save();
+    },
+  });
+  const timer = setInterval(() => void pull().catch(() => {}), pullMs);
+  deviceFlush = saver.flush;
+  devicePending = saver.pending;
+  return {
+    flush: saver.flush,
+    destroy: () => {
+      clearInterval(timer);
+      deviceFlush = async () => {};
+      devicePending = () => false;
+      saver.destroy();
+      persister.destroy();
+    },
+  };
+}
+let deviceFlush: () => Promise<void> = async () => {};
+let devicePending = () => false;
+
+/** A notebook's saved notes, read once (not the open one: that is `store`); null when they can't be read. */
+export async function readNotebookTables(id: string): Promise<NotebookTables | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  let failed = false;
+  const s = createMergeableStore();
+  const persister = createIndexedDbPersister(s, storageNames(id).notes, undefined, (e: unknown) => {
+    if ((e as { name?: string } | null)?.name !== 'NotFoundError') failed = true;
+  });
+  try {
+    await persister.load();
+    return failed ? null : (s.getTables() as NotebookTables);
+  } finally {
+    persister.destroy();
+  }
+}
+
+/** Deletes a notebook's databases and its unsaved-edits journals for good (never the open one). */
+export async function removeNotebookStorage(id: string): Promise<void> {
+  const names = storageNames(id);
+  for (const db of [names.notes, names.local]) {
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.deleteDatabase(db);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+      // Another window still has it open: it closes it on the "versionchange" (TinyBase does), then this succeeds.
+    });
+  }
+  const ls = storage();
+  if (!ls) return;
+  const keys: string[] = [];
+  for (let i = 0; i < ls.length; i++) {
+    const key = ls.key(i);
+    if (key?.startsWith(names.journalPrefix)) keys.push(key);
+  }
+  keys.forEach((k) => ls.removeItem(k));
+}
+
+/**
+ * Starts loading and saving the open notebook (src/data/notebooks.ts). Rejects when the saved notes can't be read
+ * or nothing can be written (storage blocked, broken or full): the app must then not start as if it were empty, or
+ * the welcome space would be saved over the notes.
+ */
+export async function startPersistence(notebookId = currentNotebookId()) {
+  const names = storageNames(notebookId);
   // TinyBase doesn't throw when a load fails: it reports the error here and carries on with an empty store.
   let starting = true;
   let failure: unknown;
@@ -166,10 +267,10 @@ export async function startPersistence() {
     // A brand-new database has no object stores yet: that's "nothing saved yet", not a failure.
     if (starting && (e as { name?: string } | null)?.name !== 'NotFoundError') failure ??= e;
   };
-  const persister = createIndexedDbPersister(store, NOTES_DB, undefined, onIgnoredError);
-  const localPersister = createIndexedDbPersister(localStore, LOCAL_DB, undefined, onIgnoredError);
+  const persister = createIndexedDbPersister(store, names.notes, undefined, onIgnoredError);
+  const localPersister = createIndexedDbPersister(localStore, names.local, undefined, onIgnoredError);
   const savers: ReturnType<typeof coalescingSaver>[] = [];
-  const flushAll = () => Promise.all(savers.map((s) => s.flush())).then(() => {});
+  const flushAll = () => Promise.all([...savers.map((s) => s.flush()), deviceFlush()]).then(() => {});
   try {
     if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is not available');
     // Load (and keep picking up other tabs' writes), then save on every change.
@@ -177,9 +278,9 @@ export async function startPersistence() {
     await localPersister.startAutoLoad();
     if (failure) throw failure;
     // Edits an earlier session couldn't save before its page went away; written below, then forgotten.
-    const replayed = replayJournals();
+    const replayed = replayJournals(names.journalPrefix);
     savers.push(
-      coalescingSaver(store, persister, createJournal(), () => errors),
+      coalescingSaver(store, persister, createJournal(names.journalPrefix), () => errors),
       coalescingSaver(localStore, localPersister),
     );
     await flushAll();
@@ -198,7 +299,7 @@ export async function startPersistence() {
   // Leaving the page (reload, tab close, app switch on phones): write right away. While a save is still in
   // flight a new one can't start before the page is gone – the journal keeps those edits for the next start.
   const onLeave = () => {
-    if (savers.some((s) => s.pending())) void flushAll();
+    if (devicePending() || savers.some((s) => s.pending())) void flushAll();
   };
   const onHide = () => {
     if (document.visibilityState === 'hidden') onLeave();

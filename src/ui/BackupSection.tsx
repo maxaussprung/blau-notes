@@ -6,7 +6,8 @@ import {
   allowBackupFolder, Backup, backupFolderKind, backupFolderLabel, BackupSummary, backUpNow, chooseBackupFolder,
   autoBackupOn, exportBackup, importBackup, parseBackup, pickBackupText, readPreUpdateCopy,
 } from '@/data/backup';
-import { LOCAL, localStore } from '@/data/local';
+import { DEVICE, deviceStore, LOCAL, localStore } from '@/data/local';
+import { currentNotebookName } from '@/data/notebooks';
 import { Button } from './primitives';
 import { useTheme } from './theme';
 
@@ -20,12 +21,12 @@ function ago(ts: number) {
 
 export function BackupSection() {
   const t = useTheme();
-  const lastAt = Number(useValue('lastBackupAt', LOCAL) ?? 0);
-  const lastWhere = String(useValue('lastBackupLocation', LOCAL) ?? '');
-  const auto = autoBackupOn(useValue('autoBackup', LOCAL));
-  const due = !!useValue('backupDue', LOCAL) && auto;
-  useValue('backupDir', LOCAL);
-  useValue('backupDirLabel', LOCAL);
+  const lastAt = Number(useValue('lastBackupAt', DEVICE) ?? 0);
+  const lastWhere = String(useValue('lastBackupLocation', DEVICE) ?? '');
+  const auto = autoBackupOn(useValue('autoBackup', DEVICE));
+  const due = !!useValue('backupDue', DEVICE) && auto;
+  useValue('backupDir', DEVICE);
+  useValue('backupDirLabel', DEVICE);
   const folder = backupFolderLabel();
   // The copy kept in the app before the last update (no backup folder at the time).
   const copyAt = Number(useValue('preUpdateCopyAt', LOCAL) ?? 0);
@@ -100,6 +101,8 @@ export function BackupSection() {
       <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 32 }}>Backups</Text>
       <Text style={p}>
         Notes live on this device. Backups protect them against a lost device, cleared browser data or mistakes.
+        Automatic backups and “Back up now” save every notebook, one file each; Export and Import are for this
+        notebook, “{currentNotebookName()}”.
       </Text>
 
       <Text style={{ color: t.text, fontSize: 14, marginTop: 12 }}>
@@ -121,8 +124,8 @@ export function BackupSection() {
           <Toggle
             value={auto}
             onValueChange={(v) => {
-              localStore.setValue('autoBackup', v);
-              if (!v) localStore.setValue('backupDue', false);
+              deviceStore.setValue('autoBackup', v);
+              if (!v) deviceStore.setValue('backupDue', false);
             }}
             accessibilityLabel="Daily automatic backup"
             label={<Text style={{ color: t.text, fontSize: 14, flexShrink: 1 }}>Back up automatically every morning (keeps all backups)</Text>}
@@ -203,7 +206,7 @@ export function BackupSection() {
           ) : (
             <View style={{ gap: 8, marginTop: 4 }}>
               <Text style={{ color: t.danger, fontSize: 13 }}>
-                This replaces ALL notes on this device{localStore.getValue('syncServer') ? ' and on your synced devices' : ''}{' '}
+                This replaces ALL notes in this notebook{localStore.getValue('syncServer') ? ' and on your synced devices' : ''}{' '}
                 with the backup. Your current notes are saved as a backup first.
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>

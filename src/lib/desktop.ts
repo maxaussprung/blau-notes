@@ -96,11 +96,14 @@ export function setHistoryMenuHandler(handler: (dir: 'undo' | 'redo') => void): 
 
 export type MenuAction = 'new-page' | 'feedback' | 'settings' | 'shortcuts' | 'undo' | 'redo' | 'check-updates';
 
-/** Calls `handler` for the app items of the native menu (built in src-tauri/src/lib.rs). */
+/**
+ * Calls `handler` for the app items of the native menu (built in src-tauri/src/lib.rs). Each notebook can have its
+ * own window: the menu's events go to the window in front only, so this listens to this window's events.
+ */
 export function onMenuAction(handler: (action: MenuAction) => void): () => void {
-  const event = isDesktopApp ? (window as any).__TAURI__?.event : undefined;
-  if (!event?.listen) return () => {};
-  const unlisten = event.listen('menu', (e: { payload: MenuAction }) => handler(e.payload));
+  const win = isDesktopApp ? (window as any).__TAURI__?.window?.getCurrentWindow?.() : undefined;
+  if (!win?.listen) return () => {};
+  const unlisten = win.listen('menu', (e: { payload: MenuAction }) => handler(e.payload));
   return () => {
     unlisten.then((u: () => void) => u()).catch(() => {});
   };

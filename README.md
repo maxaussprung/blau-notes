@@ -8,6 +8,8 @@ Offline-first, with optional self-hosted sync and a native desktop app.
 
 ## Features
 
+- **Notebooks** – separate sets of spaces on one device (e.g. personal and work), switched at the top of the
+  sidebar; on the desktop each can open in its own window.
 - **Spaces, pages and blocks** – text, headings, lists, quotes, code, images, tables and sub-pages; Markdown
   shortcuts and a `/` menu.
 - **To-dos** with due dates, collected in one To-dos view across all spaces.
@@ -43,7 +45,7 @@ More in [docs/development.md](docs/development.md).
 
 ## Documentation
 
-- [docs/concepts.md](docs/concepts.md) – spaces, pages, blocks, tables, to-dos, formatting, links, backups, Trash
+- [docs/concepts.md](docs/concepts.md) – notebooks, spaces, pages, blocks, tables, to-dos, formatting, links, backups, Trash
   and feedback in detail.
 - [docs/shortcuts.md](docs/shortcuts.md) – editor shortcuts and Markdown.
 - [docs/development.md](docs/development.md) – dev setup, commands and tests (unit checks and Playwright e2e).

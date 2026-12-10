@@ -7,14 +7,20 @@ import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-
 import { Provider, useValue } from 'tinybase/ui-react';
 import { seedFirstRun, watchFirstEdit } from '@/data/firstRun';
 import { addSubpage, ensureSpaceColors, isPageAlive, primarySpaceId, repairTree } from '@/data/model';
-import { startPersistence } from '@/data/persist';
+import { readNotebookTables, removeNotebookStorage, saveNow, startDevicePersistence, startPersistence } from '@/data/persist';
 import { indexes, store } from '@/data/store';
-import { LOCAL, localStore, STATUS, statusStore } from '@/data/local';
+import { DEVICE, deviceStore, LOCAL, localStore, STATUS, statusStore } from '@/data/local';
+import { setNotebookApp, watchOpenNotebookRemoved } from '@/data/notebookActions';
+import {
+  adoptDeviceValues, chooseNotebook, currentNotebookName, FIRST_NOTEBOOK_ID, lastOpenedNotebook, NOTEBOOKS, rememberOpened,
+  setCurrentNotebook, setNotebookStorage,
+} from '@/data/notebooks';
 import { getSyncConfig, startSync } from '@/data/sync';
 import * as backup from '@/data/backup';
 import { hasNativeMenu, installCursorStyles, installDesktopFeel, onMenuAction } from '@/lib/desktop';
 import { globalKeyAction } from '@/lib/globalKeys';
 import { isDesktopApp } from '@/lib/openUrl';
+import { onReloadInto, reloadInto, setWindowNotebook, setWindowTitle, wantedByWindow } from '@/lib/notebookWindows';
 import { askPersistentStorage } from '@/lib/persistentStorage';
 import { isApple } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
@@ -31,7 +37,7 @@ import { useTheme, WIDE } from '@/ui/theme';
 const { runDailyBackup, startPreUpdateBackup } = backup;
 
 // Development builds only: handles for manual testing from the browser console.
-if (__DEV__) (globalThis as any).__notesDev = { backup, store, localStore };
+if (__DEV__) (globalThis as any).__notesDev = { backup, store, localStore, deviceStore };
 
 installCursorStyles();
 installDesktopFeel();
@@ -39,6 +45,44 @@ installDesktopFeel();
 installErrorBuffer();
 
 type Load = 'loading' | 'ready' | 'failed';
+
+/** The device store (list of notebooks, device settings) is loaded once per page and kept saved. */
+let device: Promise<{ flush: () => Promise<void>; destroy: () => void }> | null = null;
+function startDevice() {
+  device ??= startDevicePersistence().catch((e) => {
+    device = null; // "Try again" loads it again
+    throw e;
+  });
+  return device;
+}
+
+/**
+ * Opens this window's notebook (src/data/notebooks.ts): the one asked for in the address or shown before a reload,
+ * else the one opened last on this device, else the first. Then loads and keeps saving its notes.
+ */
+async function openNotebook() {
+  const d = await startDevice();
+  const id = chooseNotebook([...wantedByWindow(), lastOpenedNotebook()]);
+  setCurrentNotebook(id);
+  setWindowNotebook(id);
+  rememberOpened(id);
+  setNotebookStorage({ read: readNotebookTables, remove: removeNotebookStorage });
+  setNotebookApp({ saveDevice: d.flush });
+  const p = await startPersistence(id);
+  // The first start with notebooks: the device settings kept with "My notes" until now become the device's.
+  if (id === FIRST_NOTEBOOK_ID) adoptDeviceValues(localStore);
+  return p;
+}
+
+/** The window's title (desktop) follows the open notebook's name. */
+function useNotebookTitle(ready: boolean) {
+  useEffect(() => {
+    if (!ready) return;
+    setWindowTitle(currentNotebookName());
+    const id = deviceStore.addRowListener(NOTEBOOKS, null, () => setWindowTitle(currentNotebookName()));
+    return () => void deviceStore.delListener(id);
+  }, [ready]);
+}
 
 export default function RootLayout() {
   const [load, setLoad] = useState<Load>('loading');
@@ -50,10 +94,31 @@ export default function RootLayout() {
     let cancelled = false;
     let persister: { destroy: () => unknown } | undefined;
     let stopWatching: (() => void) | undefined;
-    startPersistence()
+    let stopGone: (() => void) | undefined;
+    openNotebook()
       .then((p) => {
         if (cancelled) return void p.destroy();
         persister = p;
+        // Switching notebooks loads the app again in that notebook (src/lib/notebookWindows.ts); deleting the open
+        // one stops saving it first, so nothing is written after its data is gone.
+        setNotebookApp({
+          open: async (id) => {
+            await saveNow().catch(() => {});
+            persister?.destroy();
+            persister = undefined;
+            reloadInto(id);
+          },
+          leave: () => {
+            persister?.destroy();
+            persister = undefined;
+          },
+        });
+        // Another window deleted this notebook: stop saving it and open another one.
+        stopGone = watchOpenNotebookRemoved(() => {
+          persister?.destroy();
+          persister = undefined;
+          reloadInto(chooseNotebook([lastOpenedNotebook()]));
+        });
         // Web: ask the browser not to clear the notes when the disk runs low.
         void askPersistentStorage();
         // First start of a new version: copy the notes before anything below or sync can change them (written a
@@ -75,16 +140,28 @@ export default function RootLayout() {
     return () => {
       cancelled = true;
       stopWatching?.();
+      stopGone?.();
       persister?.destroy();
     };
   }, [attempt]);
 
+  // Native: switching notebooks loads again in place (web and desktop reload the page instead).
+  useEffect(() => {
+    onReloadInto(() => {
+      store.setMergeableContent([[{}, '', 0] as any, [{}, '', 0] as any]);
+      localStore.delValues();
+      setLoad('loading');
+      setAttempt((n) => n + 1);
+    });
+  }, []);
+
   useDailyBackups(load === 'ready');
+  useNotebookTitle(load === 'ready');
 
   return (
     <SafeAreaProvider>
       <StatusBar style="auto" />
-      <Provider store={store} indexes={indexes} storesById={{ [LOCAL]: localStore, [STATUS]: statusStore }}>
+      <Provider store={store} indexes={indexes} storesById={{ [LOCAL]: localStore, [DEVICE]: deviceStore, [STATUS]: statusStore }}>
         {load === 'ready' ? (
           <>
             <SyncManager />

@@ -9,7 +9,7 @@
 import { createMergeableStore } from 'tinybase';
 import * as B from '@/data/backup';
 import { dropPristineSeed, seedFirstRun, watchFirstEdit } from '@/data/firstRun';
-import { localStore, setSyncStatus, statusStore } from '@/data/local';
+import { deviceStore, localStore, setSyncStatus, statusStore } from '@/data/local';
 import * as M from '@/data/model';
 import { compareOrder, compareOrderKeys, MIN_GAP, orderBetween, orderKey, toOrder } from '@/data/order';
 import { indexes, isHousekeeping, LIVE_BLOCKS, PAGE_LINKS, store, TABLE_COLS, TABLE_ROWS, undoSkip, withoutUndo } from '@/data/store';
@@ -978,7 +978,7 @@ const ioCalls: string[] = [];
   eq('merge: newer rows win, an equal age keeps this device\'s, nothing here is lost', texts(s.P), ['newer here', 'newer in backup', 'c', 'only here', 'only in backup']);
   eq('merge: an import is an edit (not a pristine device any more)', localStore.getValue('pristine'), false);
   const replaced = await B.importBackup(JSON.parse(JSON.stringify(snap)), 'replace');
-  eq('replace: a safety backup first', [replaced.safetyBackup, ioCalls], ['safety.zip', ['safety notit-before-import-####-##-##-######.zip']]);
+  eq('replace: a safety backup first', [replaced.safetyBackup, ioCalls], ['safety.zip', ['safety notit-My-notes-before-import-####-##-##-######.zip']]);
   eq('replace: exactly the backup', [texts(s.P), replaced.added], [['same age', 'newer in backup', 'c', 'only in backup'], store.getRowCount('spaces') + store.getRowCount('pages') + store.getRowCount('blocks')]);
   (globalThis as any).__safetyResult = { ok: false, reason: 'disk full' };
   let error = '';
@@ -1006,14 +1006,14 @@ const ioCalls: string[] = [];
   fresh();
   abc();
   ioCalls.length = 0;
-  eq('exportBackup: a manual backup file', [await B.exportBackup(), ioCalls], [{ ok: true, location: 'exported' }, ['export notit-manual-####-##-##-######.zip']]);
+  eq('exportBackup: a manual backup file', [await B.exportBackup(), ioCalls], [{ ok: true, location: 'exported' }, ['export notit-My-notes-manual-####-##-##-######.zip']]);
   ioCalls.length = 0;
-  localStore.setValue('backupDue', true);
-  eq('backUpNow: written to the folder and remembered', [await B.backUpNow(), ioCalls, localStore.getValue('lastBackupLocation'), localStore.getValue('lastAutoDay'), localStore.getValue('backupDue'), typeof localStore.getValue('lastBackupAt')],
-    [{ ok: true, location: 'folder/x.zip' }, ['auto notit-auto-####-##-##-######.zip true'], 'folder/x.zip', B.backupFileName('auto').slice('notit-auto-'.length, 'notit-auto-'.length + 10), false, 'number']);
+  deviceStore.setValue('backupDue', true);
+  eq('backUpNow: written to the folder and remembered', [await B.backUpNow(), ioCalls, deviceStore.getValue('lastBackupLocation'), deviceStore.getValue('lastAutoDay'), deviceStore.getValue('backupDue'), typeof deviceStore.getValue('lastBackupAt')],
+    [{ ok: true, location: 'folder/x.zip' }, ['auto notit-My-notes-auto-####-##-##-######.zip true'], 'folder/x.zip', B.backupFileName('auto').slice('notit-My-notes-auto-'.length, 'notit-My-notes-auto-'.length + 10), false, 'number']);
   (globalThis as any).__writeResult = { ok: false, reason: 'gone' };
-  localStore.delValue('lastAutoDay');
-  eq('backUpNow: a failed write leaves it due', [await B.backUpNow(), localStore.getValue('backupDue'), localStore.getValue('lastAutoDay')], [{ ok: false, reason: 'gone' }, true, undefined]);
+  deviceStore.delValue('lastAutoDay');
+  eq('backUpNow: a failed write leaves it due', [await B.backUpNow(), deviceStore.getValue('backupDue'), deviceStore.getValue('lastAutoDay')], [{ ok: false, reason: 'gone' }, true, undefined]);
   delete (globalThis as any).__writeResult;
 
   const setKind = (globalThis as any).__setBackupFolderKind as (k: string) => void;
@@ -1023,46 +1023,46 @@ const ioCalls: string[] = [];
   setKind('none');
   eq('autoBackupOn: nowhere to write → off', B.autoBackupOn(true), false);
   setKind('fixed');
-  localStore.delValue('autoBackup');
-  eq('autoBackupOn: reads the setting', [B.autoBackupOn(), (localStore.setValue('autoBackup', false), B.autoBackupOn())], [true, false]);
-  localStore.delValue('autoBackup');
+  deviceStore.delValue('autoBackup');
+  eq('autoBackupOn: reads the setting', [B.autoBackupOn(), (deviceStore.setValue('autoBackup', false), B.autoBackupOn())], [true, false]);
+  deviceStore.delValue('autoBackup');
 
   const daily = async () => {
     ioCalls.length = 0;
     await B.runDailyBackup();
     return ioCalls.length;
   };
-  localStore.delValue('lastAutoDay');
-  localStore.setValue('backupDue', false);
+  deviceStore.delValue('lastAutoDay');
+  deviceStore.setValue('backupDue', false);
   eq('daily backup: written once a day', [await daily(), await daily()], [1, 0]);
-  localStore.delValue('lastAutoDay');
-  localStore.setValue('autoBackup', false);
+  deviceStore.delValue('lastAutoDay');
+  deviceStore.setValue('autoBackup', false);
   eq('daily backup: not when switched off', await daily(), 0);
-  localStore.delValue('autoBackup');
+  deviceStore.delValue('autoBackup');
   (globalThis as any).__folderReady = false;
-  eq('daily backup: folder not ready → due, nothing written', [await daily(), localStore.getValue('backupDue')], [0, true]);
+  eq('daily backup: folder not ready → due, nothing written', [await daily(), deviceStore.getValue('backupDue')], [0, true]);
   delete (globalThis as any).__folderReady;
-  localStore.setValue('backupDue', false);
+  deviceStore.setValue('backupDue', false);
   (globalThis as any).__backupIO.writeToBackupFolder = async () => { throw new Error('crash'); };
   console.warn = () => {};
   await B.runDailyBackup();
-  eq('daily backup: a crash while writing → due', localStore.getValue('backupDue'), true);
+  eq('daily backup: a crash while writing → due', deviceStore.getValue('backupDue'), true);
   (globalThis as any).__backupIO.writeToBackupFolder = async (bytes: Uint8Array, name: string) => { ioCalls.push(`auto ${name}`); return { ok: true, location: 'f' }; };
   fresh();
   eq('daily backup: nothing to back up on an empty device', await daily(), 0);
   abc();
-  localStore.delValue('lastAutoDay');
+  deviceStore.delValue('lastAutoDay');
   ioCalls.length = 0;
   await Promise.all([B.runDailyBackup(), B.runDailyBackup()]);
   eq('daily backup: two checks at once write one backup', ioCalls.length, 1);
-  localStore.delValue('lastAutoDay');
+  deviceStore.delValue('lastAutoDay');
   eq('daily backup: and a later check runs again', await daily(), 1);
 
   eq('pickBackupText: cancelled', await B.pickBackupText(), null);
   (globalThis as any).__backupIO.pickFile = async () => zipBackup('{"x":1}');
   eq('pickBackupText: the JSON inside the zip', await B.pickBackupText(), '{"x":1}');
-  eq('backupFileName', B.backupFileName('manual', new Date(2026, 0, 2, 3, 4, 5)), 'notit-manual-2026-01-02-030405.zip');
-  eq('backupFileName: zero-padded', B.backupFileName('auto', new Date(2026, 8, 9, 10, 11, 12)), 'notit-auto-2026-09-09-101112.zip');
+  eq('backupFileName', B.backupFileName('manual', new Date(2026, 0, 2, 3, 4, 5)), 'notit-My-notes-manual-2026-01-02-030405.zip');
+  eq('backupFileName: zero-padded', B.backupFileName('auto', new Date(2026, 8, 9, 10, 11, 12)), 'notit-My-notes-auto-2026-09-09-101112.zip');
 }
 
 if (fails) {

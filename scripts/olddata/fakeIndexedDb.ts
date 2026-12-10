@@ -1,7 +1,7 @@
 /**
  * A small in-memory IndexedDB – just what TinyBase's IndexedDB persister uses (open with upgrade, transactions,
- * put / getAll / getAllKeys / delete on key-path stores) – so the app's real `src/data/persist.web.ts` can run in
- * Node. Like a browser, opening a database that doesn't exist without a version creates an empty one (version 1,
+ * put / getAll / getAllKeys / delete on key-path stores) and deleting a database – so the app's real
+ * `src/data/persist.web.ts` can run in Node. Like a browser, opening a database that doesn't exist without a version creates an empty one (version 1,
  * no object stores) and a transaction on a missing store throws a `NotFoundError`. Values are structured-cloned.
  *
  * `dump()` / `load()` turn the databases into plain JSON: that is the "persisted store" fixture format of
@@ -119,6 +119,14 @@ function createFakeIndexedDb() {
           db.version = wanted;
           upgrade(() => req.onupgradeneeded?.());
         }
+        req.onsuccess?.();
+      });
+      return req;
+    },
+    deleteDatabase(name: string) {
+      const req: Req = {};
+      later(() => {
+        dbs.delete(name);
         req.onsuccess?.();
       });
       return req;
