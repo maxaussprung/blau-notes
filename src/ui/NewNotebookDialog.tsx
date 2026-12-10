@@ -10,7 +10,7 @@ import { createNotebook, switchNotebook } from '@/data/notebookActions';
 import { downloadNotebook, notebooksToDownload } from '@/data/sync';
 import { deviceSync } from '@/data/syncSettings';
 import { CloudDownloadIcon, NotebookIcon } from './icons';
-import { Button, DialogFrame, radioKeys, Row, spaceKey } from './primitives';
+import { Button, DialogFrame, inputText, radioKeys, Row, spaceKey } from './primitives';
 import { useTheme } from './theme';
 
 type Mode = 'empty' | 'sync';
@@ -148,6 +148,7 @@ export function NewNotebookDialog({ visible, onClose }: { visible: boolean; onCl
                 paddingHorizontal: 12,
                 paddingVertical: 10,
                 fontSize: 15,
+                ...inputText,
                 backgroundColor: t.bg,
               }}
             />

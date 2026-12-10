@@ -207,7 +207,7 @@ try {
   const otherImages = new Map<string, Blob>();
   const otherSync = other.syncNotebook(nb.id, os, {
     debounceMs: 10,
-    images: { local: { has: async (n) => otherImages.has(n), read: async (n) => otherImages.get(n) ?? null, write: async (n, b) => void otherImages.set(n, b), onAdded: () => () => {} }, minRetryMs: 20, maxRetryMs: 100, debounceMs: 10 },
+    images: { local: { has: async (n) => otherImages.has(n), read: async (n) => otherImages.get(n) ?? null, write: async (n, b) => void otherImages.set(n, new Blob([b])), onAdded: () => () => {} }, minRetryMs: 20, maxRetryMs: 100, debounceMs: 10 },
   });
   await sleep(200);
 
@@ -243,7 +243,7 @@ try {
   const pic = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
   const picName = `${createHash('sha256').update(pic).digest('hex')}.png`;
   const mine = new Map<string, Blob>([[picName, new Blob([pic])]]);
-  const images: ImageStore = { has: async (n) => mine.has(n), read: async (n) => mine.get(n) ?? null, write: async (n, b) => void mine.set(n, b), onAdded: () => () => {} };
+  const images: ImageStore = { has: async (n) => mine.has(n), read: async (n) => mine.get(n) ?? null, write: async (n, b) => void mine.set(n, new Blob([b])), onAdded: () => () => {} };
   g.__setImageStore(images);
   // A fresh notebook here still holding only its untouched first space (like a new device's welcome space).
   store.setMergeableContent(createMergeableStore().getMergeableContent());

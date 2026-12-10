@@ -16,7 +16,7 @@
     "server": {}
   },
   // knip's Expo plugin expects these from app.json (system UI colour on Android, OTA updates). They only
-  // matter for native builds, which are parked (docs/hard-truths.md); the web and desktop app don't use them.
+  // matter for the native phone app; the web and desktop app don't use them.
   // knip's Stryker plugin reads testRunner 'tap-ordered' as a package; it is scripts/mutation/ordered-tap-runner.mjs.
   "ignoreDependencies": ["expo-updates", "expo-system-ui", "@stryker-mutator/tap-ordered-runner"]
 }

@@ -40,7 +40,8 @@ export function StorageSection() {
       </Text>
       {Platform.OS !== 'web' ? (
         <Text style={{ color: t.text, fontSize: 14 }}>
-          Inside the app (SQLite: <Text style={mono}>{names.sqliteFile}</Text>)
+          Inside the app (SQLite: <Text style={mono}>{names.sqliteFile}</Text> · images, shared by all notebooks: the folder{' '}
+          <Text style={mono}>{IMAGES_DB}</Text> in the app’s Documents)
         </Text>
       ) : isDesktopApp ? (
         <View style={{ gap: 6 }}>

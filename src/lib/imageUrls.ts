@@ -6,13 +6,16 @@
  */
 import type { ImageStore } from './imageStore';
 
+/** The image storage, where a file is read as a Blob (web and desktop). */
+type BlobStore = Pick<ImageStore, 'onAdded'> & { read(name: string): Promise<Blob | null> };
+
 /** An object URL; null: not on this device (yet); undefined: still looking. */
 export type ImageUrlState = string | null | undefined;
 
 type Entry = { users: number; state: ImageUrlState; revokeTimer?: ReturnType<typeof setTimeout> };
 
 export function createImageUrls(
-  local: ImageStore,
+  local: BlobStore,
   urls: { create: (b: Blob) => string; revoke: (url: string) => void } = {
     create: (b) => URL.createObjectURL(b),
     revoke: (u) => URL.revokeObjectURL(u),

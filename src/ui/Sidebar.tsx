@@ -9,7 +9,7 @@ import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
 import { comboText } from '@/lib/shortcuts';
 import { focusLater, IconButton, radioKeys, Row, rowButtonWidth, SectionLabel, spaceKey } from './primitives';
-import { useShell } from './shell';
+import { useOffersKeyboardShortcuts, useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
 import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, LEAD_WIDTH, LeadSlot, PageIcon, PlusIcon, SettingsIcon, StarIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
 import { NotebookSwitcher } from './NotebookSwitcher';
@@ -415,6 +415,7 @@ export function Sidebar() {
   const icon = Math.round(16 * k); // like the labels beside them
   const path = usePathname();
   const { currentSpaceId, setSidebarOpen, isWide, openFeedback, openShortcuts } = useShell();
+  const offersShortcuts = useOffersKeyboardShortcuts();
   useRowIds('spaces');
   const rootPageId = String(rootPageOf(currentSpaceId));
   const close = () => !isWide && setSidebarOpen(false);
@@ -464,16 +465,18 @@ export function Sidebar() {
           <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Feedback</Text>
           {isWide && Platform.OS === 'web' && <Text style={{ color: t.faint, fontSize: 12 }}>{comboText(['Mod', 'Shift', 'I'])}</Text>}
         </Row>
-        <Row
-          onPress={() => {
-            close();
-            openShortcuts();
-          }}
-        >
-          <KeyboardIcon size={icon} color={t.muted} />
-          <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Keyboard shortcuts</Text>
-          {isWide && Platform.OS === 'web' && <Text style={{ color: t.faint, fontSize: 12 }}>{comboText(['Mod', '/'])}</Text>}
-        </Row>
+        {offersShortcuts && (
+          <Row
+            onPress={() => {
+              close();
+              openShortcuts();
+            }}
+          >
+            <KeyboardIcon size={icon} color={t.muted} />
+            <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>Keyboard shortcuts</Text>
+            {isWide && Platform.OS === 'web' && <Text style={{ color: t.faint, fontSize: 12 }}>{comboText(['Mod', '/'])}</Text>}
+          </Row>
+        )}
         <SettingsRow active={path === '/settings'} onPress={() => go('/settings', close)} />
       </View>
     </View>

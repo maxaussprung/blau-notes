@@ -10,7 +10,7 @@
 import type { MergeableStore } from 'tinybase';
 import type { ImageStore } from '@/lib/imageStore';
 import { sha256Hex } from '@/lib/sha256';
-import { parseImageRef, referencedImages, typeOfExtension } from './imageRefs';
+import { parseImageRef, referencedImages } from './imageRefs';
 
 /** Where a notebook's image files are kept on the server. Throws a SyncError (src/data/syncClient.ts) on failure. */
 export type ImageTransport = {
@@ -65,7 +65,7 @@ export function startImageSync(store: MergeableStore, transport: ImageTransport,
     if (!bytes) return 'later'; // the device that has it hasn't uploaded it yet
     const ref = parseImageRef(`img:${name}`)!;
     if ((await sha256Hex(bytes)) !== ref.hash) return 'later'; // not the right file: fetch it again later
-    await o.local.write(name, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: typeOfExtension(ref.ext) }));
+    await o.local.write(name, bytes);
     return 'ok';
   }
 

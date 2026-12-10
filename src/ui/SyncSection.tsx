@@ -19,7 +19,7 @@ import { chosenServer, deleteWordTyped, DELETE_WORD, deviceSync, formatUsage, se
 import { createSyncKey, parseSyncKey } from '@/lib/syncKey';
 import { CheckBox } from './CheckBox';
 import { ConfirmDialog, type Confirm } from './ConfirmDialog';
-import { Button, radioKeys, spaceKey } from './primitives';
+import { Button, inputText, radioKeys, spaceKey } from './primitives';
 import { PromptDialog } from './PromptDialog';
 import { NotebookList } from './NotebookList';
 import { SyncKeyCard } from './SyncKeyCard';
@@ -445,5 +445,6 @@ const input = (t: ReturnType<typeof useTheme>, invalid: boolean) =>
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
+    ...inputText,
     backgroundColor: t.bg,
   }) as const;

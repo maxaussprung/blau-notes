@@ -4,7 +4,7 @@
 // Older blocks keep their data URLs (and web links from pasted HTML) and show them as before.
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useSyncExternalStore } from 'react';
-import { extensionFor, imageRef, MAX_IMAGE_BYTES, MAX_IMAGE_LABEL, parseImageRef, typeOfExtension } from '@/data/imageRefs';
+import { extensionFor, imageRef, MAX_IMAGE_BYTES, MAX_IMAGE_LABEL, parseImageRef } from '@/data/imageRefs';
 import { imageStore } from './imageStore.web';
 import { createImageUrls } from './imageUrls';
 import { sha256Hex } from './sha256';
@@ -20,7 +20,7 @@ export async function addImageFile(file: Blob, fileName = '', width = 0, height 
     const bytes = new Uint8Array(await file.arrayBuffer());
     const ext = extensionFor(file.type, fileName);
     const name = `${await sha256Hex(bytes)}.${ext}`;
-    if (!(await imageStore.has(name))) await imageStore.write(name, new Blob([bytes], { type: file.type || typeOfExtension(ext) }));
+    if (!(await imageStore.has(name))) await imageStore.write(name, bytes);
     return { src: imageRef(name), aspect: width > 0 && height > 0 ? width / height : 1.5 };
   } catch {
     return { error: 'This image couldn’t be saved on this device. Is the disk full?' };

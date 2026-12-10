@@ -20,6 +20,16 @@ function ago(ts: number) {
   return `${Math.round(s / 86400)} days ago`;
 }
 
+/** What backups protect against, as it is true here. */
+const PROTECTS: Record<typeof backupFolderKind, string> = {
+  // Phone: the Backups folder lives inside the app, so it goes with the app or the phone.
+  fixed:
+    'Notes live on this phone. Backups protect them against mistakes, but they are kept inside the app: deleting the app, or losing or resetting the phone, takes them along. Now and then export one to iCloud Drive or another device, or turn on sync.',
+  desktop: 'Notes live on this computer. Backups protect them against a lost or broken computer, or mistakes.',
+  browser: 'Notes live in this browser. Backups protect them against a lost device, cleared browser data or mistakes.',
+  none: 'Notes live in this browser. Backups protect them against a lost device, cleared browser data or mistakes.',
+};
+
 export function BackupSection() {
   const t = useTheme();
   const lastAt = Number(useValue('lastBackupAt', DEVICE) ?? 0);
@@ -101,8 +111,7 @@ export function BackupSection() {
     <View>
       <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 32 }}>Backups</Text>
       <Text style={p}>
-        Notes live on this device. Backups protect them against a lost device, cleared browser data or mistakes.
-        Automatic backups and “Back up now” save every notebook, one file each; Export and Import are for this
+        {PROTECTS[backupFolderKind]} Automatic backups and “Back up now” save every notebook, one file each; Export and Import are for this
         notebook, “{currentNotebookName()}”.
       </Text>
 

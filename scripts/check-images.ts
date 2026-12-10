@@ -161,17 +161,17 @@ const { imageStore } = await import('../src/lib/imageStore.web');
   const added: string[] = [];
   const off = imageStore.onAdded((n) => added.push(n));
   eq('store: a file not there', [await imageStore.has(name), await imageStore.read(name)], [false, null]);
-  await imageStore.write(name, new Blob([bytes], { type: 'image/png' }));
+  await imageStore.write(name, bytes);
   const back = await imageStore.read(name);
   eq('store: kept in IndexedDB "notit-images", object store "images", as a Blob under its name', [dbs.has('notit-images'), imageRows().get(name) instanceof Blob], [true, true]);
   eq('store: read back byte-identical', [await imageStore.has(name), same((await bytesOf(back))!, bytes), back?.type], [true, true, 'image/png']);
   eq('store: listeners hear of added files', added, [name]);
   off();
-  await imageStore.write(name, new Blob([bytes]));
+  await imageStore.write(name, bytes);
   eq('store: unsubscribed listeners hear nothing', added, [name]);
   failWrites = true;
   let threw = false;
-  await imageStore.write(`${H}.png`, new Blob([bytes])).catch(() => (threw = true));
+  await imageStore.write(`${H}.png`, bytes).catch(() => (threw = true));
   failWrites = false;
   eq('store: a failed write rejects (and adds nothing)', [threw, await imageStore.has(`${H}.png`)], [true, false]);
 }
@@ -181,11 +181,11 @@ const { imageStore } = await import('../src/lib/imageStore.web');
 {
   const files = new Map<string, Blob>();
   const listeners = new Set<(n: string) => void>();
-  const local: ImageStore = {
+  const local: ImageStore & { read(n: string): Promise<Blob | null> } = {
     has: async (n) => files.has(n),
     read: async (n) => files.get(n) ?? null,
     write: async (n, b) => {
-      files.set(n, b);
+      files.set(n, new Blob([b]));
       listeners.forEach((l) => l(n));
     },
     onAdded: (l) => (listeners.add(l), () => listeners.delete(l)),
@@ -219,10 +219,10 @@ const { imageStore } = await import('../src/lib/imageStore.web');
   const releaseB = urls.acquire('b.png');
   await tick();
   eq('urls: a file not on this device is "missing" (null)', urls.get('b.png'), null);
-  await local.write('b.png', new Blob(['b']));
+  await local.write('b.png', new TextEncoder().encode('b'));
   await tick();
   eq('urls: once it arrives every block showing it gets a URL', urls.get('b.png'), 'blob:2');
-  await local.write('c.png', new Blob(['c']));
+  await local.write('c.png', new TextEncoder().encode('c'));
   eq('urls: files no block shows get no URL', created, ['blob:1', 'blob:2']);
   releaseB();
   const releaseC = urls.acquire('c.png');
@@ -340,7 +340,7 @@ const block = (id: string, image: string, extra: Record<string, number> = {}) =>
 
   // A file already here is kept as it is (never replaced).
   const name = R.parseImageRef(pRef.src)!.name;
-  await imageStore.write(name, new Blob([photo]));
+  await imageStore.write(name, photo);
   const kept = imageRows().get(name);
   await importBackup(parsed.backup, 'merge');
   eq('import: a file already on the device is not written again', imageRows().get(name) === kept, true);
@@ -423,7 +423,7 @@ function memoryStore() {
     has: async (n) => files.has(n),
     read: async (n) => files.get(n) ?? null,
     write: async (n, b) => {
-      files.set(n, b);
+      files.set(n, new Blob([b]));
       added.push(n);
     },
     onAdded: () => () => {},
@@ -455,7 +455,6 @@ const settle = async (ms = 0) => {
   await sync.kick();
   eq('sync: our file is uploaded (HEAD 404, then PUT), byte-identical', [server.log.filter(([m]) => m !== 'GET').map(([m]) => m), same(server.files.get(ours.name)!, ours.bytes)], [['HEAD', 'PUT'], true]);
   eq('sync: their file is downloaded and kept byte-identical', [dev.added, same((await bytesOf(dev.files.get(theirs.name)!))!, theirs.bytes)], [[theirs.name], true]);
-  eq('sync: the downloaded file has its image type', dev.files.get(theirs.name)?.type, 'image/png');
   eq('sync: the file asked for is the one the notes name', server.log.find(([m]) => m === 'GET')?.[1], theirs.name);
   eq('sync: older images (data URLs) are not files: no requests for them', server.log.length, 3);
   const n = server.log.length;

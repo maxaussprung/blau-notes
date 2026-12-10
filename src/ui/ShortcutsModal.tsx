@@ -3,7 +3,7 @@ import { Platform, Text, TextInput, useWindowDimensions, View } from 'react-nati
 import { Combo, combosFor, comboText, filterShortcuts, isApple, keyLabel, Shortcut } from '@/lib/shortcuts';
 import { Dialog, DIALOG_COLUMNS } from './Dialog';
 import { CloseIcon } from './icons';
-import { IconButton } from './primitives';
+import { IconButton, inputText } from './primitives';
 import { mono, Theme, useTheme } from './theme';
 
 /**
@@ -67,6 +67,7 @@ export function ShortcutsModal({
               paddingRight: 40,
               paddingVertical: 9,
               fontSize: 15,
+              ...inputText,
               backgroundColor: t.bg,
             }}
           />

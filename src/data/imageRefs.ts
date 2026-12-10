@@ -9,7 +9,7 @@
  * server an HMAC of it names the encrypted file (src/lib/syncKey.ts). The same bytes always give the same name, so a file is never stored
  * twice and anyone holding it can check it is the right one.
  *
- * Older references keep working unchanged: data URLs (web, before this) and `doc:images/…` (iOS/Android files).
+ * Older references keep working unchanged: data URLs (web, before this) and `doc:images/…` (iOS/Android files picked before the phone's image store).
  */
 
 /** The largest image file that can be added (and that the sync server accepts). */
