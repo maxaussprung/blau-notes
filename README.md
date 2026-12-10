@@ -70,3 +70,9 @@ The app's icons are [Lucide](https://lucide.dev) icons (ISC license, see
 
 Code blocks are highlighted with [Prism](https://prismjs.com) (MIT license, © Lea Verou; the licence ships with the
 `prismjs` package).
+
+Sync encryption uses [@noble/ciphers](https://github.com/paulmillr/noble-ciphers),
+[@noble/hashes](https://github.com/paulmillr/noble-hashes) and [@scure/bip39](https://github.com/paulmillr/scure-bip39)
+(MIT license, © Paul Miller and contributors; the licences ship with the packages). The 24 words of a sync key come
+from the English word list of [BIP 39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) (MIT license,
+© Marek Palatinus, Pavol Rusnak, Aaron Voisine, Sean Bowe), included in `@scure/bip39`.

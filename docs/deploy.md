@@ -1,18 +1,19 @@
 # Deploying the Notit server
 
 One server hosts the **web app** and the **sync service**. Every device keeps a full local copy
-of its notes and works offline; the server keeps a merged copy per user so devices catch up
-whenever they reconnect. Each user's notes are isolated.
+of its notes and works offline; the server keeps each notebook's **end-to-end encrypted** changes so
+devices catch up whenever they reconnect. There are no user accounts on the server: a device syncs
+with a **sync key** of 24 words, and the server sees neither the key nor any note, name or picture.
 
 ```
             your server (Docker)
- ┌─────────────────────────────────────┐
- │ caddy   :80/:443  automatic HTTPS   │
+ ┌──────────────────────────────────────┐
+ │ caddy   :80/:443  automatic HTTPS    │
  │   └── notit :8080                    │
  │        ├─ web app (static files)     │
- │        ├─ sync  wss://DOMAIN/u/<user>│
- │        └─ /data  notes.db, users.json│
- └─────────────────────────────────────┘
+ │        ├─ sync API  https://DOMAIN/v1│
+ │        └─ /data  sync.db             │
+ └──────────────────────────────────────┘
 ```
 
 ## Requirements
@@ -96,30 +97,32 @@ Watch runs under the repo's **Actions** tab.
 NOTIT_TAG=sha-abc1234 docker compose up -d     # any earlier commit's image
 ```
 
-## Users
+## Settings
 
-Create one user per person. The access key is printed once – store it in your password manager.
+Set these in `.env` next to `docker-compose.yml` (the defaults fit a personal server):
 
-```bash
-docker compose exec notit node index.mjs add-user alice
-docker compose exec notit node index.mjs list-users
-docker compose exec notit node index.mjs reset-key alice     # new key, old one stops working
-docker compose exec notit node index.mjs remove-user alice   # revoke access, notes stay in the DB
-docker compose exec notit node index.mjs add-user alice      # after remove-user: access again, notes are back
-```
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `QUOTA_MB` | `1024` | Space per sync key, counting notes (all their segments) and images. Over it, uploads are refused with "Your 1 GB on this sync server is full." |
+| `NEW_ACCOUNTS_PER_DAY` | `3` | New sync keys per IP address and day. `0`: the server takes no new keys (a private server once yours exist). |
+| `MAX_SEGMENT_MB` | `64` | The largest single upload of notes (a whole notebook's snapshot). Images: at most 50 MB each. |
+| `TRUST_PROXY` | `1` in compose | Take the client's IP from Caddy's `X-Forwarded-For` (for the rate limit). Leave it off without a proxy in front. |
 
-User names may use lowercase letters, digits, `-` and `_` – but `-` and `_` count as the same for storage
-(`a-b` and `a_b` would share one set of notes), so `add-user` refuses a name that differs from an existing or
-removed user only in those. A removed user's name stays reserved for them (in `users.json`, without a key).
-Users removed with an older server version left no such entry; if their notes are still in `notes.db`,
-`add-user` with the same name asks you to confirm with `--reuse-notes` that this is the same person. If two
-existing users already share notes from before this rule, the server logs a warning at start; their notes are
-merged and can't be told apart.
+## Sync keys
+
+There is nothing to set up per person. The app makes a sync key (24 words) on the first device; the first time it
+connects, the server makes an account for it. Every other device of that person connects with the same words. Anyone
+who can reach the server can make a key – that is what `NEW_ACCOUNTS_PER_DAY` limits. On a server just for you:
+connect your devices, then set `NEW_ACCOUNTS_PER_DAY=0` and `docker compose up -d`.
+
+Deleting: the app can delete a notebook from the server, or the whole sync key with everything stored for it.
+The server has no list of people to manage; it only knows account ids (hashes) and how much each stores.
 
 ## Connect a device
 
-In the app: **Settings → Sync** → server `notes.example.com`, user name, access key → **Connect**.
-On the web app served by your server, the server field is pre-filled.
+Until the app has its own sync screens: **Settings → Sync** → server `notes.example.com`, any user name (no longer
+used), the 24 words in the key field → **Connect**. On the web app served by your server, the server field is
+pre-filled.
 
 - A device whose notes are still the untouched welcome page adopts the account's notes.
 - A device with its own notes **merges** them into the account (nothing is lost).
@@ -133,70 +136,71 @@ Not needed with automatic deploys. Otherwise:
 git pull && docker compose pull notit && docker compose up -d --remove-orphans
 ```
 
-**A server set up before the app was called Notit** keeps its notes: `data/` (`notes.db`, `users.json`,
-`images/`) is read exactly as before, and users and keys stay. What changed around it: the compose service is
-`notit` (was `notes` – `--remove-orphans` stops the old container), the image is `ghcr.io/maxaussprung/notit`
-(built by the *Build & deploy* workflow; make it public once, see above), and `NOTIT_TAG` replaces `NOTES_TAG`.
-The folder name doesn't matter. Apps from before the rename don't recognise the new server's image answers (they
-look for the old header) and keep their image files on the device until they are updated.
+**A server set up before this version** (user names and access keys, `notes.db`, `users.json`, `images/`) is
+not read any more: sync now works with sync keys and end-to-end encryption, and the new server starts with an
+empty `data/sync.db`. Every device still has its notes and uploads them again once it connects with a sync key;
+the old files can be deleted. Around it: the compose service is `notit` (`--remove-orphans` stops an old `notes`
+container), the image is `ghcr.io/maxaussprung/notit`, and `NOTIT_TAG` pins a version.
 
 ## Backups
 
-Everything lives in `./data` next to `docker-compose.yml`:
-
-- `notes.db` – all users' notes (SQLite, WAL mode)
-- `users.json` – user names and hashed access keys (removed users are kept without a key)
-- `images/<user>/` – each user's image files (see [Images](#images))
-
-Back up safely while running:
+Everything lives in `./data/sync.db` (SQLite, WAL mode) next to `docker-compose.yml`. It holds only encrypted data
+– a backup of it is useless without the sync keys, and so is a stolen copy. Back up safely while running:
 
 ```bash
-docker compose exec notit node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('/data/notes.db').exec(\"VACUUM INTO '/data/backup.db'\")"
-cp data/backup.db ~/backups/notes-$(date +%F).db && cp data/users.json ~/backups/
-rsync -a data/images/ ~/backups/images/    # image files never change once written: copying them is always safe
+docker compose exec notit node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('/data/sync.db').exec(\"VACUUM INTO '/data/backup.db'\")"
+cp data/backup.db ~/backups/sync-$(date +%F).db
 ```
 
-Even without backups, every synced device holds a full copy and re-uploads it when it reconnects
-to an empty server – the notes, and the image files that device has.
+Even without backups, every synced device holds a full copy of its notebooks and uploads it again when it connects
+to an empty server – the notes, and the image files that device has. (The account is made again from the key.)
 
-## Images
+## API
 
-Pictures are kept in their original quality as separate files, not inside the notes. The notes only hold a
-reference, `img:<sha256>.<ext>`; the server stores the file under that name, per user, in `data/images/<user>/`.
-The app transfers them over plain HTTP next to the sync connection, with the same user name and access key:
+All under `/v1`, every request with `Authorization: Bearer <auth token>` (derived from the sync key; the server
+stores only its SHA-256). Answers are JSON (errors: `{ error, code }`, the error in plain language) and carry
+`X-Notit-Sync: 1`; any origin may call them (CORS) since nothing rides on cookies.
 
 | Request | Answer |
 | --- | --- |
-| `HEAD /images/<user>/<sha256>.<ext>` | 200 (with its size) or 404 |
-| `GET /images/<user>/<sha256>.<ext>` | 200 with the bytes (`application/octet-stream`) or 404 |
-| `PUT /images/<user>/<sha256>.<ext>` | 201 stored · 200 already there · 400 bytes don't match the name · 413 over 50 MB |
-| `OPTIONS /images/…` | 204 (CORS: the desktop app and other origins may ask) |
+| `POST /accounts` | 201 made · 200 known already · 429 too many new keys from this IP today · 403 no new keys |
+| `GET /account` | `{ used, quota, notebooks }` |
+| `DELETE /account` | 204 – the account and everything in it |
+| `GET /live?known=<version>` | answers when anything in the account changed, else after ~25 s: `{ version, listVersion, notebooks: [{ id, head }] }` |
+| `GET /notebooks` | `{ notebooks: [{ id, name, head, createdAt }] }` (name: base64, encrypted) |
+| `PUT /notebooks/<id>` | create (201) or rename (200); body: the encrypted name |
+| `DELETE /notebooks/<id>` | 204 – with its segments and images |
+| `POST /notebooks/<id>/segments` | `{ seq }` · 507 full · 413 too big |
+| `POST /notebooks/<id>/snapshots?covers=<seq>` | `{ seq }` – deletes the segments it covers · 409 older than the stored one |
+| `GET /notebooks/<id>/segments?after=<cursor>` | `{ segments: [{ seq, kind, data }], cursor, head, more, uncovered, snapshotBytes }` |
+| `HEAD / GET / PUT /notebooks/<id>/images/<64 hex>` | encrypted image files (never replaced; 507 full; at most 50 MB) |
 
-- Every request needs `Authorization: Bearer <access key>` for that user; anything else is 401. One user's key never
-  opens another user's images, and there is no listing.
-- Names are exactly 64 lowercase hex digits, a dot and a 1–5 character extension – nothing else is accepted (400),
-  so no path can leave the user's folder. An upload is hashed while it arrives and stored only if the hash matches
-  the name; a half-finished or refused upload leaves nothing behind. A stored file is never replaced.
-- At most 50 MB per file (the app refuses bigger images when they are added).
-- Every answer under `/images/` carries `X-Notit-Images: 1`. The app trusts nothing without it.
-- Files are never deleted – not when an image block is deleted, not when a user is removed. They can accumulate;
-  remove a user's folder by hand if you need the space back.
-
-**Until the server runs this version** (the manual deploy workflow, or [Updating manually](#updating-manually)), an
-older server has no image storage: the app notices (no `X-Notit-Images`), keeps the files on the device that added
-them and quietly tries again later. Meanwhile an image added on one device shows "Image not on this device yet" on
-the others; after the update the files are uploaded and appear everywhere without anyone doing anything.
+Notebook ids are 32 hex digits, image names 64; anything else is refused. The details of segments and snapshots:
+[server/README.md](../server/README.md).
 
 ## Security notes
 
-- Access keys are random 192-bit tokens; only their SHA-256 hashes are stored.
-- Keys travel in the WebSocket URL over TLS; Caddy is configured not to log them. Image requests carry the key in
-  the `Authorization` header, which Caddy's logs redact by default.
-- Notes and image files are stored unencrypted on the server. End-to-end encryption is a possible next step.
+- **What the server sees:** account ids (hashes of auth tokens), notebook ids, how many notebooks and images there
+  are, every upload's size and time, and the IP addresses requests come from. Sizes and timing say roughly how much
+  and when someone writes.
+- **What it doesn't see:** the sync key, note text, notebook names, pictures, which picture is which (image names are
+  keyed HMACs, not hashes anyone could compare with known pictures). Everything is encrypted on the device with
+  XChaCha20-Poly1305 under a key derived from the sync key and bound to its notebook and kind, so the server can't
+  swap or replay blobs into another notebook unnoticed.
+- **A lost sync key can't be recovered** – not by you, not by the server's owner. The notes stay on every device that
+  has them; what is only on the server can no longer be read. Write the 24 words down.
+- **Whoever has the 24 words has the notes.** There is no password on top. To lock out a device, delete the sync key
+  (all its data on the server) and start over with a new key on your remaining devices.
+- **Abuse limits:** new sync keys per IP and day (`NEW_ACCOUNTS_PER_DAY`), space per key (`QUOTA_MB`), size per
+  upload. A server open to the internet can still be filled by many IPs; close it (`NEW_ACCOUNTS_PER_DAY=0`) if it is
+  only for you.
+- The token travels in the `Authorization` header over TLS (Caddy); nothing secret is in URLs.
 
 ## Known limitations
 
 - Images added on web and desktop sync as separate files (up to 50 MB each). Images added on iOS/Android are
   stored on that device only for now, and the phone app shows web/desktop images as "not on this device yet".
-- Image files are never deleted, on devices or on the server (see [Images](#images)).
+- Image files are never deleted automatically, on devices or on the server; on the server they go with their
+  notebook or the whole sync key.
+- Each app start fetches the notebook again from its latest snapshot (the device doesn't remember how far it got).
 - Editing the same block's text on two devices while both are offline: the later edit wins.

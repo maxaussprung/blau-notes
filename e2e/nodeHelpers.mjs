@@ -1,11 +1,14 @@
 // Node-side helpers for e2e specs that need files and processes (the specs are typechecked without Node's types):
 // a real sync server (server/index.mjs) on a free port with a temporary data folder, temporary files, hashes.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { generateMnemonic } from '@scure/bip39';
+import { wordlist } from '@scure/bip39/wordlists/english.js';
 
 const freePort = () =>
   new Promise((done, fail) => {
@@ -17,18 +20,15 @@ const freePort = () =>
     });
   });
 
-/** Whether the sync server's packages are installed (cd server && npm ci). */
-export const syncServerInstalled = () => existsSync('server/node_modules');
-
-/** Starts the sync server with one user `user`; resolves once it answers. */
-export async function startSyncServer(user) {
+/**
+ * Starts the sync server with an empty data folder; resolves once it answers. `key` is a new sync key (24 words):
+ * the app makes the account for it on its first connection.
+ */
+export async function startSyncServer() {
   const tmp = mkdtempSync(join(tmpdir(), 'notit-e2e-'));
-  const env = { ...process.env, DATA_DIR: join(tmp, 'data'), WEB_DIR: join(tmp, 'web') };
+  const env = { ...process.env, DATA_DIR: join(tmp, 'data'), WEB_DIR: join(tmp, 'web'), NEW_ACCOUNTS_PER_DAY: '100' };
   mkdirSync(env.WEB_DIR, { recursive: true });
   writeFileSync(join(env.WEB_DIR, 'index.html'), '<!doctype html>');
-  const add = spawnSync(process.execPath, ['server/index.mjs', 'add-user', user], { env, encoding: 'utf8' });
-  const key = /Access key: (\S+)/.exec(add.stdout)?.[1];
-  if (!key) throw new Error(`add-user failed: ${add.stdout}${add.stderr}`);
   const port = await freePort();
   const proc = spawn(process.execPath, ['server/index.mjs'], { env: { ...env, PORT: String(port) }, stdio: 'ignore' });
   const url = `http://127.0.0.1:${port}`;
@@ -36,14 +36,22 @@ export async function startSyncServer(user) {
     if (await fetch(`${url}/healthz`).then((r) => r.ok, () => false)) break;
     await new Promise((r) => setTimeout(r, 100));
   }
+  /** The stored image files (encrypted bytes) of every account. */
+  const storedImages = () => {
+    const db = new DatabaseSync(join(env.DATA_DIR, 'sync.db'), { readOnly: true });
+    try {
+      return db.prepare('SELECT data FROM images').all().map((r) => Buffer.from(r.data));
+    } finally {
+      db.close();
+    }
+  };
   return {
     url,
-    key,
-    /** SHA-256 of a stored image file of `user`, or null when the server doesn't have it. */
-    storedSha: (name) => {
-      const f = join(env.DATA_DIR, 'images', user, name);
-      return existsSync(f) ? sha256OfFile(f) : null;
-    },
+    key: generateMnemonic(wordlist, 256),
+    /** How many image files the server stores. */
+    imageCount: () => storedImages().length,
+    /** Whether any stored file is the original file with this SHA-256 (it must not be: they are encrypted). */
+    storesPlain: (sha) => storedImages().some((b) => createHash('sha256').update(b).digest('hex') === sha),
     stop() {
       proc.kill();
       rmSync(tmp, { recursive: true, force: true });
@@ -53,8 +61,6 @@ export async function startSyncServer(user) {
 
 /** SHA-256 (hex) of base64 data. */
 export const sha256OfBase64 = (b64) => createHash('sha256').update(Buffer.from(b64, 'base64')).digest('hex');
-
-const sha256OfFile = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 /** Size in bytes of base64 data. */
 export const sizeOfBase64 = (b64) => Buffer.from(b64, 'base64').length;

@@ -96,13 +96,14 @@ The app was called Simple Notes, then Blau Notes; since the rename to Notit ever
 | Backup file marker / file names | `app: "notit"`, `notit-auto-….zip` | `app: "simple-notes"`, `blau-notes-auto-….zip` |
 | Blocks clipboard type | `application/x-notit-blocks` | `application/x-simple-notes-blocks` |
 | Page deep link (copied page links) | `notit://page/<id>` | `notesapp://page/<id>` |
-| Image server header | `X-Notit-Images` | `X-Blau-Images` |
+| Sync server header | `X-Notit-Sync` (sync keys, encrypted) | `X-Blau-Images` (user names, access keys) |
 | iOS bundle id / Android package, Expo `slug` / `scheme` | `com.maxaussprung.notit`, `notit` / `notit` | `com.notesapp.dev`, `notes-app` / `notesapp` |
 
 There was **no data migration** (Max's call): the old storage is never read, moved or deleted. The one thing still
 read under the old names are **backups** – files marked `simple-notes` (or `blau-notes`) import as before; that is how
-notes from before the rename come back. The sync server's storage (`data/notes.db`, `users.json`, `images/`) did not
-change, so notes also come back through sync.
+notes from before the rename come back. Sync changed at the same time to sync keys with end-to-end encryption, so
+the old server storage (`data/notes.db`, `users.json`, `images/`) isn't read either; notes reach the new server from
+the devices that have them.
 
 Where the desktop app keeps its notes (the web view's IndexedDB – one set of databases per notebook, see
 [architecture.md](architecture.md#notebooks); Settings → Danger zone shows the folder) and settings:
@@ -125,7 +126,7 @@ notes back, either
   before the update) with **Replace everything**.
 
 Everything stored per device is gone the same way and needs setting up again: the backup folder and automatic
-backups, the sync server, user name and key. The web app served by the sync server starts empty in every browser the
+backups, the sync server and key (now a 24-word sync key). The web app served by the sync server starts empty in every browser the
 same way once the server runs the new version.
 
 **Windows.** The MSI keeps its `upgradeCode` pinned (`1668b0d9-6f87-594e-b835-bb0f87e64d83`, what Tauri derived from

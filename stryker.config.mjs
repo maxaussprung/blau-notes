@@ -18,8 +18,8 @@ export default {
   // Each mutant runs only the checks that reach its code.
   coverageAnalysis: 'perTest',
   // Only what the checks need goes into Stryker's sandbox copy (node_modules is linked).
-  // .github: the issue forms test:feedback reads.
-  ignorePatterns: ['/*', '!/src', '!/scripts', '!/package.json', '!/tsconfig.json', '!/stryker.config.mjs', '!/.github'],
+  // .github: the issue forms test:feedback reads. server: the sync server test:sync and test:e2ee run against.
+  ignorePatterns: ['/*', '!/src', '!/scripts', '!/package.json', '!/tsconfig.json', '!/stryker.config.mjs', '!/.github', '!/server'],
   reporters: ['clear-text', 'progress', 'html', 'json'],
   htmlReporter: { fileName: 'reports/mutation/index.html' },
   jsonReporter: { fileName: 'reports/mutation/mutation.json' },

@@ -31,13 +31,10 @@ const STUBS = {
   '@/ui/icons': stub(`export const PageIcon = () => null;`),
   // Updater: "save before installing" goes to globalThis.__saveNow (persist.web.ts is checked on its own).
   '@/data/persist': stub(`export const saveNow = () => (globalThis.__saveNow ?? (async () => {}))();`),
-  // Sync and the web persister talk to a socket / IndexedDB: a check puts fakes in globalThis (check-sync.ts,
-  // check-persist.ts). Nothing else calls these.
-  'reconnecting-websocket': stub(`export default class { constructor(...a) { return new globalThis.__ReconnectingWebSocket(...a); } }`),
-  'tinybase/synchronizers/synchronizer-ws-client': stub(`export const createWsSynchronizer = (...a) => globalThis.__createWsSynchronizer(...a);`),
+  // The web persister talks to IndexedDB: a check puts a fake in globalThis (check-persist.ts).
   'tinybase/persisters/persister-indexed-db': stub(`export const createIndexedDbPersister = (...a) => globalThis.__createIndexedDbPersister(...a);`),
   // The device's image file store (src/lib/imageStore.ts): none, like on iOS/Android, until a check sets one with
-  // globalThis.__setImageStore (check-sync.ts, check-images.ts).
+  // globalThis.__setImageStore (check-sync.ts).
   '@/lib/imageStore': stub(`export let imageStore = null; globalThis.__setImageStore = (s) => { imageStore = s; };`),
   // A check can put a real backupIO module (e.g. backupIO.web.ts on a fake IndexedDB) or just some functions in
   // globalThis.__backupIO – looked up on every call, so a check can swap them as it goes (check-data.ts); otherwise

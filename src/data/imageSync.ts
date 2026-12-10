@@ -1,36 +1,27 @@
 /**
- * Image files travel next to the notes, not inside them (src/data/imageRefs.ts): the notes sync over the WebSocket
- * (src/data/sync.ts), the files over plain HTTP to the same server, signed in with the same user name and access
- * key:
- *
- *   HEAD / GET / PUT  <server>/images/<user>/<sha256>.<ext>     Authorization: Bearer <access key>
- *
- * After every exchange of notes, and whenever an image reference changes, each image the notes refer to is
- * checked once per connection: a file this device has and the server lacks is uploaded; a file the server has and
- * this device lacks is downloaded (and kept only if its bytes match its name). What can't be done yet – the other
- * device hasn't uploaded it, the device is offline, or the server is older and has no image storage – is tried
- * again later, quietly, waiting longer each time. Nothing here blocks typing: it all runs in the background.
- *
- * Every answer of a server that stores images carries the `X-Notit-Images` header. Without it (an older server
- * answering with its web app, a proxy's error page) nothing is uploaded or believed.
+ * Image files travel next to the notes, not inside them (src/data/imageRefs.ts). While a notebook syncs
+ * (src/data/notebookSync.ts), each image its notes refer to is checked once per session through an image
+ * transport – the sync server's encrypted image files of that notebook (src/data/syncClient.ts): a file this device
+ * has and the server lacks is uploaded; a file the server has and this device lacks is downloaded, and kept only if
+ * its bytes match its name. What can't be done yet – the other device hasn't uploaded it, the device is offline,
+ * the space on the server is full – is tried again later, quietly, waiting longer each time. Nothing here blocks
+ * typing: it all runs in the background.
  */
+import type { MergeableStore } from 'tinybase';
 import type { ImageStore } from '@/lib/imageStore';
 import { sha256Hex } from '@/lib/sha256';
 import { parseImageRef, referencedImages, typeOfExtension } from './imageRefs';
-import { store } from './store';
 
-const IMAGES_HEADER = 'X-Notit-Images';
-
-export type ImageSyncTarget = {
-  /** The server's http(s) address as normalizeServer() returns it (no trailing slash). */
-  server: string;
-  user: string;
-  key: string;
+/** Where a notebook's image files are kept on the server. Throws a SyncError (src/data/syncClient.ts) on failure. */
+export type ImageTransport = {
+  has(name: string): Promise<boolean>;
+  /** The file's bytes, decrypted; null when the server doesn't have it. */
+  download(name: string): Promise<Uint8Array | null>;
+  upload(name: string, bytes: Uint8Array): Promise<void>;
 };
 
 export type ImageSyncOptions = {
   local: ImageStore;
-  fetch?: typeof fetch;
   /** First wait before trying again (doubles each time, up to maxRetryMs). */
   minRetryMs?: number;
   maxRetryMs?: number;
@@ -38,19 +29,23 @@ export type ImageSyncOptions = {
   debounceMs?: number;
 };
 
-const imageUrl = (t: ImageSyncTarget, name: string) => `${t.server}/images/${encodeURIComponent(t.user)}/${name}`;
-
-/** ok: in place on both sides · skip: the server will never take it (too big, doesn't match its name) ·
- * later: try again later · stop: the server can't be used right now (offline, refused, no image storage). */
+/** ok: in place on both sides · skip: the server will never take it (too big) · later: try again later ·
+ * stop: the server can't be used right now (offline, unknown key, full). */
 type Outcome = 'ok' | 'skip' | 'later' | 'stop';
 
-export function startImageSync(t: ImageSyncTarget, o: ImageSyncOptions) {
-  const doFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+const STOP = new Set(['offline', 'unknown-key', 'not-a-server', 'full', 'gone']);
+
+function outcomeOf(err: unknown): Outcome {
+  const kind = (err as { kind?: string } | null)?.kind;
+  if (kind === 'too-big') return 'skip';
+  return kind && STOP.has(kind) ? 'stop' : 'later';
+}
+
+export function startImageSync(store: MergeableStore, transport: ImageTransport, o: ImageSyncOptions) {
   const minRetry = o.minRetryMs ?? 5000;
   const maxRetry = o.maxRetryMs ?? 5 * 60_000;
   const debounce = o.debounceMs ?? 500;
-  const auth = { Authorization: `Bearer ${t.key}` };
-  /** Images known to be on this device and on the server (for this connection). */
+  /** Images known to be on this device and on the server (for this session). */
   const settled = new Set<string>();
   let stopped = false;
   let running: Promise<void> | null = null;
@@ -58,38 +53,19 @@ export function startImageSync(t: ImageSyncTarget, o: ImageSyncOptions) {
   let retryMs = minRetry;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  /** A response from a server with image storage; 'stop' for anything else. */
-  async function call(url: string, init: RequestInit): Promise<Response | 'stop'> {
-    try {
-      const res = await doFetch(url, init);
-      if (!res.headers.get(IMAGES_HEADER) || res.status === 401) return 'stop';
-      return res;
-    } catch {
-      return 'stop'; // offline, or an older server refusing the cross-origin request
-    }
-  }
-
   async function syncOne(name: string): Promise<Outcome> {
-    const url = imageUrl(t, name);
     if (await o.local.has(name)) {
-      const head = await call(url, { method: 'HEAD', headers: auth });
-      if (head === 'stop') return 'stop';
-      if (head.status === 200) return 'ok';
-      if (head.status !== 404) return 'later';
+      if (await transport.has(name)) return 'ok';
       const blob = await o.local.read(name);
       if (!blob) return 'later';
-      const put = await call(url, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/octet-stream' }, body: blob });
-      if (put === 'stop') return 'stop';
-      if (put.status === 200 || put.status === 201) return 'ok';
-      return put.status === 413 || put.status === 400 ? 'skip' : 'later';
+      await transport.upload(name, new Uint8Array(await blob.arrayBuffer()));
+      return 'ok';
     }
-    const res = await call(url, { method: 'GET', headers: auth });
-    if (res === 'stop') return 'stop';
-    if (res.status !== 200) return 'later'; // 404: the device that has it hasn't uploaded it yet
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const bytes = await transport.download(name);
+    if (!bytes) return 'later'; // the device that has it hasn't uploaded it yet
     const ref = parseImageRef(`img:${name}`)!;
-    if ((await sha256Hex(bytes)) !== ref.hash) return 'later'; // damaged on the way: fetch it again later
-    await o.local.write(name, new Blob([bytes], { type: typeOfExtension(ref.ext) }));
+    if ((await sha256Hex(bytes)) !== ref.hash) return 'later'; // not the right file: fetch it again later
+    await o.local.write(name, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: typeOfExtension(ref.ext) }));
     return 'ok';
   }
 
@@ -99,7 +75,7 @@ export function startImageSync(t: ImageSyncTarget, o: ImageSyncOptions) {
     for (const name of referencedImages(store.getTable('blocks'))) {
       if (stopped) return false;
       if (settled.has(name)) continue;
-      const r = await syncOne(name).catch((): Outcome => 'later');
+      const r = await syncOne(name).catch(outcomeOf);
       if (r === 'stop') return true;
       if (r === 'later') later = true;
       else settled.add(name);
@@ -135,7 +111,7 @@ export function startImageSync(t: ImageSyncTarget, o: ImageSyncOptions) {
     return running;
   }
 
-  /** Check now (after an exchange of notes); waiting retries start over from the shortest wait. */
+  /** Check now (after notes were exchanged); waiting retries start over from the shortest wait. */
   function kick(): Promise<void> {
     retryMs = minRetry;
     if (timer) clearTimeout(timer);

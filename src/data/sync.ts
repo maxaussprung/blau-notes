@@ -1,57 +1,25 @@
 /**
- * Sync with a self-hosted notes server (see server/). The server keeps a merged copy per user;
- * devices stay fully usable offline and catch up whenever they reconnect.
+ * The app's sync: this device's notes (the one store, src/data/store.ts) synced through the end-to-end encrypted
+ * sync server with a sync key (src/data/syncClient.ts, src/data/notebookSync.ts). Devices stay fully usable offline
+ * and catch up whenever they reconnect.
+ *
+ * Until the app has several notebooks and its own sync screens, the saved settings (server address, and the sync
+ * key in the "access key" field; the user name is no longer used) sync the store as the account's first notebook,
+ * creating the account and the notebook when there are none yet.
  */
-import ReconnectingWebSocket from 'reconnecting-websocket';
-import { createWsSynchronizer } from 'tinybase/synchronizers/synchronizer-ws-client';
 import { imageStore } from '@/lib/imageStore';
 import { dropPristineSeed } from './firstRun';
-import { startImageSync } from './imageSync';
 import { repairTree, treeNeedsRepair } from './model';
 import { localStore, setSyncStatus } from './local';
 import { store } from './store';
+import { connect, normalizeServer, type SyncAccount } from './syncClient';
+
+export { normalizeServer };
 
 export type SyncConfig = { server: string; user: string; key: string };
 
-/** Same rule as the server's `add-user`. */
+/** The rule for the user name field in Settings (kept until sync has its own screens; the name isn't sent). */
 export const USER_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-
-const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
-const HOST = new RegExp(`^${LABEL}(?:\\.${LABEL})*$`, 'i');
-const IPV6 = /^\[[0-9a-f:.]+\]$/i;
-
-/**
- * Checks and normalises what was typed as the server address.
- * "notes.example.com" / "https://notes.example.com/" / "wss://…" → "https://notes.example.com".
- * Only http, https, ws and wss; a host is required; no spaces, query or fragment.
- */
-export function normalizeServer(input: string): { url: string } | { error: string } {
-  const s = input.trim();
-  if (!s) return { error: 'Enter the address of your notes server.' };
-  if (/\s/.test(s)) return { error: 'The server address can’t contain spaces.' };
-  const m = /^([a-z][a-z0-9+.-]*):\/\/(.*)$/i.exec(s);
-  if (!m && s.includes('://')) return { error: 'That doesn’t look like a server address.' };
-  const scheme = (m?.[1] ?? 'https').toLowerCase();
-  if (!['http', 'https', 'ws', 'wss'].includes(scheme)) {
-    return { error: 'Use an http(s):// or ws(s):// address, or just the host name.' };
-  }
-  const rest = m ? m[2] : s;
-  if (/[?#]/.test(rest)) return { error: 'The server address can’t contain “?” or “#”.' };
-  const slash = rest.indexOf('/');
-  const authority = slash < 0 ? rest : rest.slice(0, slash);
-  const path = (slash < 0 ? '' : rest.slice(slash)).replace(/\/+$/, '');
-  if (authority.includes('@')) return { error: 'Leave the user name out of the address.' };
-  const hp = /^(\[[^\]]*\]|[^:]*)(?::(\d{1,5}))?$/.exec(authority);
-  const host = hp?.[1] ?? '';
-  if (!hp || !host || !(HOST.test(host) || IPV6.test(host))) {
-    return { error: 'Enter a valid host name, e.g. notes.example.com.' };
-  }
-  const port = hp[2];
-  if (port && (Number(port) < 1 || Number(port) > 65535)) return { error: 'The port must be between 1 and 65535.' };
-  if (path && !/^(\/[A-Za-z0-9._~!$&'()*+,;=:@%-]+)+$/.test(path)) return { error: 'The path in the address isn’t valid.' };
-  const httpScheme = scheme === 'ws' ? 'http' : scheme === 'wss' ? 'https' : scheme;
-  return { url: `${httpScheme}://${host.toLowerCase()}${port ? `:${port}` : ''}${path}` };
-}
 
 export function getSyncConfig(): SyncConfig | null {
   const server = String(localStore.getValue('syncServer') ?? '').trim();
@@ -60,21 +28,7 @@ export function getSyncConfig(): SyncConfig | null {
   return server && user && key ? { server, user, key } : null;
 }
 
-/** "notes.example.com" / "https://notes.example.com/" → "wss://notes.example.com" (null if invalid). */
-function toWsBase(server: string): string | null {
-  const n = normalizeServer(server);
-  return 'url' in n ? n.url.replace(/^http/i, 'ws') : null;
-}
-
-function syncUrl(c: SyncConfig): string | null {
-  const base = toWsBase(c.server);
-  return base && `${base}/u/${encodeURIComponent(c.user)}?key=${encodeURIComponent(c.key)}`;
-}
-
-/** How long a connection attempt may take before the status says the server can't be reached. */
-const CONNECT_TIMEOUT_MS = 8000;
-
-/** Quiet time after the last message from the server before the tree is checked (see liveRepair). */
+/** Quiet time after the last merged change before the tree is checked (see liveRepair). */
 const LIVE_REPAIR_DELAY_MS = 1500;
 
 /**
@@ -105,117 +59,81 @@ export function liveRepair(delayMs = LIVE_REPAIR_DELAY_MS) {
   };
 }
 
+export type StartSyncOptions = {
+  fetch?: typeof fetch;
+  /** Waits before connecting again after a failure (doubling). */
+  minRetryMs?: number;
+  maxRetryMs?: number;
+  /** Passed on to the notebook sync (tests). */
+  debounceMs?: number;
+};
+
 /**
  * Starts syncing and returns the stop function right away (safe to call while still connecting).
- * The status follows the real socket: connecting → syncing → synced; offline when the server
- * can't be reached or the connection drops; refused on a bad user/key; error on an invalid
- * address; off once stopped.
+ * Status: connecting → syncing → synced; offline when the server can't be reached; refused when the sync key isn't
+ * known there; error for an invalid address or key, a full server or anything else (with a plain-language detail);
+ * off once stopped.
  */
-export function startSync(c: SyncConfig): () => void {
-  const url = syncUrl(c);
-  if (!url) {
+export function startSync(c: SyncConfig, o: StartSyncOptions = {}): () => void {
+  const n = normalizeServer(c.server);
+  if (!('url' in n)) {
     setSyncStatus('error', 'The server address isn’t valid. Check it in Settings.');
     return () => setSyncStatus('off');
   }
-  const host = url.replace(/^wss?:\/\//, '').split('/')[0];
+  const server = n.url;
+  const minRetry = o.minRetryMs ?? 1000;
+  const maxRetry = o.maxRetryMs ?? 30_000;
+  let stopped = false;
+  let account: SyncAccount | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wait = minRetry;
+  const repair = liveRepair();
   setSyncStatus('connecting');
 
-  const ws = new ReconnectingWebSocket(url, [], {
-    minReconnectionDelay: 1000,
-    maxReconnectionDelay: 30000,
-    connectionTimeout: CONNECT_TIMEOUT_MS,
-  });
-  let synchronizer: Awaited<ReturnType<typeof createWsSynchronizer>> | undefined;
-  let refused = false;
-  let first = true;
-  let stopped = false;
-  const repair = liveRepair();
-  // Image files go over HTTP next to the socket (src/data/imageSync.ts); none on platforms without an image store.
-  const server = normalizeServer(c.server) as { url: string }; // valid: syncUrl() checked it
-  const images = imageStore ? startImageSync({ server: server.url, user: c.user, key: c.key }, { local: imageStore }) : null;
-
-  const unreachable = () => {
-    if (stopped || refused) return;
-    setSyncStatus('offline', `Can’t reach ${host} – retrying in the background.`);
-  };
-  // No answer at all (wrong host, firewall): don't keep saying "Connecting…" forever.
-  const timer = setTimeout(() => ws.readyState !== 1 && unreachable(), CONNECT_TIMEOUT_MS + 500);
-
-  // Exchange everything after each (re)connect so edits made offline go both ways.
-  const onConnected = () => {
-    if (stopped || !synchronizer) return;
-    clearTimeout(timer);
-    refused = false;
-    setSyncStatus('syncing');
-    const s = synchronizer;
-    s.load()
-      .then(() => s.save())
-      .then(() => {
-        if (refused || stopped || ws.readyState !== 1) return;
-        // Other devices' changes are merged in now: fix what the merge broke (e.g. a sub-page left without owner).
-        repairTree();
-        if (first) {
-          first = false;
-          // A fresh device's untouched welcome space makes way for the account's notes (src/data/firstRun.ts).
+  async function begin() {
+    try {
+      const a = await connect(server, c.key, { create: true, fetch: o.fetch });
+      if (stopped) return a.close();
+      account = a;
+      const notebooks = await a.listNotebooks();
+      if (stopped) return;
+      const id = notebooks[0]?.id ?? (await a.createRemoteNotebook('Notes')).id;
+      if (stopped) return;
+      a.syncNotebook(id, store, {
+        debounceMs: o.debounceMs,
+        images: imageStore ? { local: imageStore } : null,
+        onStatus: (status, detail) => !stopped && setSyncStatus(status, detail),
+        onMerged: (first) => {
+          if (stopped) return;
+          if (!first) return repair.schedule();
+          // Other devices' changes are merged in now: fix what the merge broke (e.g. a sub-page left without owner),
+          // and a fresh device's untouched welcome space makes way for the account's notes (src/data/firstRun.ts).
+          repairTree();
           dropPristineSeed();
-        }
-        setSyncStatus('synced');
-        // Now the notes say which images there are: upload ours, fetch the others' (in the background).
-        void images?.kick();
-      })
-      .catch(() => {
-        // The exchange failed (timeout, connection dropped half-way): don't stay on "Syncing…" – say so and
-        // reconnect, which exchanges everything again.
-        if (stopped || refused) return;
-        unreachable();
-        // A closed socket is already reconnecting on its own.
-        if (ws.readyState === 1) ws.reconnect();
+        },
       });
-  };
-  // TinyBase closes the socket for good if it fails while the synchronizer is being created, so
-  // create it only once the socket is open (the server may be down at first).
-  let creating = false;
-  const ensureSynchronizer = () => {
-    if (synchronizer || creating || stopped || ws.readyState !== 1) return;
-    creating = true;
-    // Every message from the server may carry other devices' changes: check the tree once they settle.
-    createWsSynchronizer(store, ws as unknown as WebSocket, 5, undefined, () => !stopped && repair.schedule())
-      .then(async (s) => {
-        if (stopped) return s.destroy();
-        synchronizer = s;
-        await s.startSync();
-        if (ws.readyState === 1) onConnected();
-      })
-      .catch(() => {
-        if (stopped) return;
-        unreachable();
-        ws.reconnect();
-      })
-      .finally(() => {
-        creating = false;
-      });
-  };
-  ws.addEventListener('open', () => (synchronizer ? onConnected() : ensureSynchronizer()));
-  ws.addEventListener('error', unreachable);
-  ws.addEventListener('close', (e: { code?: number }) => {
-    if (stopped) return;
-    if (e.code === 1008) {
-      refused = true;
-      setSyncStatus('refused', 'The server refused this user name or access key.');
-    } else {
-      unreachable();
+    } catch (err) {
+      if (stopped) return;
+      const e = err as { kind?: string; message?: string };
+      account?.close();
+      account = null;
+      if (e.kind === 'invalid-key') return setSyncStatus('error', e.message ?? '');
+      if (e.kind === 'offline') setSyncStatus('offline', e.message ?? '');
+      else if (e.kind === 'unknown-key') setSyncStatus('refused', e.message ?? '');
+      else setSyncStatus('error', e.message || 'Sync couldn’t start. It is tried again in the background.');
+      // A server that takes no new keys or a rate limit won't change soon: try again only now and then.
+      const slow = e.kind === 'rate-limited' || e.kind === 'closed';
+      timer = setTimeout(() => void begin(), slow ? maxRetry : wait);
+      wait = Math.min(wait * 2, maxRetry);
     }
-  });
-
-  ensureSynchronizer(); // in case it is already open
+  }
+  void begin();
 
   return () => {
     stopped = true;
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
     repair.stop();
-    images?.stop();
-    synchronizer?.destroy();
-    ws.close();
+    account?.close();
     setSyncStatus('off');
   };
 }

@@ -47,13 +47,13 @@ pull request to main; the nightly release gate in `desktop.yml` runs the same):
 The logic checks run in Node: `npm run test:model`, `test:undo`, `test:keys`, `test:links`, `test:markdown`,
 `test:linkcolors`, `test:paste`, `test:tables`, `test:backup`, `test:code`, `test:firstrun`, `test:primary`,
 `test:preupdate`, `test:feedback` (issue links, app info never leaking note text), `test:sync` (server address,
-connection status, first sync), `test:persist` (web saving), `test:desktop` (links, desktop menu,
+connection status, first sync), `test:e2ee` (sync key, encryption, devices converging through the real server), `test:persist` (web saving), `test:desktop` (links, desktop menu,
 updater), `test:inlinerender` (how block text and links are drawn), `test:nativefiles` (phone images and backup
 files), `test:images` (image files: original bytes, backups, sync), `test:notebooks` (the list of notebooks, each
 notebook's storage, backups per notebook, deleting, desktop windows) (`npm run test:unit` runs all of them but `test:model`, whose assertions and a short fuzz run as
 `test:modelquick`). `npm run test:server` starts the sync
-server (`server/`, needs `cd server && npm ci` once) on a free port with a temporary data folder and checks that
-bad requests are refused without taking it down.
+server (`server/`, no packages needed) on free ports with temporary data folders and checks accounts, the rate
+limit, the quota, segments and compaction, images, the long-poll and deleting.
 
 Browser end-to-end tests ([Playwright](https://playwright.dev), Chromium, specs in `e2e/`) drive the web build:
 
