@@ -1,9 +1,9 @@
-# Blau Notes server + automatic HTTPS. See docs/deploy.md.
+# Notit server + automatic HTTPS. See docs/deploy.md.
 services:
-  notes:
+  notit:
     # Published by GitHub Actions on every push to main (see .github/workflows/deploy.yml).
-    # Pin a version with NOTES_TAG=sha-abc1234; build locally instead with `docker compose build`.
-    image: ghcr.io/maxaussprung/blau-notes:${NOTES_TAG:-latest}
+    # Pin a version with NOTIT_TAG=sha-abc1234; build locally instead with `docker compose build`.
+    image: ghcr.io/maxaussprung/notit:${NOTIT_TAG:-latest}
     build: .
     restart: unless-stopped
     environment:
@@ -28,7 +28,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - notes
+      - notit
 
 volumes:
   caddy_data:

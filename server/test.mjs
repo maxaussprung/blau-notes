@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { configFromEnv, createSyncServer, sizeLabel } from './app.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const tmp = mkdtempSync(join(tmpdir(), 'notes-server-test-'));
+const tmp = mkdtempSync(join(tmpdir(), 'notit-server-test-'));
 const WEB_DIR = join(tmp, 'web');
 mkdirSync(WEB_DIR, { recursive: true });
 writeFileSync(join(WEB_DIR, 'index.html'), '<!doctype html><title>test</title>');
@@ -86,7 +86,7 @@ try {
     pre.status === 204 && pre.headers['access-control-allow-origin'] === '*' && /Authorization/.test(pre.headers['access-control-allow-headers']),
     'CORS preflight: any origin, Authorization allowed',
   );
-  check(pre.headers['x-notes-sync'] === '1', 'API answers carry X-Notes-Sync');
+  check(pre.headers['x-notit-sync'] === '1', 'API answers carry X-Notit-Sync');
 
   // ---------- accounts ----------
   const a = token();

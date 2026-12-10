@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
+  IMAGE: ghcr.io/${{ github.repository_owner }}/notit
 
 jobs:
   check:
@@ -74,11 +74,11 @@ jobs:
           USER: ${{ secrets.DEPLOY_USER }}
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DIR: ${{ secrets.DEPLOY_PATH || 'simple-notes' }}
+          DIR: ${{ secrets.DEPLOY_PATH || 'notit' }}
           TAG: ${{ needs.image.outputs.tag }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "$USER@$HOST" \
-            "cd '$DIR' && git pull --ff-only && NOTES_TAG='$TAG' docker compose pull notes && NOTES_TAG='$TAG' docker compose up -d && docker image prune -f"
+            "cd '$DIR' && git pull --ff-only && NOTIT_TAG='$TAG' docker compose pull notit && NOTIT_TAG='$TAG' docker compose up -d --remove-orphans && docker image prune -f"

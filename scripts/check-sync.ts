@@ -136,7 +136,7 @@ const reset = () => {
   eq('unreachable: nothing after stop, status off', [calls, status()[0]], [n, 'off']);
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'notes-sync-check-'));
+const tmp = mkdtempSync(join(tmpdir(), 'notit-sync-check-'));
 const server = createSyncServer(configFromEnv({ DATA_DIR: tmp, WEB_DIR: tmp }), { log: { warn() {}, error() {} } });
 const base = `http://127.0.0.1:${await server.listen(0)}`;
 try {

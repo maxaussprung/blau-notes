@@ -58,7 +58,7 @@ g.__createIndexedDbPersister = (s: any, name: string, _interval: unknown, onIgno
     getStatus: () => p.status,
     async startAutoLoad() {
       if (setup.loadError) onIgnoredError(setup.loadError);
-      if (setup.stored && name === 'notes-app') s.setMergeableContent(setup.stored);
+      if (setup.stored && name === 'notit') s.setMergeableContent(setup.stored);
       if (setup.loadingMs) {
         p.status = 1;
         setTimeout(() => (p.status = 0), setup.loadingMs);
@@ -82,7 +82,7 @@ g.__createIndexedDbPersister = (s: any, name: string, _interval: unknown, onIgno
     },
   };
 };
-const notes = () => persisters.find((p) => p.name === 'notes-app')!;
+const notes = () => persisters.find((p) => p.name === 'notit')!;
 const reset = (s: typeof setup = {}) => {
   store.setMergeableContent(createMergeableStore().getMergeableContent());
   localStore.setValues({});
@@ -142,7 +142,7 @@ eq('an empty transaction writes nothing', notes().saves.length, n);
 // The device-local store (sync settings) is saved too.
 localStore.setValue('syncUser', 'max');
 await saveNow();
-eq('device-local values are saved', JSON.parse(persisters.find((q) => q.name === 'notes-app-local')!.saves.at(-1)!).values.syncUser, 'max');
+eq('device-local values are saved', JSON.parse(persisters.find((q) => q.name === 'notit-local')!.saves.at(-1)!).values.syncUser, 'max');
 
 // Leaving the page writes what is pending at once.
 for (const [what, leave] of [
@@ -212,7 +212,7 @@ g.localStorage = {
   setItem: (k: string, v: string) => void ls.set(k, String(v)),
   removeItem: (k: string) => void ls.delete(k),
 };
-const journals = () => [...ls.keys()].filter((k) => k.startsWith('notes-app-unsaved:'));
+const journals = () => [...ls.keys()].filter((k) => k.startsWith('notit-unsaved:'));
 const title = () => store.getCell('pages', 'space', 'title');
 
 reset({ saveMs: 30 });
@@ -238,7 +238,7 @@ page2.destroy();
 reset({ saveMs: 30 });
 page1 = await startPersistence();
 store.setRow('pages', 'space', { title: 'Old' });
-const oldJournal = [...ls.entries()].find(([k]) => k.startsWith('notes-app-unsaved:'))!;
+const oldJournal = [...ls.entries()].find(([k]) => k.startsWith('notit-unsaved:'))!;
 await saveNow();
 store.setCell('pages', 'space', 'title', 'Newer');
 await saveNow();
@@ -263,7 +263,7 @@ page1.destroy();
 
 // A broken journal entry doesn't stop the start.
 reset();
-ls.set('notes-app-unsaved:broken', '{not json');
+ls.set('notit-unsaved:broken', '{not json');
 page2 = await startPersistence();
 eq('a broken journal: the start goes on, the entry is removed', journals(), []);
 page2.destroy();

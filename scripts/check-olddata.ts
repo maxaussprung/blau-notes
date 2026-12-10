@@ -3,8 +3,12 @@
  * unchanged. For each scripts/fixtures/versions/<tag>/ (written by that release's own code, see
  * scripts/olddata/generate.mjs and the README there), the current code
  *
- *   1. opens the saved notes the way the app starts (persist.web.ts on IndexedDB, then seedFirstRun,
- *      ensureSpaceColors and repairTree as in app/_layout.tsx) – and writes them back unchanged,
+ *   1. checks what happens to the saved notes (IndexedDB) at start: releases before the rename to Notit saved them
+ *      under other database names, which the app no longer reads (no migration, by decision – the notes come
+ *      back through sync or a backup). So the app starts empty and leaves the old databases untouched (1a).
+ *      The stored format itself is unchanged: the same content under the current names opens the way the app
+ *      starts (persist.web.ts, then seedFirstRun, ensureSpaceColors and repairTree as in app/_layout.tsx) and is
+ *      written back unchanged (1b),
  *   2. imports the backup file that release exported (merge into an empty device),
  *   3. round-trips that: export a backup now → import it (merge into an empty device, and replace over a new
  *      device's welcome space),
@@ -172,18 +176,38 @@ async function checkFixture(dir: string) {
   const read = (f: string) => readFileSync(join(dir, f), 'utf8');
   const want = JSON.parse(read('expected.json')) as Expected;
 
-  // 1. The saved notes, opened like the app does at start.
+  // 1a. The saved notes, as that release left them. Releases before the rename to Notit saved into `notes-app` /
+  //     `notes-app-local`; the app now uses other names and never reads, changes or deletes those.
+  const dump = JSON.parse(read('indexeddb.json')) as IdbDump;
+  const OLD_TO_NEW: Record<string, string> = { 'notes-app': persist.NOTES_DB, 'notes-app-local': persist.LOCAL_DB };
+  const oldNames = Object.keys(dump).filter((n) => n in OLD_TO_NEW);
+  if (oldNames.length) {
+    reset();
+    idb.load(dump);
+    const p0 = await persist.startPersistence();
+    seedFirstRun();
+    await persist.saveNow();
+    p0.destroy();
+    const after = idb.dump();
+    const spaces = Object.values(store.getTable('pages')).map((pg) => pg.title);
+    const changed = oldNames.filter((n) => JSON.stringify(after[n]) !== JSON.stringify(dump[n]));
+    if (Object.keys(store.getTable('spaces')).length !== 1 || want.liveSpaces.some((id) => store.hasRow('spaces', id))) {
+      fail(`${want.tag} · old databases: expected an empty start (welcome space only), got pages ${show(spaces)}`);
+    } else if (changed.length) fail(`${want.tag} · old databases: ${changed.join(', ')} changed by the app`);
+    else console.log(`✓ ${want.tag} · saved notes (IndexedDB ${oldNames.join(', ')}): not read since the rename to Notit – the app starts empty and leaves them untouched`);
+  }
+  // 1b. The same content under the current database names opens like the app does at start.
   reset();
-  idb.load(JSON.parse(read('indexeddb.json')) as IdbDump);
+  idb.load(Object.fromEntries(Object.entries(dump).map(([n, db]) => [OLD_TO_NEW[n] ?? n, db])) as IdbDump);
   const p = await persist.startPersistence();
   seedFirstRun();
   M.ensureSpaceColors();
   M.repairTree();
-  verify('saved notes (IndexedDB), opened at start', want);
+  verify('saved notes (IndexedDB format, under the current names), opened at start', want);
   // …and what the current code writes back to IndexedDB still holds the same notes.
   await persist.saveNow();
   p.destroy();
-  const saved = idb.dump()['notes-app']?.stores.m?.rows as { k: string; v: unknown }[] | undefined;
+  const saved = idb.dump()[persist.NOTES_DB]?.stores.m?.rows as { k: string; v: unknown }[] | undefined;
   const t = saved?.find((r) => r.k === 't')?.v;
   const v = saved?.find((r) => r.k === 'v')?.v;
   reset();
@@ -255,5 +279,9 @@ try {
   // no git here
 }
 
-console.log(fails ? `\n${fails} failed` : `\nAll ${dirs.length} released versions' notes open unchanged.`);
+console.log(
+  fails
+    ? `\n${fails} failed`
+    : `\nAll ${dirs.length} released versions' notes open unchanged from their backups and the sync server; their IndexedDB storage is not read since the rename to Notit.`,
+);
 process.exit(fails ? 1 : 0);

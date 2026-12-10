@@ -7,7 +7,7 @@ import type { Backup } from '@/data/backup';
 type Rows = Record<string, Record<string, string | number | boolean>>;
 type Result = { ok: true; location: string } | { ok: false; reason: string };
 
-const FOLDER_LABEL = 'Files app → Blau Notes → Backups';
+const FOLDER_LABEL = 'Files app → Notit → Backups';
 
 function backupDir() {
   const dir = new Directory(Paths.document, 'Backups');

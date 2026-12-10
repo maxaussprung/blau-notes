@@ -26,11 +26,11 @@ const before: [string, string][] = [];
 const pad = (n: number) => String(n).padStart(2, '0');
 for (let i = 0; i < 33; i++) {
   const d = new Date(2026, 9, 1 + i); // 1 October – 2 November
-  before.push([`blau-notes-auto-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-080000.zip`, `auto ${i}`]);
+  before.push([`notit-auto-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-080000.zip`, `auto ${i}`]);
 }
-for (let day = 1; day <= 4; day++) before.push([`blau-notes-auto-2026-09-0${day}-080000.json`, `old json ${day}`]);
+for (let day = 1; day <= 4; day++) before.push([`notit-auto-2026-09-0${day}-080000.json`, `old json ${day}`]);
 for (let day = 1; day <= 3; day++) before.push([`simple-notes-auto-2025-06-0${day}-080000.json`, `simple ${day}`]);
-before.push(['blau-notes-manual-2026-12-01-120000.zip', 'manual'], ['blau-notes-before-import-2026-12-02-120000.zip', 'safety'], ['holiday.zip', 'photos']);
+before.push(['notit-manual-2026-12-01-120000.zip', 'manual'], ['notit-before-import-2026-12-02-120000.zip', 'safety'], ['holiday.zip', 'photos']);
 for (const [name, content] of before) folder.set(name, content);
 
 const g = globalThis as any;
@@ -95,7 +95,7 @@ eq(`${platform}: nothing was deleted`, deleted, []);
 eq(`${platform}: every file that was there is still there, unchanged`, before.filter(([n, c]) => folder.get(n) !== c).map(([n]) => n), []);
 eq(`${platform}: the 6 new backups were added (49 files in all)`, [folder.size, days.map((d) => folder.get(backupFileName('auto', d)))],
   [49, days.map((d) => `backup of ${d.getDate()}`)]);
-eq(`${platform}: a backup is named after its day and second`, backupFileName('auto', days[0]), 'blau-notes-auto-2026-12-07-081500.zip');
+eq(`${platform}: a backup is named after its day and second`, backupFileName('auto', days[0]), 'notit-auto-2026-12-07-081500.zip');
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

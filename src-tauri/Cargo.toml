@@ -1,8 +1,7 @@
 [package]
-# Crate name kept from the old app name (Simple Notes); users see productName in tauri.conf.json.
-name = "simple-notes"
+name = "notit"
 version = "0.1.0"
-description = "Blau Notes desktop app"
+description = "Notit desktop app"
 authors = ["Maximilian Aussprung"]
 license = "AGPL-3.0-or-later"
 repository = "https://github.com/maxaussprung/blau-notes"

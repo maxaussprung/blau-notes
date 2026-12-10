@@ -22,10 +22,10 @@ const TABLES = ['spaces', 'pages', 'blocks', 'tableRows', 'tableCols', 'tableCel
 
 type Rows = Record<string, Record<string, string | number | boolean>>;
 
-// The app was called Simple Notes before it became Blau Notes. Backups keep `app: 'simple-notes'` as their format
-// magic so older versions can still import new backups; imports accept both names.
-const BACKUP_MAGIC = 'simple-notes';
-const ACCEPTED_MAGIC = [BACKUP_MAGIC, 'blau-notes'];
+// Backups are marked `app: 'notit'`. Backups made before the app was called Notit say `app: 'simple-notes'` (and
+// some test builds `blau-notes`): imports keep accepting them – that is how notes from those versions come back.
+const BACKUP_MAGIC = 'notit';
+const ACCEPTED_MAGIC: readonly string[] = [BACKUP_MAGIC, 'simple-notes', 'blau-notes'];
 
 export type Backup = {
   app: typeof BACKUP_MAGIC;
@@ -53,7 +53,7 @@ const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-
 
 /** `before-<version>`: the copy made before a new app version's first start (see startPreUpdateBackup). */
 export function backupFileName(kind: 'auto' | 'manual' | 'before-import' | `before-${string}`, d = new Date()) {
-  return `blau-notes-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
+  return `notit-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
 }
 
 /** A copy of the notes as they are right now (synchronous: nothing can change them in between). */
@@ -163,7 +163,7 @@ export function parseBackup(text: string): { ok: true; backup: Backup; summary: 
   }
   const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
   if (!isObject(data) || !ACCEPTED_MAGIC.includes(data.app as string)) {
-    return { ok: false, error: 'This is not a Blau Notes backup.' };
+    return { ok: false, error: 'This is not a Notit backup.' };
   }
   if (!isObject(data.tables)) return { ok: false, error: 'This backup is damaged: it has no notes data.' };
   if (typeof data.format !== 'number' || !Number.isInteger(data.format) || data.format < 1) {

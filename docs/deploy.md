@@ -1,4 +1,4 @@
-# Deploying the Blau Notes server
+# Deploying the Notit server
 
 One server hosts the **web app** and the **sync service**. Every device keeps a full local copy
 of its notes and works offline; the server keeps each notebook's **end-to-end encrypted** changes so
@@ -9,7 +9,7 @@ with a **sync key** of 24 words, and the server sees neither the key nor any not
             your server (Docker)
  ┌──────────────────────────────────────┐
  │ caddy   :80/:443  automatic HTTPS    │
- │   └── notes :8080                    │
+ │   └── notit :8080                    │
  │        ├─ web app (static files)     │
  │        ├─ sync API  https://DOMAIN/v1│
  │        └─ /data  sync.db             │
@@ -26,8 +26,8 @@ with a **sync key** of 24 words, and the server sees neither the key nor any not
 ## First deploy
 
 ```bash
-git clone https://github.com/maxaussprung/blau-notes.git
-cd blau-notes
+git clone https://github.com/maxaussprung/blau-notes.git notit
+cd notit
 cp .env.example .env        # then set DOMAIN=notes.example.com
 mkdir -p data && sudo chown 1000:1000 data   # the container runs as an unprivileged user (uid 1000)
 docker compose pull         # prebuilt image from ghcr.io (or: docker compose build)
@@ -47,26 +47,26 @@ When enabled, every push to `main` runs the workflow:
 
 1. **check** – install + typecheck (a broken commit never ships)
 2. **image** – builds the Docker image (amd64 + arm64) and publishes it to
-   `ghcr.io/maxaussprung/blau-notes` as `:latest` and `:sha-<commit>` (the image is named after the
-   repository; servers set up while it was `simple-notes` keep their folder via `DEPLOY_PATH`)
+   `ghcr.io/maxaussprung/notit` as `:latest` and `:sha-<commit>` (the image is named after the app, not
+   the repository; the server folder is `notit`, or whatever the `DEPLOY_PATH` secret says)
 3. **deploy** – connects to your server over SSH and runs
-   `git pull && docker compose pull notes && docker compose up -d`
+   `git pull && docker compose pull notit && docker compose up -d --remove-orphans`
 
 Downtime is a few seconds; apps stay usable offline and resync afterwards.
 
 ### One-time setup
 
 **1. Make the image public** (or log in on the server instead): after the first workflow run,
-GitHub → your profile → Packages → `blau-notes` → Package settings → Change visibility → Public.
+GitHub → your profile → Packages → `notit` → Package settings → Change visibility → Public.
 Private alternative on the server: `docker login ghcr.io` with a token that has `read:packages`.
 
 **2. A deploy user and key on the server** (run on the server):
 
 ```bash
 sudo adduser --disabled-password deploy && sudo usermod -aG docker deploy
-sudo -iu deploy git clone https://github.com/maxaussprung/blau-notes.git
-sudo -iu deploy sh -c 'cd blau-notes && cp .env.example .env && mkdir -p data'   # edit DOMAIN
-sudo chown 1000:1000 ~deploy/blau-notes/data
+sudo -iu deploy git clone https://github.com/maxaussprung/blau-notes.git notit
+sudo -iu deploy sh -c 'cd notit && cp .env.example .env && mkdir -p data'   # edit DOMAIN
+sudo chown 1000:1000 ~deploy/notit/data
 ```
 
 Note: being in the `docker` group gives root-equivalent access on that machine – keep the key safe.
@@ -74,8 +74,8 @@ Note: being in the `docker` group gives root-equivalent access on that machine �
 **3. A key pair for GitHub Actions** (run on your Mac):
 
 ```bash
-ssh-keygen -t ed25519 -N "" -C "blau-notes deploy" -f ~/.ssh/blau-notes-deploy
-ssh-copy-id -i ~/.ssh/blau-notes-deploy.pub deploy@YOUR_SERVER
+ssh-keygen -t ed25519 -N "" -C "notit deploy" -f ~/.ssh/notit-deploy
+ssh-copy-id -i ~/.ssh/notit-deploy.pub deploy@YOUR_SERVER
 ```
 
 **4. GitHub secrets** (repo → Settings → Secrets and variables → Actions, or with `gh`):
@@ -83,8 +83,8 @@ ssh-copy-id -i ~/.ssh/blau-notes-deploy.pub deploy@YOUR_SERVER
 ```bash
 gh secret set DEPLOY_HOST --body "YOUR_SERVER"            # IP or hostname
 gh secret set DEPLOY_USER --body "deploy"
-gh secret set DEPLOY_PATH --body "blau-notes"             # path relative to the user's home
-gh secret set DEPLOY_SSH_KEY < ~/.ssh/blau-notes-deploy
+gh secret set DEPLOY_PATH --body "notit"             # path relative to the user's home
+gh secret set DEPLOY_SSH_KEY < ~/.ssh/notit-deploy
 ssh-keyscan YOUR_SERVER | gh secret set DEPLOY_KNOWN_HOSTS
 ```
 
@@ -94,7 +94,7 @@ Watch runs under the repo's **Actions** tab.
 ### Roll back
 
 ```bash
-NOTES_TAG=sha-abc1234 docker compose up -d     # any earlier commit's image
+NOTIT_TAG=sha-abc1234 docker compose up -d     # any earlier commit's image
 ```
 
 ## Settings
@@ -133,8 +133,14 @@ pre-filled.
 Not needed with automatic deploys. Otherwise:
 
 ```bash
-git pull && docker compose pull notes && docker compose up -d
+git pull && docker compose pull notit && docker compose up -d --remove-orphans
 ```
+
+**A server set up before this version** (user names and access keys, `notes.db`, `users.json`, `images/`) is
+not read any more: sync now works with sync keys and end-to-end encryption, and the new server starts with an
+empty `data/sync.db`. Every device still has its notes and uploads them again once it connects with a sync key;
+the old files can be deleted. Around it: the compose service is `notit` (`--remove-orphans` stops an old `notes`
+container), the image is `ghcr.io/maxaussprung/notit`, and `NOTIT_TAG` pins a version.
 
 ## Backups
 
@@ -142,7 +148,7 @@ Everything lives in `./data/sync.db` (SQLite, WAL mode) next to `docker-compose.
 – a backup of it is useless without the sync keys, and so is a stolen copy. Back up safely while running:
 
 ```bash
-docker compose exec notes node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('/data/sync.db').exec(\"VACUUM INTO '/data/backup.db'\")"
+docker compose exec notit node -e "const {DatabaseSync}=require('node:sqlite');new DatabaseSync('/data/sync.db').exec(\"VACUUM INTO '/data/backup.db'\")"
 cp data/backup.db ~/backups/sync-$(date +%F).db
 ```
 
@@ -153,7 +159,7 @@ to an empty server – the notes, and the image files that device has. (The acco
 
 All under `/v1`, every request with `Authorization: Bearer <auth token>` (derived from the sync key; the server
 stores only its SHA-256). Answers are JSON (errors: `{ error, code }`, the error in plain language) and carry
-`X-Notes-Sync: 1`; any origin may call them (CORS) since nothing rides on cookies.
+`X-Notit-Sync: 1`; any origin may call them (CORS) since nothing rides on cookies.
 
 | Request | Answer |
 | --- | --- |

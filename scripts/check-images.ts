@@ -2,7 +2,7 @@
  * Images kept in their original quality, outside the notes (src/data/imageRefs.ts):
  *  - references (`img:<sha256>.<ext>`), extensions, which images the notes refer to;
  *  - SHA-256 (Web Crypto and the pure-JS fallback) and base64;
- *  - the web/desktop image store (IndexedDB `blau-notes-images`, on a small fake) and the object URLs blocks show;
+ *  - the web/desktop image store (IndexedDB `notit-images`, on a small fake) and the object URLs blocks show;
  *  - adding a picked file: the same bytes are kept, the size limit, a full disk;
  *  - backups: the files go into the backup and come back byte-identical (merge and replace); damaged ones are left
  *    out; older iOS/Android backups still import as before;
@@ -152,7 +152,7 @@ g.indexedDB = {
     return req;
   },
 };
-const imageRows = () => dbs.get('blau-notes-images')?.stores.get('images') ?? new Map();
+const imageRows = () => dbs.get('notit-images')?.stores.get('images') ?? new Map();
 
 const { imageStore } = await import('../src/lib/imageStore.web');
 {
@@ -163,7 +163,7 @@ const { imageStore } = await import('../src/lib/imageStore.web');
   eq('store: a file not there', [await imageStore.has(name), await imageStore.read(name)], [false, null]);
   await imageStore.write(name, new Blob([bytes], { type: 'image/png' }));
   const back = await imageStore.read(name);
-  eq('store: kept in IndexedDB "blau-notes-images", object store "images", as a Blob under its name', [dbs.has('blau-notes-images'), imageRows().get(name) instanceof Blob], [true, true]);
+  eq('store: kept in IndexedDB "notit-images", object store "images", as a Blob under its name', [dbs.has('notit-images'), imageRows().get(name) instanceof Blob], [true, true]);
   eq('store: read back byte-identical', [await imageStore.has(name), same((await bytesOf(back))!, bytes), back?.type], [true, true, 'image/png']);
   eq('store: listeners hear of added files', added, [name]);
   off();
@@ -349,7 +349,7 @@ const block = (id: string, image: string, extra: Record<string, number> = {}) =>
   reset();
   const old = parseBackup(
     JSON.stringify({
-      app: 'simple-notes', format: 1, createdAt: '2026-01-01',
+      app: 'notit', format: 1, createdAt: '2026-01-01',
       tables: {
         spaces: { s: { rootPageId: 'p', order: 1, color: '', trashedAt: 0, createdAt: 1 } },
         pages: { p: { spaceId: 's', parentBlockId: '', title: 'Phone', createdAt: 1, updatedAt: 1 } },

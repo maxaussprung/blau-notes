@@ -2,7 +2,7 @@
 // a real sync server (server/index.mjs) on a free port with a temporary data folder, temporary files, hashes.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ const freePort = () =>
  * the app makes the account for it on its first connection.
  */
 export async function startSyncServer() {
-  const tmp = mkdtempSync(join(tmpdir(), 'notes-e2e-'));
+  const tmp = mkdtempSync(join(tmpdir(), 'notit-e2e-'));
   const env = { ...process.env, DATA_DIR: join(tmp, 'data'), WEB_DIR: join(tmp, 'web'), NEW_ACCOUNTS_PER_DAY: '100' };
   mkdirSync(env.WEB_DIR, { recursive: true });
   writeFileSync(join(env.WEB_DIR, 'index.html'), '<!doctype html>');
@@ -70,9 +70,20 @@ process.on('exit', () => tempDirs.forEach((d) => rmSync(d, { recursive: true, fo
 
 /** Writes base64 data to a new temporary file named `name` (removed when the test run ends); returns its path. */
 export function tempFile(name, b64) {
-  const dir = mkdtempSync(join(tmpdir(), 'blau-notes-e2e-file-'));
+  const dir = mkdtempSync(join(tmpdir(), 'notit-e2e-file-'));
   tempDirs.push(dir);
   const path = join(dir, name);
   writeFileSync(path, Buffer.from(b64, 'base64'));
   return path;
+}
+
+/** The backup file each released version exported (scripts/fixtures/versions/<tag>/backup.zip or .json). */
+export function releasedBackups() {
+  const root = join('scripts', 'fixtures', 'versions');
+  return readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => {
+      const file = readdirSync(join(root, d.name)).find((f) => /^backup\.(zip|json)$/.test(f));
+      return { tag: d.name, path: file ? join(root, d.name, file) : '' };
+    });
 }

@@ -5,7 +5,7 @@
  *   img:<sha256 of the file's bytes, 64 lowercase hex>.<extension>      e.g. img:9f86d0…0f00a08.png
  *
  * The part after `img:` is the file's *name*: the key of the file in the device's image storage (IndexedDB
- * `blau-notes-images` on web and desktop) and its key in a backup's `images` (as the whole reference); on the sync
+ * `notit-images` on web and desktop) and its key in a backup's `images` (as the whole reference); on the sync
  * server an HMAC of it names the encrypted file (src/lib/syncKey.ts). The same bytes always give the same name, so a file is never stored
  * twice and anyone holding it can check it is the right one.
  *

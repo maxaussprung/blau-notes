@@ -1,4 +1,4 @@
-// Notes sync server: hosts the web app and stores each sync key's end-to-end encrypted notebooks.
+// Notit sync server: hosts the web app and stores each sync key's end-to-end encrypted notebooks.
 //
 //   node index.mjs
 //
@@ -12,7 +12,7 @@ const config = configFromEnv();
 const sync = createSyncServer(config);
 const port = await sync.listen(config.port);
 console.log(
-  `Notes sync server on :${port} · data ${config.dataDir} · web ${config.webDir} · ` +
+  `Notit sync server on :${port} · data ${config.dataDir} · web ${config.webDir} · ` +
     `${sizeLabel(config.quotaBytes)} per sync key · ${config.newAccountsPerDay} new sync keys per IP and day`,
 );
 

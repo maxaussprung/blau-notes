@@ -1,9 +1,9 @@
-<img src="assets/icon.png" alt="Blau Notes icon: a blue tit sitting on a note card" width="96" height="96" align="right">
+<img src="assets/icon.png" alt="Notit icon: a blue tit sitting on a note card" width="96" height="96" align="right">
 
-# Blau Notes
+# Notit
 
 A minimal, block-based notes app (Notion-style) for mobile and desktop, built with Expo / React Native.
-Named after the *Blaumeise* (blue tit): small and colourful. Only the features you need – and a little playful.
+Notit = Note + tit, after the blue tit: small and colourful. Only the features you need – and a little playful.
 Offline-first, with optional self-hosted sync and a native desktop app.
 
 ## Features
@@ -21,7 +21,9 @@ Offline-first, with optional self-hosted sync and a native desktop app.
 
 Desktop installers for macOS, Windows and Linux are on
 [GitHub Releases](https://github.com/maxaussprung/blau-notes/releases); the app updates itself. The builds aren't
-code-signed yet, so macOS asks once on first launch – right-click → Open.
+code-signed yet, so macOS asks once on first launch – right-click → Open. Coming from Blau Notes / Simple Notes: the
+first start of Notit is empty – connect sync again or import a backup
+([docs/desktop.md](docs/desktop.md#updating-from-a-version-before-the-rename)).
 
 There is no App Store or Play Store release yet. On a phone, open the web app that your own sync server serves
 ([docs/deploy.md](docs/deploy.md)), or build the iOS / Android app from source ([docs/development.md](docs/development.md)).
@@ -46,7 +48,7 @@ More in [docs/development.md](docs/development.md).
 - [docs/shortcuts.md](docs/shortcuts.md) – editor shortcuts and Markdown.
 - [docs/development.md](docs/development.md) – dev setup, commands and tests (unit checks and Playwright e2e).
 - [docs/desktop.md](docs/desktop.md) – the Tauri desktop app: menu, prerequisites, releasing, updates and the
-  signing key, old-name identifiers.
+  signing key, identifiers and where the notes are kept.
 - [docs/architecture.md](docs/architecture.md) – code layout, data store, sync, known limits and roadmap hooks.
 - [docs/deploy.md](docs/deploy.md) – running your own sync server with Docker + Caddy.
 - [docs/hard-truths.md](docs/hard-truths.md) – what is parked, what is not tested and what the project knowingly

@@ -84,11 +84,11 @@ class Refusal extends Error {
 // may be read by any origin (the desktop app, a dev server): the token travels in a header, never in a cookie, so a
 // foreign page has nothing to borrow.
 const API_HEADERS = {
-  'X-Notes-Sync': '1',
+  'X-Notit-Sync': '1',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, HEAD, PUT, POST, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-  'Access-Control-Expose-Headers': 'X-Notes-Sync',
+  'Access-Control-Expose-Headers': 'X-Notit-Sync',
   'Access-Control-Max-Age': '600',
   'X-Content-Type-Options': 'nosniff',
   'Cache-Control': 'no-store',

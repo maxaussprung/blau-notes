@@ -67,7 +67,7 @@ shows a card – "Restart to update" saves the notes, downloads, verifies the si
 *published* releases count (`releases/latest/download/latest.json`), so a draft is never offered.
 
 The first start of a new version backs the notes up before anything else touches them: into the backup folder
-when one is chosen (`blau-notes-before-<version>-….zip`), otherwise as a copy inside the app that Settings →
+when one is chosen (`notit-before-<version>-….zip`), otherwise as a copy inside the app that Settings →
 Backups can restore (see [concepts.md](concepts.md#backups)).
 
 ### Signing key
@@ -82,10 +82,62 @@ yet – see [the README](../README.md#get-it)):
 - Updater bundles are only made in CI (`src-tauri/tauri.updater.conf.json`), so `mise run desktop:build` needs no
   key.
 
-## Old-name identifiers (Simple Notes)
+## Identifiers and where the notes are kept
 
-The app used to be called Simple Notes (and Notes). Identifiers that existing installs and data depend on keep the
-old names on purpose: the Tauri `identifier` (`com.maxaussprung.simplenotes` – it decides where the desktop app
-stores notes), the Windows MSI `upgradeCode` (pinned to the value derived from the old product name so installers
-upgrade in place), the iOS/Android ids, Expo `slug`/`scheme`, IndexedDB names, the backup magic
-`app: "simple-notes"` (imports accept both names) and the blocks clipboard MIME type.
+The app was called Simple Notes, then Blau Notes; since the rename to Notit every identifier is `notit`:
+
+| What | Now | Before the rename |
+| --- | --- | --- |
+| Tauri `identifier` (decides where the desktop app keeps its data) | `com.maxaussprung.notit` | `com.maxaussprung.simplenotes` |
+| `productName` (window title, `Notit.app`, install folder on Windows) | `Notit` | `Blau Notes` |
+| Executable (Cargo crate) | `notit` | `simple-notes` |
+| IndexedDB databases | `notit`, `notit-local`, `notit-handles`, `notit-images` | `notes-app`, `notes-app-local`, `notes-app-handles`, `blau-notes-images` |
+| Unsaved-edits journal (localStorage) | `notit-unsaved:<session>` | `notes-app-unsaved:<session>` |
+| Backup file marker / file names | `app: "notit"`, `notit-auto-….zip` | `app: "simple-notes"`, `blau-notes-auto-….zip` |
+| Blocks clipboard type | `application/x-notit-blocks` | `application/x-simple-notes-blocks` |
+| Page deep link (copied page links) | `notit://page/<id>` | `notesapp://page/<id>` |
+| Sync server header | `X-Notit-Sync` (sync keys, encrypted) | `X-Blau-Images` (user names, access keys) |
+| iOS bundle id / Android package, Expo `slug` / `scheme` | `com.maxaussprung.notit`, `notit` / `notit` | `com.notesapp.dev`, `notes-app` / `notesapp` |
+
+There was **no data migration** (Max's call): the old storage is never read, moved or deleted. The one thing still
+read under the old names are **backups** – files marked `simple-notes` (or `blau-notes`) import as before; that is how
+notes from before the rename come back. Sync changed at the same time to sync keys with end-to-end encryption, so
+the old server storage (`data/notes.db`, `users.json`, `images/`) isn't read either; notes reach the new server from
+the devices that have them.
+
+Where the desktop app keeps its notes (the web view's IndexedDB) and settings:
+
+- **macOS:** `~/Library/WebKit/com.maxaussprung.notit/` (notes) and
+  `~/Library/Application Support/com.maxaussprung.notit/` (remembered backup folder access).
+- **Windows:** `%LOCALAPPDATA%\com.maxaussprung.notit\` (the WebView2 data under `EBWebView`).
+- **Linux:** `~/.local/share/com.maxaussprung.notit/`.
+
+The same paths with `com.maxaussprung.simplenotes` hold the notes of the versions before the rename; they stay there
+untouched until you delete them yourself.
+
+### Updating from a version before the rename
+
+The first start of Notit is **empty** (the welcome space only): it can't see what the old version saved. To get the
+notes back, either
+
+- **Sync:** Settings → Sync → enter the server, user name and key again → the notes come from the server, or
+- **Backup:** Settings → Backups → import a backup (`blau-notes-auto-….zip` from the backup folder, or one exported
+  before the update) with **Replace everything**.
+
+Everything stored per device is gone the same way and needs setting up again: the backup folder and automatic
+backups, the sync server and key (now a 24-word sync key). The web app served by the sync server starts empty in every browser the
+same way once the server runs the new version.
+
+**Windows.** The MSI keeps its `upgradeCode` pinned (`1668b0d9-6f87-594e-b835-bb0f87e64d83`, what Tauri derived from
+the first product name – UUID v5 of `Simple Notes.exe.app.x64` in the DNS namespace; unpinned it would follow the
+product name), so an `.msi` update replaces the old install. The setup `.exe` (NSIS, what the in-app updater uses
+when the app was installed with it) has no such code: it recognises an install by its product name. The installer
+hook `src-tauri/windows/installer-hooks.nsh` therefore removes an old "Blau Notes" / "Simple Notes" install after
+Notit is installed, with that install's own uninstaller (silently, without its app data). Notit installs into a new
+folder (`%LOCALAPPDATA%\Notit`, per-user) with its own Start menu entry; the old shortcut goes away with the old app.
+
+**macOS.** The updater replaces the *contents* of the installed bundle in place and keeps its path, so the app stays
+on disk as `Blau Notes.app` (Finder shows that name; the menu bar and About say Notit) and restarts fine – Tauri reads
+the new executable name from the bundle's `Info.plist`. Rename it to `Notit.app` in Finder if you like, or install
+the `.dmg` from the release and delete `Blau Notes.app` (both now are the same app). macOS treats the new
+identifier as a new app for folder access: choose the backup folder again.

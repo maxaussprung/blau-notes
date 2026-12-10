@@ -121,7 +121,7 @@ export type ConnectOptions = {
   liveRetryMs?: [min: number, max: number];
 };
 
-const SYNC_HEADER = 'X-Notes-Sync';
+const SYNC_HEADER = 'X-Notit-Sync';
 /** The server answers a long-poll after ~25 s; give up a bit later. */
 const LIVE_TIMEOUT_MS = 40_000;
 
@@ -169,7 +169,7 @@ function httpApi(server: string, secrets: SyncSecrets, o: ConnectOptions) {
       clearTimeout(timer);
     }
     if (!res.headers.get(SYNC_HEADER)) {
-      throw new SyncError('not-a-server', `${host} doesn’t answer like a notes sync server. Check the address.`);
+      throw new SyncError('not-a-server', `${host} doesn’t answer like a Notit sync server. Check the address.`);
     }
     if (res.ok || (init.ok404 && res.status === 404)) return res;
     let message = '';

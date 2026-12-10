@@ -1,12 +1,12 @@
 /**
- * Backup files are zip archives with a single entry, `blau-notes-backup.json`, holding the backup JSON (see
+ * Backup files are zip archives with a single entry, `notit-backup.json`, holding the backup JSON (see
  * src/data/backup.ts). Older backups are plain `.json` files – reading accepts both.
  * Pure JS (fflate), so it works the same on iOS/Android, web and desktop. No other imports: scripts/check-backup-zip.ts
  * runs this file directly in Node.
  */
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
-export const BACKUP_ENTRY_NAME = 'blau-notes-backup.json';
+export const BACKUP_ENTRY_NAME = 'notit-backup.json';
 
 const isZip = (b: Uint8Array) => b.length >= 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
 
@@ -29,12 +29,12 @@ export function readBackupFile(bytes: Uint8Array): string {
     }
     const names = Object.keys(entries);
     const name = names.find((n) => n === BACKUP_ENTRY_NAME) ?? names.find((n) => n.endsWith(`/${BACKUP_ENTRY_NAME}`)) ?? names[0];
-    if (!name) throw new Error('This zip file doesn’t contain a Blau Notes backup.');
+    if (!name) throw new Error('This zip file doesn’t contain a Notit backup.');
     return strFromU8(entries[name]).replace(/^﻿/, '');
   }
   const text = strFromU8(bytes).replace(/^﻿/, '');
   if (!text.trimStart().startsWith('{')) {
-    throw new Error('This is not a Blau Notes backup. Choose a backup file ending in .zip (or .json for older backups).');
+    throw new Error('This is not a Notit backup. Choose a backup file ending in .zip (or .json for older backups).');
   }
   return text;
 }

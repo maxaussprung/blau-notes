@@ -18,8 +18,8 @@ export function pageIdOf(href: string): string | undefined {
   return href.startsWith(PAGE_SCHEME) && href.length > PAGE_SCHEME.length ? href.slice(PAGE_SCHEME.length) : undefined;
 }
 
-/** The app's deep-link scheme (app.json `expo.scheme`; kept from the old name on purpose). */
-const APP_SCHEME = 'notesapp';
+/** The app's deep-link scheme (app.json `expo.scheme`). */
+const APP_SCHEME = 'notit';
 
 /** An http(s) origin other apps can reach (not the desktop app's own webview origin), else null. */
 function webOrigin(origin?: string | null): string | null {
@@ -30,7 +30,7 @@ function webOrigin(origin?: string | null): string | null {
 /**
  * A URL other apps can open for a page (copy as HTML): on the web, the web app's own address
  * (`https://notes.example/page/<id>` – opens the page wherever that web app is served); elsewhere
- * (desktop app, native) the deep link `notesapp://page/<id>` (Expo Router maps it to /page/<id>).
+ * (desktop app, native) the deep link `notit://page/<id>` (Expo Router maps it to /page/<id>).
  */
 export function pageShareUrl(pageId: string, origin?: string | null): string {
   const o = webOrigin(origin);
@@ -76,7 +76,7 @@ export function inlineHtml(md: string, pageUrl: (pageId: string) => string): str
             const id = pageIdOf(n.href);
             if (id) {
               const title = escHtml(inlineText(n.c));
-              return `<a href="${escHtml(pageUrl(id))}" title="${title} (Blau Notes page)">${title}</a>`;
+              return `<a href="${escHtml(pageUrl(id))}" title="${title} (Notit page)">${title}</a>`;
             }
             const href = safeHref(n.href);
             return href ? `<a href="${escHtml(href)}">${html(n.c)}</a>` : html(n.c);

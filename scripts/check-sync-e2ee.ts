@@ -99,14 +99,14 @@ const fill = (n: number) => new Uint8Array(32).fill(n);
 {
   const s0 = deriveSyncSecrets(fill(0));
   const s7 = deriveSyncSecrets(fill(0x7f));
-  eq('vector (00): auth token', s0.authToken, '6epqt3XieOKQTm_pUccMVT0IxHtuz0UR6CAPlXsyzeo');
-  eq('vector (00): account id', s0.accountId, '302c8d230736a8e1eba8b1a52e0f5554ba1b5c93f31c25a7933141a7829a38ae');
-  eq('vector (00): content key', hex(s0.contentKey), '1c58f11c93c556e45dabf97efaad32a81bb0b7cc20e7daf94c9ff4911032be4a');
-  eq('vector (00): image-name key', hex(s0.imageNameKey), 'bedac6b2bbebc32d37dad83d1498d8dea7ef23a778f2ab850647832969414ca0');
-  eq('vector (00): an image name on the server', serverImageName(s0.imageNameKey, `${'a'.repeat(64)}.png`), 'e7c585b578d13b8d433602f19c5477971e2b4aa4c909aa569541de756a13f685');
-  eq('vector (7f): auth token', s7.authToken, 'b1E2zYnT_pAVlIY3rCKeRtnhOIbiC9FI-g3QNRMOlh0');
-  eq('vector (7f): content key', hex(s7.contentKey), '399ffdc9df9472845b36c3903fdd2d45bd24c16901d24cc426ebc66abf281319');
-  const node = (info: string) => hex(new Uint8Array(hkdfSync('sha256', fill(0x7f), enc.encode('notes sync key v1'), enc.encode(info), 32)));
+  eq('vector (00): auth token', s0.authToken, 'uh99ClcpIF1kI7QV112EnIdIH0ij3Op8DELPO7hOkr8');
+  eq('vector (00): account id', s0.accountId, 'd2c65410dce8daf65aaf6b26997d86ccf86037750a93d9a2f74deb92b83a6a9a');
+  eq('vector (00): content key', hex(s0.contentKey), 'ff860381f66d89baea4192853e2ecc34fab985c474b08a8bce96f336e42c25fa');
+  eq('vector (00): image-name key', hex(s0.imageNameKey), 'bef5a0f61ed189e5f126ded2189ee7e62984551ec4c2bb7db8e259b6061f1445');
+  eq('vector (00): an image name on the server', serverImageName(s0.imageNameKey, `${'a'.repeat(64)}.png`), '10c36a767cbe06d8fd333f73bfde874a210f8cc29546b58bf0f9d14616b10aa9');
+  eq('vector (7f): auth token', s7.authToken, 'QS6VkEL5CRkfO7CVRQaOoScVR8dD6ckHOFGrqE_2R3U');
+  eq('vector (7f): content key', hex(s7.contentKey), 'eb7f2c054b01ee4c9abbdadf09639e91abcc73fae1dcef8c6c970b9f59d378cb');
+  const node = (info: string) => hex(new Uint8Array(hkdfSync('sha256', fill(0x7f), enc.encode('notit sync key v1'), enc.encode(info), 32)));
   eq('derivation = Node’s own HKDF-SHA256', [hex(s7.contentKey), hex(s7.imageNameKey)], [node('content key'), node('image names')]);
   eq('account id = SHA-256 of the token', s7.accountId, createHash('sha256').update(s7.authToken).digest('hex'));
   eq('derivation is stable', JSON.stringify(deriveSyncSecrets(fill(0x7f))), JSON.stringify(s7));
@@ -149,7 +149,7 @@ const fill = (n: number) => new Uint8Array(32).fill(n);
 
 // ---------- against the real server ----------
 
-const tmp = mkdtempSync(join(tmpdir(), 'notes-e2ee-'));
+const tmp = mkdtempSync(join(tmpdir(), 'notit-e2ee-'));
 const server = createSyncServer({ ...configFromEnv({ DATA_DIR: tmp, WEB_DIR: tmp }), quotaBytes: 2 * 1024 * 1024 }, { log: { warn() {}, error() {} } });
 const port: number = await server.listen(0);
 const url = `http://127.0.0.1:${port}`;
@@ -192,7 +192,7 @@ try {
   eq('connect: a key the server doesn’t know', await errorOf(connect(url, key)), 'unknown-key: This sync key isn’t known on this server.');
   eq('connect: offline', await errorOf(connect('http://127.0.0.1:9', key)), 'offline: Can’t reach 127.0.0.1:9 – retrying in the background.');
   const notServer = (async () => new Response('<html>', { status: 200 })) as unknown as typeof fetch;
-  eq('connect: something that isn’t a sync server', await errorOf(connect('https://example.com', key, { fetch: notServer })), 'not-a-server: example.com doesn’t answer like a notes sync server. Check the address.');
+  eq('connect: something that isn’t a sync server', await errorOf(connect('https://example.com', key, { fetch: notServer })), 'not-a-server: example.com doesn’t answer like a Notit sync server. Check the address.');
 
   const netA = network();
   const netB = network();

@@ -3,7 +3,7 @@ import { addBlock, openWelcomePage } from './helpers';
 import { sha256OfBase64, sizeOfBase64, startSyncServer, tempFile } from './nodeHelpers.mjs';
 
 // Images keep their original quality (src/data/imageRefs.ts): a picked file is stored unchanged outside the notes
-// (IndexedDB `blau-notes-images`), shown from an object URL, carried by backups and synced as a separate file.
+// (IndexedDB `notit-images`), shown from an object URL, carried by backups and synced as a separate file.
 
 /** A picture file on disk (for the file picker), its SHA-256 and size. */
 type Img = { name: string; path: string; sha: string; size: number; width: number; height: number };
@@ -65,7 +65,7 @@ const imageRefs = (page: Page): Promise<string[]> =>
 const storedFile = (page: Page, name: string) =>
   page.evaluate(async (n) => {
     const db = await new Promise<IDBDatabase>((res, rej) => {
-      const r = indexedDB.open('blau-notes-images');
+      const r = indexedDB.open('notit-images');
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
     });

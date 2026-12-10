@@ -80,7 +80,7 @@ export type SyncSecrets = {
   imageNameKey: Uint8Array;
 };
 
-const SALT = enc.encode('notes sync key v1');
+const SALT = enc.encode('notit sync key v1');
 const derive = (key: Uint8Array, info: string) => hkdf(sha256, key, SALT, enc.encode(info), 32);
 
 const base64url = (bytes: Uint8Array) => bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

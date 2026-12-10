@@ -186,7 +186,7 @@ jobs:
           id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)
           if [ -z "$id" ]; then
             id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
-              -f tag_name="$TAG" -f name="Blau Notes $TAG" -F body=@notes.md -F draft=true --jq .id)
+              -f tag_name="$TAG" -f name="Notit $TAG" -F body=@notes.md -F draft=true --jq .id)
           fi
           if [ -z "$id" ]; then
             echo "::error::Could not create the release for $TAG"
