@@ -20,7 +20,8 @@
  * covers the block above. Phone: long-press a cell or the toolbar's ⋯ → block menu items.
  */
 import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextStyle, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextStyle, useWindowDimensions, View } from 'react-native';
+import { editFieldStyle } from '@/lib/editText';
 import { useCell, useSliceRowIds } from 'tinybase/ui-react';
 import {
   addBlock, Axis, cellKey, deleteTableAxis, getBlock, insertTableAxis, setCellText, setTableHeader,
@@ -169,6 +170,7 @@ const Cell = memo(function Cell({
   onTrigger: (pos: CellPos, trigger: Trigger | null) => void;
 }) {
   const t = useTheme();
+  const { fontScale } = useWindowDimensions();
   const stored = (useCell('tableCells', cellKey(r, c), 'text') as string | undefined) ?? '';
   // The focused input edits a local draft so keystrokes never wait for a store round-trip;
   // changes from elsewhere (another device) arrive via the store and replace it.
@@ -403,7 +405,7 @@ const Cell = memo(function Cell({
               onSubmitEditing={Platform.OS !== 'web' ? () => onSubmit(pos) : undefined}
               style={[
                 style,
-                { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, padding: 0, margin: 0, textAlignVertical: 'top', includeFontPadding: false },
+                editFieldStyle(style, Platform.OS, fontScale),
                 Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none', overflow: 'hidden' } as any) : null,
               ]}
             />
