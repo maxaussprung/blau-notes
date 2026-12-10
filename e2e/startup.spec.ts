@@ -41,3 +41,32 @@ test('opening the welcome space is not an edit; typing in it is', async ({ page 
   await page.keyboard.type('!');
   await expect.poll(pristine).toBe(false);
 });
+
+test('the web app asks the browser to keep its storage (not cleared when the disk runs low)', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__persistAsked = 0;
+    const s = navigator.storage as any;
+    s.persisted = async () => false;
+    s.persist = async () => {
+      (window as any).__persistAsked++;
+      return true;
+    };
+  });
+  await openWelcomePage(page);
+  await expect.poll(() => page.evaluate(() => (window as any).__persistAsked)).toBe(1);
+});
+
+test('storage the browser already keeps: no second request', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__persistAsked = 0;
+    const s = navigator.storage as any;
+    s.persisted = async () => true;
+    s.persist = async () => {
+      (window as any).__persistAsked++;
+      return true;
+    };
+  });
+  await openWelcomePage(page);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as any).__persistAsked)).toBe(0);
+});

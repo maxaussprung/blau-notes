@@ -15,6 +15,7 @@ import * as backup from '@/data/backup';
 import { hasNativeMenu, installCursorStyles, installDesktopFeel, onMenuAction } from '@/lib/desktop';
 import { globalKeyAction } from '@/lib/globalKeys';
 import { isDesktopApp } from '@/lib/openUrl';
+import { askPersistentStorage } from '@/lib/persistentStorage';
 import { isApple } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
 import { checkForUpdate } from '@/lib/updater';
@@ -53,6 +54,8 @@ export default function RootLayout() {
       .then((p) => {
         if (cancelled) return void p.destroy();
         persister = p;
+        // Web: ask the browser not to clear the notes when the disk runs low.
+        void askPersistentStorage();
         // First start of a new version: copy the notes before anything below or sync can change them (written a
         // moment later, in the background; if it fails, the next start tries again).
         startPreUpdateBackup(Constants.expoConfig?.version ?? '').catch((e) => console.warn('Backup before the update failed', e));
