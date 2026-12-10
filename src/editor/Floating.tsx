@@ -14,16 +14,11 @@
 import React, { createContext, ReactNode, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Dimensions, Keyboard, Platform, ScrollView, View } from 'react-native';
 import { webData } from '@/lib/desktop';
+import { type Box, floatFrame, GAP } from '@/lib/floatFrame';
 import { useTheme } from '@/ui/theme';
 import { useKeepVisible } from './keepVisible';
 
 const web = Platform.OS === 'web' && typeof document !== 'undefined';
-
-/** Space between the anchor and the menu, and kept free at the edge of the visible page. */
-const GAP = 4;
-const EDGE = 8;
-/** A menu is never squeezed below this (it then scrolls inside). */
-const MIN_HEIGHT = 96;
 
 /** The anchor's view right now (native: a view, web: its element); null when gone. */
 export type Anchor = () => any;
@@ -169,9 +164,6 @@ export function FloatingLayer({ store }: { store: FloatStore }) {
   );
 }
 
-/** Where the anchor is, in the layer's coordinates, and the visible part of the page. */
-type Box = { ax: number; ay: number; aw: number; ah: number; top: number; bottom: number; hostW: number; hostH: number };
-
 const same = (a: Box | null, b: Box) =>
   !!a && (Object.keys(b) as (keyof Box)[]).every((k) => Math.abs(a[k] - b[k]) < 0.5);
 
@@ -245,34 +237,12 @@ function Placed({ p, hostRef, store }: { p: FloatingMenuProps; hostRef: React.Re
     };
   }, [measure, store]);
 
-  if (!box || !natural) {
-    // First frame: measured, not shown (the same tree as below, so its field isn't mounted twice).
-    return (
-      <View {...webData({ floatmenu: 'measuring' })} pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, opacity: 0, width: p.width }}>
-        <MenuBox {...p} maxHeight={undefined} onNatural={setNatural} />
-      </View>
-    );
-  }
-
-  const below = box.bottom - (box.ay + box.ah) - GAP - EDGE;
-  const above = box.ay - box.top - GAP - EDGE;
-  // Below unless it doesn't fit there and there is more room above.
-  const up = natural > below && above > below;
-  const maxHeight = Math.max(MIN_HEIGHT, up ? above : below);
-  const width = p.width ? Math.min(p.width, box.hostW) : undefined;
-  const horizontal =
-    p.align === 'right'
-      ? { right: Math.max(0, box.hostW - (box.ax + box.aw)) }
-      : { left: Math.max(0, Math.min(box.ax + (p.dx ?? 0), box.hostW - (width ?? p.minWidth ?? 0))) };
-  const vertical = up ? { bottom: box.hostH - box.ay + GAP } : { top: box.ay + box.ah + GAP };
-
+  // First frame: measured, not shown – the same wrapper and tree as when shown, so its field is mounted once and
+  // (native) stays in one view: see src/lib/floatFrame.ts.
+  const f = floatFrame(box, natural, p);
   return (
-    <View
-      {...webData({ floatmenu: up ? 'up' : 'down' })}
-      pointerEvents="box-none"
-      style={{ position: 'absolute', width, maxWidth: box.hostW, ...horizontal, ...vertical }}
-    >
-      <MenuBox {...p} maxHeight={maxHeight} onNatural={setNatural} />
+    <View {...webData({ floatmenu: f.state })} collapsable={f.collapsable} pointerEvents={f.pointerEvents} style={f.style}>
+      <MenuBox {...p} maxHeight={f.maxHeight} onNatural={setNatural} />
     </View>
   );
 }
