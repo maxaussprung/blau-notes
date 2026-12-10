@@ -105,6 +105,9 @@ export const Row = React.forwardRef<any, A11yProps & {
   );
 });
 
+/** Size of an icon button's hover square (its pressable target may be bigger). */
+const HOVER_BOX = 26;
+
 export function IconButton({
   label,
   icon,
@@ -148,17 +151,22 @@ export function IconButton({
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
       hitSlop={6}
-      style={{
-        minWidth: target,
-        height: target,
-        borderRadius: 6,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingHorizontal: 4,
-        backgroundColor: hover && !disabled ? t.hover : 'transparent',
-      }}
+      style={{ minWidth: target, height: target, alignItems: 'center', justifyContent: 'center' }}
     >
-      {icon ?? <Text style={{ fontSize: size, color: color ?? t.muted }}>{label}</Text>}
+      {/* The hover is a small square around the icon, not the whole (touch-sized) target. */}
+      <View
+        style={{
+          minWidth: Math.min(target, HOVER_BOX),
+          height: Math.min(target, HOVER_BOX),
+          borderRadius: 6,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 4,
+          backgroundColor: hover && !disabled ? t.hover : 'transparent',
+        }}
+      >
+        {icon ?? <Text style={{ fontSize: size, color: color ?? t.muted }}>{label}</Text>}
+      </View>
     </Pressable>
   );
 }

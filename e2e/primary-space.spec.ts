@@ -65,3 +65,25 @@ for (const [name, size] of [
     await expect(page).toHaveURL(new RegExp(`/page/${workRoot}`));
   });
 }
+
+test('desktop: hovering a space’s star or trash lights a small square around the icon, not the whole button', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await openWelcomePage(page);
+  await openSwitcher(page, false);
+  await page.getByText('New space').click();
+  await page.keyboard.type('Work');
+  await openSwitcher(page, false);
+  const star = page.getByRole('button', { name: /^Make .* the primary space$/ });
+  await star.hover();
+  const lit = await star.evaluate((button) => {
+    const painted = [button, ...button.querySelectorAll('*')].filter((el) => {
+      const bg = getComputedStyle(el).backgroundColor;
+      return bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' && !el.closest('svg');
+    });
+    return painted.map((el) => el.getBoundingClientRect()).map((r) => ({ w: r.width, h: r.height }));
+  });
+  const button = (await star.boundingBox())!;
+  expect(lit).toHaveLength(1);
+  expect(lit[0].h).toBeLessThanOrEqual(26);
+  expect(lit[0].h).toBeLessThan(button.height);
+});
