@@ -1375,10 +1375,15 @@ export function PageEditor({ pageId, focusBlockId, focusTitle }: { pageId: strin
                 const b = getBlock(focus!.id)!;
                 if (isTextType(b.type)) updateBlock(focus!.id, { type: b.type === 'task' ? 'text' : 'task' });
               }}
-              onNewBelow={() => {
-                const b = getBlock(focus!.id)!;
-                setFocus(focusReq(addBlock(pageId, focus!.id, { indent: b.indent }), 0));
-              }}
+              // Return makes the next block everywhere but in code, where it is a new line: there the toolbar does it.
+              onNewBelow={
+                focusedBlock.type === 'code'
+                  ? () => {
+                      const b = getBlock(focus!.id)!;
+                      setFocus(focusReq(addBlock(pageId, focus!.id, { indent: b.indent }), 0));
+                    }
+                  : undefined
+              }
               onLink={(isTextType(focusedBlock.type) && focusedBlock.type !== 'code') || focusedBlock.type === 'table' ? () => openBlockLink(focus!.id) : undefined}
               onMenu={() => setMenuFor(focus!.id)}
               onUndo={() => runHistory('undo')}
@@ -1453,7 +1458,8 @@ function EditToolbar(p: {
   onOutdent: () => void;
   onToggleCheckbox: () => void;
   onToggleTask: () => void;
-  onNewBelow: () => void;
+  /** Only in code blocks (Return types a new line there). */
+  onNewBelow?: () => void;
   onLink?: () => void;
   onMenu: () => void;
   onUndo: () => void;
@@ -1466,7 +1472,7 @@ function EditToolbar(p: {
   const run = (a: FormatAction) => formatTarget()?.run(a);
   // Width of the scrolling part (all but Done); minus its padding and the format group's divider.
   const [room, setRoom] = useState(0);
-  const count = (formats ? TOOL_FORMATS.length : 0) + (p.onLink ? 9 : 8);
+  const count = (formats ? TOOL_FORMATS.length : 0) + 7 + (p.onNewBelow ? 1 : 0) + (p.onLink ? 1 : 0);
   const width = toolWidth(room - 4 - (formats ? FORMAT_DIVIDER : 0), count);
   // While more buttons are off to the right, the row fades out at its end.
   const [scrollX, setScrollX] = useState(0);
@@ -1514,7 +1520,7 @@ function EditToolbar(p: {
           <B width={width} icon={IndentIcon} a11y="Indent" onPress={p.onIndent} />
           <B width={width} icon={CheckboxIcon} a11y="Toggle checkbox" onPress={p.onToggleCheckbox} />
           <B width={width} icon={TaskIcon} a11y="Toggle to-do" onPress={p.onToggleTask} />
-          <B width={width} icon={ReturnIcon} a11y="New block below" onPress={p.onNewBelow} />
+          {p.onNewBelow && <B width={width} icon={ReturnIcon} a11y="New block below" onPress={p.onNewBelow} />}
           {p.onLink && <B width={width} icon={LinkIcon} a11y="Link" onPress={p.onLink} />}
           <B width={width} icon={MoreIcon} a11y="Block menu" onPress={p.onMenu} />
           <B width={width} icon={UndoIcon} a11y="Undo" onPress={p.onUndo} />
