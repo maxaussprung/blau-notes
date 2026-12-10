@@ -200,7 +200,7 @@ test.describe('sync', () => {
 
   test.afterAll(() => server?.stop());
 
-  /** Turns sync on (Settings → Sync, through the development handle) and syncs the open notebook ("My notes"). */
+  /** Turns sync on (Settings → Sync account, through the development handle) and syncs the open notebook ("My notes"). */
   const connect = (page: Page, create: boolean) =>
     page.evaluate(
       async ([url, key, create]) => {

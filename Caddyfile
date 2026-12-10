@@ -8,12 +8,6 @@
 		Referrer-Policy no-referrer
 		-Server
 	}
-	log {
-		# No secrets travel in URLs (sync keys stay on the devices); query strings are left out anyway.
-		format filter {
-			request>uri query {
-				delete key
-			}
-		}
-	}
+	# No access log: it would keep every request's IP address, time and notebook ids (Caddy logs none without a
+	# `log` block). The sync server keeps one date per sync key – the day it was last used – and nothing else.
 }

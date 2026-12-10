@@ -120,12 +120,13 @@ The server has no list of people to manage; it only knows account ids (hashes) a
 
 ## Connect a device
 
-**Settings → Sync → Turn on sync** → **My own server…** with `notes.example.com` (on the web app served by your
-server it is filled in) → **Create sync key** on the first device (save the 24 words), **I have a sync key** on
-every other one. Then choose which notebooks sync: **Sync this notebook** in Settings or in the notebook menu; on
-another device, **New notebook… → From sync** downloads them.
+**Settings → Sync account → Turn on sync** → **My own server…** with `notes.example.com` (on the web app served by
+your server it is filled in) → **Create sync key** on the first device (save the 24 words), **I have a sync key** on
+every other one. Then choose which notebooks sync with the switch of each in **Settings → Notebooks**; on another
+device the same list shows the server's notebooks with **Download** (or **New notebook… → From sync**).
 
 - A notebook that syncs **merges** what each device has (nothing is lost).
+- A notebook syncs on all devices or none: switching it off removes it from the server; every device keeps its copy.
 - **Turn off sync on this device** keeps every notebook on that device.
 
 ## Updating manually
@@ -167,7 +168,7 @@ stores only its SHA-256). Answers are JSON (errors: `{ error, code }`, the error
 | `GET /account` | `{ used, quota, notebooks }` |
 | `DELETE /account` | 204 – the account and everything in it |
 | `GET /live?known=<version>` | answers when anything in the account changed, else after ~25 s: `{ version, listVersion, notebooks: [{ id, head }] }` |
-| `GET /notebooks` | `{ notebooks: [{ id, name, head, createdAt }] }` (name: base64, encrypted) |
+| `GET /notebooks` | `{ notebooks: [{ id, name, head }] }` in the order made (name: base64, encrypted) |
 | `PUT /notebooks/<id>` | create (201) or rename (200); body: the encrypted name |
 | `DELETE /notebooks/<id>` | 204 – with its segments and images |
 | `POST /notebooks/<id>/segments` | `{ seq }` · 507 full · 413 too big |
@@ -180,9 +181,16 @@ Notebook ids are 32 hex digits, image names 64; anything else is refused. The de
 
 ## Security notes
 
-- **What the server sees:** account ids (hashes of auth tokens), notebook ids, how many notebooks and images there
-  are, every upload's size and time, and the IP addresses requests come from. Sizes and timing say roughly how much
-  and when someone writes.
+- **What the server keeps:** encrypted blobs, their sizes and counts (needed for the space per key), account ids
+  (hashes of auth tokens), random notebook ids, and **one date per sync key: the day it was last used** (UTC, no
+  time; written at most once a day), so old accounts can be cleaned up by hand ([server/README.md](../server/README.md)
+  → Old accounts). Nothing else: no names, no times, no IP addresses – except for the new-key limit, which keeps a
+  SHA-256 of the address and when for a day and then prunes it. That hash has no secret in it, so an IPv4 address
+  can be found again by trying all of them: it is not anonymous (parked, see
+  [hard-truths.md](hard-truths.md)). Neither the server nor the Caddyfile writes an access log; error logs name
+  the method and a path with its ids left out.
+- **What it sees while it runs:** the IP addresses requests come from, and when uploads happen – sizes and timing
+  say roughly how much and when someone writes. It doesn't keep them.
 - **What it doesn't see:** the sync key, note text, notebook names, pictures, which picture is which (image names are
   keyed HMACs, not hashes anyone could compare with known pictures). Everything is encrypted on the device with
   XChaCha20-Poly1305 under a key derived from the sync key and bound to its notebook and kind, so the server can't

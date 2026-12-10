@@ -122,16 +122,22 @@ Z.saveDeviceSync('https://notes.example.com', 'words');
 eq('saved account', Z.deviceSync(), { server: 'https://notes.example.com', key: 'words' });
 eq('a notebook is local until it is turned on', [Z.isNotebookSynced(FIRST_NOTEBOOK_ID), Z.notebookState(FIRST_NOTEBOOK_ID, FIRST_NOTEBOOK_ID, 'off')], [false, 'local']);
 const mainServerId = Z.serverIdFor(FIRST_NOTEBOOK_ID);
-eq('“main” gets a new server id (32 hex)', Z.isServerId(mainServerId), true);
+eq('“main” gets a new server id (32 hex)', /^[0-9a-f]{32}$/.test(mainServerId), true);
 const hexId = 'ab'.repeat(16);
-eq('a 32-hex id stays the server id', Z.serverIdFor(hexId), hexId);
+eq('a 32-hex local id gets a new server id too', [Z.serverIdFor(hexId) !== hexId, /^[0-9a-f]{32}$/.test(Z.serverIdFor(hexId))], [true, true]);
 Z.markSynced(FIRST_NOTEBOOK_ID, mainServerId, 'My notes');
 eq('marked synced', [Z.notebookSyncId(FIRST_NOTEBOOK_ID), Z.serverIdFor(FIRST_NOTEBOOK_ID)], [mainServerId, mainServerId]);
 eq('states: open here (live) / elsewhere (waiting)', [Z.notebookState(FIRST_NOTEBOOK_ID, FIRST_NOTEBOOK_ID, 'synced'), Z.notebookState(FIRST_NOTEBOOK_ID, 'other', 'synced')], ['synced', 'waiting']);
 Z.markSynced('nope', 'x', 'x');
 eq('a notebook that isn’t here can’t be marked', deviceStore.hasRow(NOTEBOOKS, 'nope'), false);
 Z.markLocalOnly(FIRST_NOTEBOOK_ID);
-eq('local only again: keeps its server id for next time', [Z.isNotebookSynced(FIRST_NOTEBOOK_ID), Z.serverIdFor(FIRST_NOTEBOOK_ID)], [false, mainServerId]);
+eq(
+  'local only again: its server id is forgotten, the next start gets a new one',
+  [Z.isNotebookSynced(FIRST_NOTEBOOK_ID), deviceStore.getCell(NOTEBOOKS, FIRST_NOTEBOOK_ID, 'syncId'), Z.serverIdFor(FIRST_NOTEBOOK_ID) !== mainServerId],
+  [false, undefined, true],
+);
+Z.markLocalOnly('nope');
+eq('a notebook that isn’t here can’t be marked local', deviceStore.hasRow(NOTEBOOKS, 'nope'), false);
 Z.markSynced(FIRST_NOTEBOOK_ID, mainServerId, 'My notes');
 
 const remoteWork = { id: 'cd'.repeat(16), name: 'Work' };
@@ -273,28 +279,43 @@ try {
   eq('renamed on another device: this device takes the name', await until(() => notebookName(nb.id) === 'Journal'), true);
   eq('rename of a notebook that doesn’t sync: nothing to do', await S.renameOnServer(FIRST_NOTEBOOK_ID), null);
 
-  // "Sync this notebook" for "My notes": made on the server; off again: stays listed there, not synced here.
+  // The sync switch for "My notes": made on the server, by its name.
   eq('sync “My notes”', await S.setNotebookSync(FIRST_NOTEBOOK_ID, true), null);
   const mainId = Z.notebookSyncId(FIRST_NOTEBOOK_ID);
   eq('on the server, by its name', (await other.listNotebooks()).map((n) => [n.id, n.name]).find((n) => n[0] === mainId)?.[1], 'My notes');
   eq('sync a notebook that isn’t here', await S.setNotebookSync('gone', true), 'That notebook is gone.');
 
-  // Off for the open notebook: status off, edits stay here.
+  // Off for the open notebook: removed from the server (a notebook syncs on all devices or none), kept here.
   eq('stop syncing the open notebook', await S.setNotebookSync(nb.id, false), null);
   eq('status off', await until(() => status()[0] === 'off'), true);
-  os.setCell('blocks', 'acct-b', 'text', 'after stop');
-  await sleep(300);
-  eq('nothing arrives any more', store.getCell('blocks', 'acct-b', 'text'), 'edited here');
+  eq('removed from the server', (await other.listNotebooks()).some((n) => n.id === nb.id), false);
+  eq(
+    'kept here, only on this device, its server id forgotten',
+    [store.getCell('blocks', 'acct-b', 'text'), Z.isNotebookSynced(nb.id), deviceStore.getCell(NOTEBOOKS, nb.id, 'syncId')],
+    ['edited here', false, undefined],
+  );
+  eq('off again: nothing to do', await S.setNotebookSync(nb.id, false), null);
   eq('on again', await S.setNotebookSync(nb.id, true), null);
-  eq('syncs again with the same id', [Z.notebookSyncId(nb.id), await until(() => store.getCell('blocks', 'acct-b', 'text') === 'after stop')], [nb.id, true]);
+  const again = Z.notebookSyncId(nb.id);
+  eq('on again: a new server notebook, by its name', [again !== nb.id, (await other.listNotebooks()).find((n) => n.id === again)?.name], [true, notebookName(nb.id)]);
+  eq('on again: syncs', await until(() => status()[0] === 'synced'), true);
+
+  // Off when another device removed it from the server already: done all the same.
+  Z.markSynced(FIRST_NOTEBOOK_ID, 'ee'.repeat(16), 'My notes');
+  eq('off for a notebook the server no longer has', [await S.setNotebookSync(FIRST_NOTEBOOK_ID, false), Z.isNotebookSynced(FIRST_NOTEBOOK_ID)], [null, false]);
+  eq('sync “My notes” again', await S.setNotebookSync(FIRST_NOTEBOOK_ID, true), null);
+  const mainId2 = Z.notebookSyncId(FIRST_NOTEBOOK_ID);
 
   // Deleted from the server by another device: this device keeps it, local only.
-  await other.deleteRemoteNotebook(mainId);
+  await other.deleteRemoteNotebook(mainId2);
   eq('deleted elsewhere: local only here, notes kept', await until(() => !Z.isNotebookSynced(FIRST_NOTEBOOK_ID)), true);
+  eq('sync “My notes” (still there)', await S.setNotebookSync(FIRST_NOTEBOOK_ID, true), null);
+  await other.deleteRemoteNotebook(mainId);
+  await other.deleteRemoteNotebook(Z.notebookSyncId(FIRST_NOTEBOOK_ID));
   otherSync.stop();
 
   // Delete on the server from here.
-  eq('delete “Journal” on the server', await S.deleteOnServer(nb.id), null);
+  eq('delete “Journal” on the server', await S.deleteOnServer(again), null);
   eq('gone from the server', (await other.listNotebooks()).length, 0);
   eq('the open notebook stops syncing, kept here', await until(() => !Z.isNotebookSynced(nb.id) && status()[0] === 'off'), true);
 
@@ -308,7 +329,7 @@ try {
     unknown = String((e as { kind?: string }).kind);
   }
   eq('the key no longer works there', unknown, 'unknown-key');
-  eq('usage with sync off', await S.syncUsage(), { error: 'Sync is off on this device. Turn it on in Settings → Sync.' });
+  eq('usage with sync off', await S.syncUsage(), { error: 'Sync is off on this device. Turn it on in Settings → Sync account.' });
   other.close();
   g.__setImageStore(null);
 

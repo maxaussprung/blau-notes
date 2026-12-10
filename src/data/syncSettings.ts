@@ -4,8 +4,9 @@
  * - One sync account per device: the values `syncServer` (as normalizeServer() gives it) and `syncKey` (the 24
  *   words, tidy). Both set = sync is on.
  * - Per notebook (the `notebooks` table, src/data/notebooks.ts): `sync` (true = this notebook syncs), `syncId` (its
- *   id on the server, 32 hex – the local id when that already is one, as for a notebook that came from sync) and
- *   `syncName` (its name on the server as this device last saw or set it, to notice a rename made elsewhere).
+ *   id on the server, 32 hex; for a notebook that came from sync usually its local id too) and `syncName` (its name
+ *   on the server as this device last saw or set it, to notice a rename made elsewhere). A notebook syncs on all
+ *   devices or none: when it stops syncing it is removed from the server, and every device forgets its server id.
  *
  * Pure bookkeeping over the device store, plus the plain-language bits the screens show (usage, states). The
  * talking to the server is src/data/sync.ts.
@@ -46,9 +47,6 @@ export function clearDeviceSync() {
   });
 }
 
-/** A notebook id the server takes (32 hex). */
-export const isServerId = (id: string) => /^[0-9a-f]{32}$/.test(id);
-
 /** The server id of a notebook that syncs; '' when it is local only (or sync is off on this device). */
 export function notebookSyncId(id: string): string {
   if (!deviceSync() || !hasNotebook(id) || deviceStore.getCell(NOTEBOOKS, id, 'sync') !== true) return '';
@@ -56,11 +54,13 @@ export function notebookSyncId(id: string): string {
 }
 export const isNotebookSynced = (id: string) => !!notebookSyncId(id);
 
-/** The server id to use when a notebook starts syncing: the one it had before, its own id, or a new one. */
+/**
+ * The server id to use when a notebook starts syncing: the one it has while it syncs, else a new one – a notebook
+ * that stopped syncing was removed from the server, so it goes up again as a new server notebook (its old id may
+ * still be another device's local id).
+ */
 export function serverIdFor(id: string): string {
-  const known = String(deviceStore.getCell(NOTEBOOKS, id, 'syncId') ?? '');
-  if (known) return known;
-  return isServerId(id) ? id : newNotebookId();
+  return String(deviceStore.getCell(NOTEBOOKS, id, 'syncId') ?? '') || newNotebookId();
 }
 
 /** Records that notebook `id` syncs as `syncId`, named `remoteName` on the server. */
@@ -69,9 +69,17 @@ export function markSynced(id: string, syncId: string, remoteName: string) {
   deviceStore.setPartialRow(NOTEBOOKS, id, { sync: true, syncId, syncName: remoteName });
 }
 
-/** Notebook `id` stops syncing on this device; its notes stay, and so does the copy on the server. */
+/**
+ * Notebook `id` is only on this device from now on (its notes stay): it stopped syncing, which removed it from the
+ * server, or another device did that. Its server id is forgotten with it.
+ */
 export function markLocalOnly(id: string) {
-  if (hasNotebook(id)) deviceStore.setCell(NOTEBOOKS, id, 'sync', false);
+  if (!hasNotebook(id)) return;
+  deviceStore.transaction(() => {
+    deviceStore.setCell(NOTEBOOKS, id, 'sync', false);
+    deviceStore.delCell(NOTEBOOKS, id, 'syncId');
+    deviceStore.delCell(NOTEBOOKS, id, 'syncName');
+  });
 }
 
 /** Records the name the notebook has on the server now (after "rename everywhere"). */
@@ -175,7 +183,7 @@ export const DELETE_WORD = 'delete';
 export const deleteWordTyped = (typed: string) => typed.trim().toLowerCase() === DELETE_WORD;
 
 /**
- * A notebook's sync state as the switcher shows it. off: sync is off on this device · local: this notebook doesn't
+ * A notebook's sync state as Settings and the switcher show it. off: sync is off on this device · local: this notebook doesn't
  * sync · waiting: it syncs, but isn't open in this window (it syncs whenever it is open) · syncing · synced ·
  * offline · full · error.
  */

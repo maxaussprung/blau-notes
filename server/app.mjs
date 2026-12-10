@@ -12,7 +12,7 @@
 //   GET    /v1/account                          usage: { used, quota, notebooks }
 //   DELETE /v1/account                          delete the account and everything in it
 //   GET    /v1/live?known=<version>             long-poll: answers when the account changed (or after ~25 s)
-//   GET    /v1/notebooks                        { notebooks: [{ id, name (base64, encrypted), head, createdAt }] }
+//   GET    /v1/notebooks                        { notebooks: [{ id, name (base64, encrypted), head }] }
 //   PUT    /v1/notebooks/<id>                   create or rename (body: encrypted name)
 //   DELETE /v1/notebooks/<id>                   delete the notebook, its segments and images
 //   POST   /v1/notebooks/<id>/segments          body: encrypted changes → { seq }
@@ -21,6 +21,11 @@
 //   HEAD / GET / PUT /v1/notebooks/<id>/images/<64 hex>   encrypted image files
 //
 // Everything lives in one SQLite file (DATA_DIR/sync.db). See server/README.md and docs/deploy.md.
+//
+// What it keeps about a sync key: encrypted blobs, their sizes and counts (for the quota), random notebook ids, and
+// one date – the day (UTC, no time) the key was last used, so old accounts can be cleaned up by hand. Nothing else:
+// no names, no times. The new-key limit keeps a SHA-256 of the address (without a secret, so an IPv4 address can be
+// found again by trying them all – parked, docs/hard-truths.md) and when, pruned after a day.
 
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
@@ -72,6 +77,39 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sha256Hex = (s) => createHash('sha256').update(s).digest('hex');
 
+/** A path for the error log: notebook ids and image names left out ("/v1/notebooks/<id>/images/<id>"). */
+const withoutIds = (path) => path.replace(/[0-9a-f]{32,}/gi, '<id>');
+
+/**
+ * Brings a database made by an older server up to date (in one transaction; nothing to do for a new one):
+ * - accounts get `last_seen`, filled with the day they were made (`created_at`), else `today`;
+ * - `created_at` goes from accounts and notebooks – the day last seen is the only date the server keeps.
+ */
+function migrate(db, today) {
+  const columns = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  const accounts = columns('accounts');
+  const notebooks = columns('notebooks');
+  if (accounts.includes('last_seen') && !accounts.includes('created_at') && !notebooks.includes('created_at')) return;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    if (!accounts.includes('last_seen')) {
+      db.exec("ALTER TABLE accounts ADD COLUMN last_seen TEXT NOT NULL DEFAULT ''");
+      if (accounts.includes('created_at')) {
+        db.exec(
+          "UPDATE accounts SET last_seen = COALESCE(strftime('%Y-%m-%d', created_at / 1000, 'unixepoch'), '') WHERE typeof(created_at) = 'integer' AND created_at > 0",
+        );
+      }
+      db.prepare("UPDATE accounts SET last_seen = ? WHERE last_seen = ''").run(today);
+    }
+    if (accounts.includes('created_at')) db.exec('ALTER TABLE accounts DROP COLUMN created_at');
+    if (notebooks.includes('created_at')) db.exec('ALTER TABLE notebooks DROP COLUMN created_at');
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 class Refusal extends Error {
   constructor(status, message, extra = {}) {
     super(message);
@@ -122,7 +160,7 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
   db.exec(`
     CREATE TABLE IF NOT EXISTS accounts (
       id TEXT PRIMARY KEY,               -- SHA-256 (hex) of the auth token
-      created_at INTEGER NOT NULL,
+      last_seen TEXT NOT NULL,           -- the day (UTC, YYYY-MM-DD) the key was last used; no time
       version INTEGER NOT NULL DEFAULT 0, -- goes up on every change (long-poll)
       list_version INTEGER NOT NULL DEFAULT 0 -- goes up when a notebook is added, renamed or deleted
     );
@@ -131,7 +169,6 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
       id TEXT NOT NULL,
       name BLOB NOT NULL,                -- encrypted
       head INTEGER NOT NULL DEFAULT 0,   -- the last segment number given out
-      created_at INTEGER NOT NULL,
       PRIMARY KEY (account, id)
     );
     CREATE TABLE IF NOT EXISTS segments (
@@ -154,14 +191,20 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
       PRIMARY KEY (account, notebook, id),
       FOREIGN KEY (account, notebook) REFERENCES notebooks(account, id) ON DELETE CASCADE
     );
-    CREATE TABLE IF NOT EXISTS new_accounts (ip TEXT NOT NULL, at INTEGER NOT NULL); -- ip: SHA-256, for the rate limit
+    -- The new-key limit: SHA-256 of the address and when; pruned after a day.
+    CREATE TABLE IF NOT EXISTS new_accounts (ip TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS new_accounts_ip ON new_accounts (ip, at);
   `);
 
+  /** The day of `ms` in UTC: "2026-12-10". The only date kept about a sync key. */
+  const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+  migrate(db, dayOf(now()));
+
   const q = (sql) => db.prepare(sql);
   const stmt = {
-    account: q('SELECT id, version, list_version FROM accounts WHERE id = ?'),
-    addAccount: q('INSERT INTO accounts (id, created_at) VALUES (?, ?)'),
+    account: q('SELECT id, last_seen, version, list_version FROM accounts WHERE id = ?'),
+    addAccount: q('INSERT INTO accounts (id, last_seen) VALUES (?, ?)'),
+    seen: q('UPDATE accounts SET last_seen = ? WHERE id = ?'),
     bump: q('UPDATE accounts SET version = version + 1 WHERE id = ?'),
     bumpList: q('UPDATE accounts SET list_version = list_version + 1 WHERE id = ?'),
     delAccount: q('DELETE FROM accounts WHERE id = ?'),
@@ -171,9 +214,9 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
     usedSegments: q('SELECT COALESCE(SUM(size), 0) AS n FROM segments WHERE account = ?'),
     usedImages: q('SELECT COALESCE(SUM(size), 0) AS n FROM images WHERE account = ?'),
     countNotebooks: q('SELECT COUNT(*) AS n FROM notebooks WHERE account = ?'),
-    notebooks: q('SELECT id, name, head, created_at FROM notebooks WHERE account = ? ORDER BY created_at, id'),
+    notebooks: q('SELECT id, name, head FROM notebooks WHERE account = ? ORDER BY rowid'), // in the order made
     notebook: q('SELECT id, head FROM notebooks WHERE account = ? AND id = ?'),
-    addNotebook: q('INSERT INTO notebooks (account, id, name, created_at) VALUES (?, ?, ?, ?)'),
+    addNotebook: q('INSERT INTO notebooks (account, id, name) VALUES (?, ?, ?)'),
     renameNotebook: q('UPDATE notebooks SET name = ? WHERE account = ? AND id = ?'),
     delNotebook: q('DELETE FROM notebooks WHERE account = ? AND id = ?'),
     setHead: q('UPDATE notebooks SET head = ? WHERE account = ? AND id = ?'),
@@ -206,6 +249,12 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
       throw err;
     }
   };
+
+  // The new-key limit's entries are pruned after a day – at start, hourly, and before each new key.
+  const pruneNewAccounts = () => stmt.pruneNew.run(now() - DAY_MS);
+  pruneNewAccounts();
+  const pruneTimer = setInterval(pruneNewAccounts, 60 * 60 * 1000);
+  pruneTimer.unref?.();
 
   const used = (account) => Number(stmt.usedSegments.get(account).n) + Number(stmt.usedImages.get(account).n);
   const full = () =>
@@ -252,11 +301,17 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
     if (!m || !TOKEN.test(m[1])) throw new Refusal(401, 'This sync key isn’t known on this server.', { code: 'unknown-key' });
     return m[1];
   };
+  /** Notes the day the account was used – written at most once a day. */
+  const touch = (row) => {
+    const today = dayOf(now());
+    if (row.last_seen !== today) stmt.seen.run(today, row.id);
+  };
   /** The account of the request's token; refuses unknown ones. */
   const accountOf = (req) => {
     const id = sha256Hex(tokenOf(req));
     const row = stmt.account.get(id);
     if (!row) throw new Refusal(401, 'This sync key isn’t known on this server.', { code: 'unknown-key' });
+    touch(row);
     return row;
   };
 
@@ -356,7 +411,11 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
     if (path.length === 1 && path[0] === 'accounts' && method === 'POST') {
       const id = sha256Hex(tokenOf(req));
       req.resume();
-      if (stmt.account.get(id)) return send(res, 200, { created: false });
+      const known = stmt.account.get(id);
+      if (known) {
+        touch(known);
+        return send(res, 200, { created: false });
+      }
       if (newAccountsPerDay < 1) {
         throw new Refusal(403, 'This sync server doesn’t take new sync keys.', { code: 'closed' });
       }
@@ -366,7 +425,7 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
         stmt.pruneNew.run(t - DAY_MS);
         if (Number(stmt.recentNew.get(ip, t - DAY_MS).n) >= newAccountsPerDay) return false;
         stmt.addNew.run(ip, t);
-        stmt.addAccount.run(id, t);
+        stmt.addAccount.run(id, dayOf(t));
         return true;
       });
       if (!created) {
@@ -423,7 +482,6 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
           id: n.id,
           name: Buffer.from(n.name).toString('base64'),
           head: Number(n.head),
-          createdAt: Number(n.created_at),
         })),
       });
     }
@@ -437,7 +495,7 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
         const existed = tx(() => {
           const had = !!stmt.notebook.get(me, id);
           if (had) stmt.renameNotebook.run(name, me, id);
-          else stmt.addNotebook.run(me, id, name, now());
+          else stmt.addNotebook.run(me, id, name);
           stmt.bumpList.run(me);
           changed(me);
           return had;
@@ -595,7 +653,7 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
           if (err.status === 413) res.setHeader('Connection', 'close'); // what is still coming isn't read
           return send(res, err.status, req.method === 'HEAD' ? undefined : { error: err.message, ...err.extra });
         }
-        log.error(`Request ${req.method} ${url.pathname} failed:`, err);
+        log.error(`Request ${req.method} ${withoutIds(url.pathname)} failed:`, err);
         send(res, 500, { error: 'Something went wrong on the sync server. Try again later.' });
       });
       return;
@@ -603,7 +661,7 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
     try {
       web(req, res, url);
     } catch (err) {
-      log.error(`Request ${req.method} ${url.pathname} failed:`, err);
+      log.error(`Request ${req.method} ${withoutIds(url.pathname)} failed:`, err);
       if (!res.headersSent) plain(res, 500, 'Internal error');
       else res.destroy();
     }
@@ -613,6 +671,7 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
     server,
     listen: (port) => new Promise((done) => server.listen(port, () => done(server.address().port))),
     async close() {
+      clearInterval(pruneTimer);
       for (const account of [...waiting.keys()]) wake(account);
       server.closeAllConnections?.();
       await new Promise((done) => server.close(() => done()));

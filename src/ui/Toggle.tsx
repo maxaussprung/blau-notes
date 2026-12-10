@@ -17,6 +17,7 @@ export function Toggle({
   accessibilityLabel,
   labelFirst,
   wide,
+  hitSlop = 6,
 }: {
   value: boolean;
   onValueChange: (v: boolean) => void;
@@ -26,6 +27,8 @@ export function Toggle({
   labelFirst?: boolean;
   /** Fill the row: the label on the left, the switch at the right end (settings rows). */
   wide?: boolean;
+  /** Extra pressable room around it (touch: enough for a 44pt target). */
+  hitSlop?: number;
 }) {
   const t = useTheme();
   const [hover, setHover] = useState(false);
@@ -88,7 +91,7 @@ export function Toggle({
       accessibilityState={{ checked: value }}
       aria-checked={value}
       accessibilityLabel={accessibilityLabel ?? (typeof label === 'string' ? label : undefined)}
-      hitSlop={6}
+      hitSlop={hitSlop}
       style={[
         { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
         wide ? { flex: 1, justifyContent: 'space-between' } : null,

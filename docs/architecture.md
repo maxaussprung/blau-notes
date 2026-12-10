@@ -74,7 +74,10 @@
   at `/?notebook=<id>`, titled with the notebook's name (or focuses it); every window sets its title to its
   notebook. `src-tauri/capabilities/default.json` allows windows `main` and `nb-*`; the native menu is sent to the
   focused window only (`src-tauri/src/lib.rs`), and `onMenuAction()` listens to its own window.
-- UI: `src/ui/NotebookSwitcher.tsx` (top of the sidebar), `src/ui/PromptDialog.tsx` (name), `src/ui/StorageSection.tsx`
+- UI: `src/ui/NotebookSwitcher.tsx` (top of the sidebar: switch, "New notebook…", "Manage notebooks…"),
+  `src/ui/NotebookList.tsx` (Settings → Notebooks: rename, delete, open in a new window, the sync switch, the
+  server's notebooks with Download / delete from the server; `showNotebookList()` scrolls it into view and focuses
+  its heading), `src/ui/PromptDialog.tsx` (name), `src/ui/StorageSection.tsx`
   (Settings → Danger zone), `src/ui/WebStorageNotice.tsx` (web app only). Checks: `npm run test:notebooks`
   (`scripts/check-notebooks.ts`, on the real IndexedDB persister over a fake IndexedDB) and `e2e/notebooks.spec.ts`.
 
@@ -110,32 +113,36 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   head moves, so changes show on other open devices within a second or two; failures are retried quietly, waiting
   longer each time. The cursor isn't kept: each session starts from the latest snapshot.
 - **The app's side** (`src/data/syncSettings.ts`, `src/data/sync.ts`): one account per device – `deviceStore`
-  values `syncServer` / `syncKey` – and per notebook the cells `sync` (on/off), `syncId` (its server id: the local
-  id when that is 32 hex, as for a notebook from sync, else a new one, kept when sync is turned off and on again) and
-  `syncName` (the server's name as last seen or set). `turnOnSync(server, words, create)` connects before anything
+  values `syncServer` / `syncKey` – and per notebook the cells `sync` (on/off), `syncId` (its server id: a new one
+  each time it starts syncing; for a notebook from sync, the server's id – usually its local id too; forgotten with
+  `markLocalOnly()`) and `syncName` (the server's name as last seen or set). `turnOnSync(server, words, create)` connects before anything
   is saved (a key the server doesn't know: "This sync key isn't known on this server…"); `turnOffSync()` forgets
-  the account and every notebook's sync cells; `deleteEverything()`, `syncUsage()`; `setNotebookSync(id, on)`
-  (`createRemoteNotebook(name, syncId)` – a PUT, so turning on again is safe); `renameOnServer()`,
+  the account and every notebook's sync cells; `deleteEverything()`, `syncUsage()`; `setNotebookSync(id, on)` – on:
+  `createRemoteNotebook(name, syncId)`; off: `deleteRemoteNotebook()` (already gone counts as done), then local only
+  – a notebook syncs on all devices or none; `renameOnServer()`,
   `deleteOnServer()`; `notebooksToDownload()` / `downloadNotebook()` – syncs the remote notebook into a temporary
   store until its first pull is merged (`onProgress` from the cursor and head of each page), writes it into the new
   notebook's storage (`writeNotebookContent()`, persist*.ts), then adds it to the list (same id unless taken; a
   taken name gets a number). Each window keeps one account connection; `startSync()` (app/_layout.tsx) follows the
   device store and syncs the open notebook when sync is on and the notebook syncs. `reconcileRemote()` runs on
   start and on every `onNotebooksChanged()`: renamed on the server → renamed here; gone from the server → local
-  only. Status in `statusStore` (`status`, `detail`, `kind`): connecting → syncing → synced, offline, refused, error
-  (`kind` e.g. `full`); the switcher maps it to a state (`notebookState()`); a synced notebook not open in this
+  only (the server id forgotten), quietly – the 'gone' answer of a live sync only triggers it, no error shows. Status in `statusStore` (`status`, `detail`, `kind`): connecting → syncing → synced, offline, refused, error
+  (`kind` e.g. `full`); the switcher and Settings map it to a state (`notebookState()`); a synced notebook not open in this
   window is "waiting". The official server's address is `OFFICIAL_SYNC_SERVER` (`src/config`,
-  `EXPO_PUBLIC_SYNC_SERVER` at build time). UI: `src/ui/SyncSection.tsx` (Settings), `src/ui/SyncKeyCard.tsx`
+  `EXPO_PUBLIC_SYNC_SERVER` at build time). UI: `src/ui/SyncSection.tsx` (Settings → Sync account, with
+  `src/ui/NotebookList.tsx` under it), `src/ui/SyncKeyCard.tsx`
   (words + QR code via `qr`, MIT), `src/ui/NewNotebookDialog.tsx`, `src/ui/SyncStatus.tsx`, the switcher.
 - `server/` – the sync server (Node's own `http` and `sqlite`, no packages): `app.mjs` (the protocol, described at
   its top), `index.mjs` (env, start). One SQLite file `DATA_DIR/sync.db`; 1 GB per sync key (`QUOTA_MB`), counting
   segments and images; new sync keys rate-limited per IP and day (`NEW_ACCOUNTS_PER_DAY`, 0 = closed). It also
-  serves the web build. Deploy and security notes: [deploy.md](deploy.md); details: [server/README.md](../server/README.md).
+  serves the web build. Per sync key it keeps one date, `last_seen` (the day, UTC, written at most once a day), and
+  no other date or time; older databases are migrated at start (`created_at` → `last_seen`, then dropped). Deploy and security notes: [deploy.md](deploy.md); details: [server/README.md](../server/README.md).
 - Checks: `npm run test:e2ee` (key, vectors, encryption, two devices converging online / offline / across a
   compaction, images, against the real server in-process), `npm run test:sync` (the device's account and notebooks,
   turning on/off, From sync, renames and deletions both ways, full server, deleting everything – against the real
   server in-process), `e2e/sync.spec.ts` (the screens on two browser contexts, phone and desktop width),
-  `npm run test:server` (the endpoints, quota, rate limit, compaction safety).
+  `npm run test:server` (the endpoints, quota, rate limit, compaction safety, the day last seen, the migration,
+  error logs without ids).
 - First run (`src/data/firstRun.ts`, `npm run test:firstrun`): a new device seeds a welcome space and is `pristine`
   (device-local) until its first **local** edit – told apart from merged-in changes by the HLC stamp, like undo;
   tree repairs don't count. After the first successful sync, a still-pristine device whose account brought other

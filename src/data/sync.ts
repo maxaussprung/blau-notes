@@ -3,7 +3,7 @@
  * that sync through it, end-to-end encrypted (src/data/syncClient.ts, src/data/notebookSync.ts). Devices stay fully
  * usable offline and catch up whenever they reconnect.
  *
- * - Settings → Sync: turnOnSync() (a new key or one from another device), turnOffSync(), deleteEverything(),
+ * - Settings → Sync account: turnOnSync() (a new key or one from another device), turnOffSync(), deleteEverything(),
  *   syncUsage().
  * - Per notebook: setNotebookSync() (on: the notebook is made on the server), renameOnServer(), deleteOnServer();
  *   "New notebook… → From sync": notebooksToDownload(), downloadNotebook().
@@ -70,7 +70,7 @@ const configKey = (c: DeviceSync) => `${c.server}\n${c.key}`;
 /** The account of this device's sync key, connected once and kept; rejects with a SyncError. */
 function openAccount(): Promise<SyncAccount> {
   const c = deviceSync();
-  if (!c) return Promise.reject(new SyncError('invalid-key', 'Sync is off on this device. Turn it on in Settings → Sync.'));
+  if (!c) return Promise.reject(new SyncError('invalid-key', 'Sync is off on this device. Turn it on in Settings → Sync account.'));
   if (account?.config !== configKey(c)) {
     closeAccount();
     const promise = connect(c.server, c.key, options);
@@ -155,12 +155,23 @@ export async function syncUsage(): Promise<{ used: number; quota: number } | { e
 // ---------- notebooks ----------
 
 /**
- * "Sync this notebook" on: the notebook is made on the server (its name encrypted) and syncs from now on; off: it
- * stays on this device only (the server's copy stays for other devices). Null when done, else what's wrong.
+ * A notebook's sync switch. On: the notebook is made on the server (its name encrypted) and syncs from now on. Off:
+ * it is removed from the server – a notebook syncs on all devices or none – and stays here, only on this device;
+ * other devices keep their copy, which stops syncing (reconcileRemote). Null when done, else what's wrong (then
+ * nothing changed).
  */
 export async function setNotebookSync(id: string, on: boolean): Promise<string | null> {
   if (!hasNotebook(id)) return 'That notebook is gone.';
   if (!on) {
+    const syncId = notebookSyncId(id);
+    if (syncId) {
+      try {
+        await (await openAccount()).deleteRemoteNotebook(syncId);
+      } catch (e) {
+        // Already gone from the server (another device removed it): nothing left to remove.
+        if (!(e instanceof SyncError && e.kind === 'gone')) return messageOf(e);
+      }
+    }
     markLocalOnly(id);
     return null;
   }

@@ -154,7 +154,7 @@ export function NewNotebookDialog({ visible, onClose }: { visible: boolean; onCl
           </>
         ) : !syncOn ? (
           <Text style={{ color: t.muted, fontSize: 14, lineHeight: 20 }}>
-            Turn on sync in Settings → Sync to get notebooks from your other devices.
+            Turn on sync in Settings → Sync account to get notebooks from your other devices.
           </Text>
         ) : downloading ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 }} aria-live="polite">

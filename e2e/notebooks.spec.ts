@@ -1,8 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { addBlock, openWelcomePage } from './helpers';
 
-// Notebooks: several sets of spaces on one device, switched at the top of the sidebar. Each lives in its own
-// databases inside the browser; switching reloads the page into the other one. At phone and desktop width.
+// Notebooks: several sets of spaces on one device, switched at the top of the sidebar and managed in Settings →
+// Notebooks (rename, delete, open in a new window). Each lives in its own databases inside the browser; switching
+// reloads the page into the other one. At phone and desktop width.
 
 const sizes = [
   ['desktop', { width: 1280, height: 800 }],
@@ -18,6 +19,16 @@ async function openNotebooks(page: Page, phone: boolean) {
 /** Phone: the sidebar is a drawer – open it unless it is open already. */
 async function openDrawer(page: Page, phone: boolean) {
   if (phone && !(await page.getByRole('dialog', { name: 'Sidebar' }).isVisible())) await page.getByLabel('Open sidebar').click();
+}
+/** The switcher's "Manage notebooks…": Settings, scrolled to the notebook list, its heading focused. */
+async function manageNotebooks(page: Page, phone: boolean) {
+  await openNotebooks(page, phone);
+  await page.getByRole('button', { name: 'Manage notebooks…' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  const heading = page.getByRole('heading', { name: 'Notebooks', exact: true });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(page.getByRole('dialog', { name: 'Sidebar' })).toHaveCount(0); // phone: the drawer closed
 }
 async function closeDrawer(page: Page, phone: boolean) {
   if (phone && (await page.getByRole('dialog', { name: 'Sidebar' }).isVisible())) await page.getByLabel('Close sidebar').click();
@@ -96,21 +107,31 @@ for (const [name, size] of sizes) {
     await page.reload();
     await expect(page.getByText('Welcome 👋')).toBeVisible();
 
-    // Rename Work.
+    // The switcher only switches: no actions on its rows; they are in Settings.
     await openNotebooks(page, phone);
+    await expect(page.getByRole('button', { name: /^(Rename|Delete) notebook/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Manage notebooks…' })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Rename Work: Manage notebooks… → Settings.
+    await manageNotebooks(page, phone);
+    await expect(page.getByRole('group', { name: 'My notes, open' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Work', exact: true })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Notebooks' }).getByRole('switch')).toHaveCount(0); // sync is off: no sync switches
     await page.getByRole('button', { name: 'Rename notebook “Work”' }).click();
     await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Work');
     await page.getByRole('textbox', { name: 'Name' }).fill('Job');
-    await page.getByRole('button', { name: 'Rename' }).click();
+    await page.getByRole('dialog', { name: 'Rename notebook' }).getByRole('button', { name: 'Rename', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Rename notebook' })).toHaveCount(0);
-    await expect(page.getByRole('group', { name: 'Notebooks' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Job', exact: true })).toBeVisible();
     await openNotebooks(page, phone);
     await expect(page.getByRole('button', { name: 'Open notebook Job' })).toBeVisible();
 
     // Back in Job, delete it: a plain question naming its pages; a backup is saved (downloaded) first.
     await reloading(page, () => page.getByRole('button', { name: 'Open notebook Job' }).click());
     await expect(page.getByText('Only in Work')).toBeVisible();
-    await openNotebooks(page, phone);
+    await manageNotebooks(page, phone);
+    await expect(page.getByRole('group', { name: 'Job, open' })).toBeVisible();
     await page.getByRole('button', { name: 'Delete notebook “Job”' }).click();
     const question = page.getByRole('dialog', { name: 'Delete notebook “Job”?' });
     await expect(question).toContainText('“Job” and its 1 page will be deleted from this device. A backup of it is saved first');
@@ -124,8 +145,35 @@ for (const [name, size] of sizes) {
     await expect(switcher(page, 'My notes')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Open notebook / })).toHaveCount(0);
     // The last notebook can't be deleted: no button for it.
+    await page.keyboard.press('Escape');
+    await closeDrawer(page, phone);
+    await page.goto('/settings');
+    await expect(page.getByRole('group', { name: 'My notes, open' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Delete notebook/ })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Rename notebook “My notes”' })).toBeVisible();
+
+    // "New notebook…" under the list: the same dialog as in the switcher.
+    await page.getByRole('button', { name: 'New notebook…' }).click();
+    await expect(page.getByRole('dialog', { name: 'New notebook' })).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  });
+
+  test(`${name}: Settings → Notebooks rows keep touch-sized buttons and fit the width`, async ({ page }) => {
+    const phone = name === 'phone';
+    await page.setViewportSize(size);
+    await openWelcomePage(page);
+    await openNotebooks(page, phone);
+    await page.getByRole('button', { name: 'New notebook…' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill('A notebook with a rather long name for a phone');
+    await reloading(page, () => page.getByRole('button', { name: 'Create' }).click());
+    await manageNotebooks(page, phone);
+    const row = page.getByRole('group', { name: 'A notebook with a rather long name for a phone, open' });
+    const rename = row.getByRole('button', { name: /^Rename notebook/ });
+    const del = row.getByRole('button', { name: /^Delete notebook/ });
+    const [r, d, list] = [await rename.boundingBox(), await del.boundingBox(), await page.getByRole('list', { name: 'Notebooks' }).boundingBox()];
+    expect(r!.height).toBe(phone ? 44 : 32);
+    expect(d!.x + d!.width).toBeLessThanOrEqual(list!.x + list!.width);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
   test(`${name}: the notebook, space and To-dos rows line up their icons and labels`, async ({ page }) => {
@@ -227,8 +275,9 @@ test.describe('desktop app', () => {
     await expect(switcher(page, 'Work')).toBeVisible();
     await expect.poll(() => page.evaluate(() => (window as any).__log)).toContain('title Work');
 
-    // From Work, open My notes in a new window; the open notebook has no such button.
-    await openNotebooks(page, false);
+    // From Work, open My notes in a new window (Settings → Notebooks); the open notebook has no such button.
+    await page.goto('/settings');
+    await expect(page.getByRole('group', { name: 'Work, open' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Open “Work” in a new window' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Open “My notes” in a new window' }).click();
     await expect.poll(() => page.evaluate(() => (window as any).__log)).toContain('window nb-main /?notebook=main My notes');

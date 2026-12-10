@@ -13,6 +13,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DatabaseSync } from 'node:sqlite';
 import { configFromEnv, createSyncServer, sizeLabel } from './app.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -39,8 +40,7 @@ const freePort = () =>
   });
 
 /** A server in this process with its own data folder; `over` changes the config, `now` the clock. */
-async function start(over = {}, opts = {}) {
-  const dataDir = mkdtempSync(join(tmp, 'data-'));
+async function start(over = {}, opts = {}, dataDir = mkdtempSync(join(tmp, 'data-'))) {
   const config = { ...configFromEnv({ DATA_DIR: dataDir, WEB_DIR }), ...over };
   const sync = createSyncServer(config, { log: quiet, ...opts });
   const port = await sync.listen(await freePort());
@@ -291,6 +291,110 @@ try {
   check((await http(c.port, 'GET', '/v1')).json?.newKeys === false, 'NEW_ACCOUNTS_PER_DAY=0: GET /v1 says no new keys');
   check(closed.status === 403 && closed.json?.code === 'closed' && /doesn’t take new sync keys/.test(closed.json.error), 'NEW_ACCOUNTS_PER_DAY=0: no new keys (403)');
   await c.close();
+}
+
+
+// ---------- the one date kept: the day each sync key was last used ----------
+{
+  const DAY = 24 * 60 * 60 * 1000;
+  let t = Date.UTC(2026, 11, 10, 23, 30);
+  const r = await start({}, { now: () => t });
+  const db = new DatabaseSync(join(r.dataDir, 'sync.db'));
+  // Every write of the day is logged by a trigger, to see that a day is written only once.
+  db.exec("CREATE TABLE seen_log (day TEXT); CREATE TRIGGER seen_logged AFTER UPDATE OF last_seen ON accounts BEGIN INSERT INTO seen_log VALUES (new.last_seen); END;");
+  const k = token();
+  const id = createHash('sha256').update(k).digest('hex');
+  const day = () => db.prepare('SELECT last_seen FROM accounts WHERE id = ?').get(id)?.last_seen;
+  const writes = () => db.prepare('SELECT COUNT(*) AS n FROM seen_log').get().n;
+  await http(r.port, 'POST', '/v1/accounts', { token: k });
+  check(day() === '2026-12-10', 'last seen: the day the key was made (UTC, no time)', day());
+  const cols = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name).join();
+  check(cols('accounts') === 'id,last_seen,version,list_version', 'accounts keep no other date or time', cols('accounts'));
+  const nb = nbId();
+  await http(r.port, 'PUT', `/v1/notebooks/${nb}`, { token: k, body: Buffer.from('name') });
+  check(cols('notebooks') === 'account,id,name,head', 'notebooks keep no date or time', cols('notebooks'));
+  const listed = (await http(r.port, 'GET', '/v1/notebooks', { token: k })).json?.notebooks ?? [];
+  check(listed.length === 1 && Object.keys(listed[0]).join() === 'id,name,head', 'GET /notebooks: no dates', JSON.stringify(listed));
+  t += 20 * 60 * 1000; // 23:50, the same day
+  await http(r.port, 'GET', '/v1/account', { token: k });
+  await http(r.port, 'POST', '/v1/accounts', { token: k });
+  check(day() === '2026-12-10' && writes() === 0, 'the same day: not written again', `${day()} ${writes()}`);
+  t += 20 * 60 * 1000; // 00:10 the next day
+  await http(r.port, 'GET', '/v1/notebooks', { token: k });
+  await http(r.port, 'GET', '/v1/account', { token: k });
+  check(day() === '2026-12-11' && writes() === 1, 'a later day: written once', `${day()} ${writes()}`);
+  t += 3 * DAY;
+  await http(r.port, 'POST', '/v1/accounts', { token: k });
+  check(day() === '2026-12-14', 'POST /accounts with a known key counts as use', day());
+
+  // The new-key limit: pruned after a day even when no new key is made.
+  check(db.prepare('SELECT COUNT(*) AS n FROM new_accounts').get().n === 1, 'the new key is counted for the limit');
+  db.close();
+  await r.close();
+  const again = await start({}, { now: () => t }, r.dataDir);
+  const db2 = new DatabaseSync(join(r.dataDir, 'sync.db'));
+  check(db2.prepare('SELECT COUNT(*) AS n FROM new_accounts').get().n === 0, 'entries older than a day are pruned at start');
+  db2.close();
+  await again.close();
+}
+
+// ---------- an old database: created_at becomes the day last seen, then goes ----------
+{
+  const dataDir = mkdtempSync(join(tmp, 'old-'));
+  const old = new DatabaseSync(join(dataDir, 'sync.db'));
+  old.exec(`
+    CREATE TABLE accounts (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, version INTEGER NOT NULL DEFAULT 0, list_version INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE notebooks (account TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, id TEXT NOT NULL, name BLOB NOT NULL, head INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, PRIMARY KEY (account, id));
+    CREATE TABLE segments (account TEXT NOT NULL, notebook TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, covers INTEGER NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (account, notebook, seq), FOREIGN KEY (account, notebook) REFERENCES notebooks(account, id) ON DELETE CASCADE);
+    CREATE TABLE images (account TEXT NOT NULL, notebook TEXT NOT NULL, id TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (account, notebook, id), FOREIGN KEY (account, notebook) REFERENCES notebooks(account, id) ON DELETE CASCADE);
+    CREATE TABLE new_accounts (ip TEXT NOT NULL, at INTEGER NOT NULL);
+  `);
+  const k = token();
+  const id = createHash('sha256').update(k).digest('hex');
+  const nb1 = nbId();
+  const nb2 = nbId();
+  old.prepare('INSERT INTO accounts (id, created_at) VALUES (?, ?)').run(id, Date.UTC(2026, 0, 2, 12));
+  old.prepare('INSERT INTO accounts (id, created_at) VALUES (?, ?)').run('b'.repeat(64), 'unknown'); // unreadable
+  old.prepare('INSERT INTO notebooks (account, id, name, created_at) VALUES (?, ?, ?, ?)').run(id, nb1, Buffer.from('one'), 2);
+  old.prepare('INSERT INTO notebooks (account, id, name, created_at) VALUES (?, ?, ?, ?)').run(id, nb2, Buffer.from('two'), 1);
+  old.prepare('INSERT INTO segments VALUES (?, ?, 1, ?, 1, 3, ?)').run(id, nb1, 'changes', Buffer.from('abc'));
+  old.close();
+  const t = Date.UTC(2026, 11, 10, 8);
+  const r = await start({}, { now: () => t }, dataDir);
+  const db = new DatabaseSync(join(dataDir, 'sync.db'));
+  const cols = (table) => db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name).join();
+  check(cols('accounts') === 'id,version,list_version,last_seen' && cols('notebooks') === 'account,id,name,head', 'migration: created_at dropped, last_seen added', `${cols('accounts')} / ${cols('notebooks')}`);
+  check(db.prepare('SELECT last_seen FROM accounts WHERE id = ?').get(id).last_seen === '2026-01-02', 'migration: created_at as a day', db.prepare('SELECT last_seen FROM accounts WHERE id = ?').get(id).last_seen);
+  check(db.prepare('SELECT last_seen FROM accounts WHERE id = ?').get('b'.repeat(64)).last_seen === '2026-12-10', 'migration: without a readable created_at, today');
+  db.close();
+  const list = (await http(r.port, 'GET', '/v1/notebooks', { token: k })).json?.notebooks ?? [];
+  check(list.map((n) => n.id).join() === [nb1, nb2].join(), 'migration: the notebooks are still there, in the order made', JSON.stringify(list));
+  const seg = await http(r.port, 'GET', `/v1/notebooks/${nb1}/segments?after=0`, { token: k });
+  check(seg.json?.segments?.length === 1, 'migration: their segments too');
+  await r.close();
+  const twice = await start({}, { now: () => t }, dataDir); // a second start finds nothing to do
+  check((await http(twice.port, 'GET', '/v1/account', { token: k })).status === 200, 'migration: a second start still works');
+  await twice.close();
+}
+
+// ---------- error logs: no ids ----------
+{
+  const logged = [];
+  const r = await start({}, { log: { warn() {}, error: (...a) => logged.push(a.map(String).join(' ')) } });
+  const k = token();
+  await http(r.port, 'POST', '/v1/accounts', { token: k });
+  const nb = nbId();
+  await http(r.port, 'PUT', `/v1/notebooks/${nb}`, { token: k, body: Buffer.from('x') });
+  // Break the database under the server: the next request fails and is logged.
+  const db = new DatabaseSync(join(r.dataDir, 'sync.db'));
+  db.exec('DROP TABLE images');
+  db.close();
+  const img = imgId();
+  const res = await http(r.port, 'GET', `/v1/notebooks/${nb}/images/${img}`, { token: k });
+  check(res.status === 500 && logged.length === 1, 'a failing request is logged', `${res.status} ${logged.length}`);
+  const line = logged.join('\n');
+  check(/GET \/v1\/notebooks\/<id>\/images\/<id> failed/.test(line) && !line.includes(nb) && !line.includes(img) && !line.includes(k), 'the log line has no notebook id, image name or token', line.slice(0, 200));
+  await r.close();
 }
 
 // ---------- the real entry point: env and start ----------

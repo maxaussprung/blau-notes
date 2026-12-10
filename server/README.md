@@ -14,15 +14,40 @@ the API table and the security notes: [docs/deploy.md](../docs/deploy.md). The c
 
 ## Model
 
-- **Account**: the SHA-256 of an auth token a device derives from its sync key. No name, email or password. Made by
-  `POST /v1/accounts` (rate-limited per IP and day; the IP is stored only as a hash, for a day).
+- **Account**: the SHA-256 of an auth token a device derives from its sync key, and `last_seen` – the day (UTC,
+  `YYYY-MM-DD`, no time) the key was last used: set when it is made and on any request with its token, written at
+  most once a day. It is the only date the server keeps. No name, email or password. Made by `POST /v1/accounts`
+  (rate-limited per IP and day: `new_accounts` keeps a SHA-256 of the IP and when, pruned after a day – at start,
+  hourly and before each new key. The hash has no secret in it, so an IPv4 address can be found again by trying
+  all of them; it is not anonymous – parked, see docs/hard-truths.md).
 - **Notebook**: a random id (32 hex), an encrypted name, and `head` – the last segment number given out.
 - **Segment**: numbered per notebook, encrypted. `changes` – what one device uploaded; `snapshot` – a device's full
   copy of the notebook that *covers* every segment up to a number.
 - **Image**: encrypted bytes under a 64-hex name (an HMAC the server can't reverse), per notebook.
 - **Quota**: the sum of the sizes of an account's segments and images.
 
-Everything is in `DATA_DIR/sync.db`; deleting a notebook or account deletes its rows (cascading).
+Everything is in `DATA_DIR/sync.db`; deleting a notebook or account deletes its rows (cascading). Nothing else is
+kept: no names, no times (notebooks are listed in the order made, by SQLite's row id), no access log. Error logs
+name the method and a path with its ids left out. A database from an older server is brought up to date at start:
+`last_seen` is filled with the day the account was made, else today, and the old `created_at` columns are dropped.
+
+## Old accounts
+
+Nothing is deleted automatically. To see which sync keys haven't been used for a long time – oldest first, with what
+each stores (it only reads; fine while the server runs):
+
+```bash
+sqlite3 data/sync.db "
+  SELECT a.id, a.last_seen,
+         (SELECT COUNT(*) FROM notebooks n WHERE n.account = a.id) AS notebooks,
+         ROUND(((SELECT COALESCE(SUM(size), 0) FROM segments s WHERE s.account = a.id)
+              + (SELECT COALESCE(SUM(size), 0) FROM images i WHERE i.account = a.id)) / 1048576.0, 1) AS mb
+  FROM accounts a ORDER BY a.last_seen, a.id;"
+```
+
+To delete one by hand (its notebooks, segments and images go with it): stop the server, then
+`sqlite3 data/sync.db "PRAGMA foreign_keys = ON; DELETE FROM accounts WHERE id = '<id>';"`. Its devices keep their
+notes; the key is unknown to the server from then on.
 
 ## Fetching and compaction
 

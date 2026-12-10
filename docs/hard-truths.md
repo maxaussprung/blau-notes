@@ -9,6 +9,11 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Scope
 
+- **2026-12-10 – The new-key limit's IP hash is not anonymous.** For `NEW_ACCOUNTS_PER_DAY` the sync server keeps,
+  for a day, the SHA-256 of the address a new sync key came from – without a secret, so an IPv4 address can be found
+  again by trying every address. Parked by Max. *Changes when:* the fix is unparked – hash with a random secret kept
+  only in memory and replaced every day.
+
 - **2026-12-06 – The native phone app is parked.** There is no App Store, Play Store, TestFlight or APK build and
   nobody is working on one. Max: "Ignore mobile for now". On a phone the app is the web app served by your own sync
   server. *Changes when:* Max brings the phone version back up. What it would take is known: the app id is

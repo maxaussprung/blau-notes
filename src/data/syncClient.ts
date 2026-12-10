@@ -84,7 +84,6 @@ type RemoteNotebook = {
   name: string | null;
   /** The last segment number (grows with every upload). */
   head: number;
-  createdAt: number;
 };
 
 type Usage = { used: number; quota: number; notebooks: number };
@@ -337,11 +336,10 @@ export async function connect(server: string, syncKey: string, o: ConnectOptions
     void liveLoop();
   };
 
-  const notebookResult = (n: { id: string; name: string; head: number; createdAt: number }): RemoteNotebook => ({
+  const notebookResult = (n: { id: string; name: string; head: number }): RemoteNotebook => ({
     id: n.id,
     name: http.openName(n.id, n.name),
     head: n.head,
-    createdAt: n.createdAt,
   });
   const checkId = (id: string) => {
     if (!/^[0-9a-f]{32}$/.test(id)) throw new SyncError('gone', 'This notebook id isn’t valid.');
@@ -351,7 +349,7 @@ export async function connect(server: string, syncKey: string, o: ConnectOptions
     server: address.url,
     accountId: secrets.accountId,
     async listNotebooks() {
-      const r = await http.json<{ notebooks: { id: string; name: string; head: number; createdAt: number }[] }>(
+      const r = await http.json<{ notebooks: { id: string; name: string; head: number }[] }>(
         await http.call('GET', '/notebooks'),
       );
       return r.notebooks.map(notebookResult);
@@ -359,7 +357,7 @@ export async function connect(server: string, syncKey: string, o: ConnectOptions
     async createRemoteNotebook(name, id = newNotebookId()) {
       checkId(id);
       await http.call('PUT', `/notebooks/${id}`, { body: http.sealName(id, name) });
-      return { id, name, head: 0, createdAt: Date.now() };
+      return { id, name, head: 0 };
     },
     async renameRemoteNotebook(id, name) {
       checkId(id);

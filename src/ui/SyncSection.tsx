@@ -1,31 +1,30 @@
 /**
- * Settings → Sync: one sync account per device (src/data/sync.ts, src/data/syncSettings.ts).
+ * Settings → Sync account: one sync account per device (src/data/sync.ts, src/data/syncSettings.ts), and under it
+ * the list of notebooks (src/ui/NotebookList.tsx, shown also while sync is off).
  *
  * Off: "Turn on sync" → the server (the official one, or "My own server…" with its address) → "Create sync key" (the
  * 24 words and their QR code, "I saved my sync key" needed to go on) or "I have a sync key" (the words typed or
- * pasted; mistakes are said under the field). On: the server, the space used, "Sync this notebook" for the open
- * notebook, "Show sync key" (after a question), "Turn off sync on this device" and "Delete everything on the server"
+ * pasted; mistakes are said under the field). On: the server, the space used, the notebooks (each with its sync
+ * switch), "Show sync key" (after a question), "Turn off sync on this device" and "Delete everything on the server"
  * (typing "delete" first).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { useCell, useValue } from 'tinybase/ui-react';
+import { useValue } from 'tinybase/ui-react';
 import { OFFICIAL_SYNC_SERVER } from '@/config';
 import { DEVICE } from '@/data/local';
-import { currentNotebookId, currentNotebookName, NOTEBOOKS } from '@/data/notebooks';
-import { checkSyncServer, deleteEverything, setNotebookSync, syncUsage, turnOffSync, turnOnSync } from '@/data/sync';
-import {
-  chosenServer, deleteWordTyped, DELETE_WORD, deviceSync, formatUsage, isNotebookSynced, serverLabel, type ServerChoice,
-} from '@/data/syncSettings';
+import { currentNotebookId } from '@/data/notebooks';
+import { checkSyncServer, deleteEverything, syncUsage, turnOffSync, turnOnSync } from '@/data/sync';
+import { chosenServer, deleteWordTyped, DELETE_WORD, deviceSync, formatUsage, serverLabel, type ServerChoice } from '@/data/syncSettings';
 import { createSyncKey, parseSyncKey } from '@/lib/syncKey';
 import { CheckBox } from './CheckBox';
 import { ConfirmDialog, type Confirm } from './ConfirmDialog';
 import { Button, radioKeys, spaceKey } from './primitives';
 import { PromptDialog } from './PromptDialog';
+import { NotebookList } from './NotebookList';
 import { SyncKeyCard } from './SyncKeyCard';
-import { SyncStateIcon, useNotebookSyncState } from './SyncStatus';
+import { useNotebookSyncState } from './SyncStatus';
 import { useTheme } from './theme';
-import { Toggle } from './Toggle';
 
 type Step = 'off' | 'server' | 'create' | 'enter';
 
@@ -46,9 +45,16 @@ export function SyncSection() {
   return (
     <View>
       <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 24 }} role="heading" aria-level={2}>
-        Sync
+        Sync account
       </Text>
-      {account ? <SyncOn server={account.server} words={account.key} /> : <SyncSetup />}
+      {account ? (
+        <SyncOn server={account.server} words={account.key} />
+      ) : (
+        <>
+          <SyncSetup />
+          <NotebookList />
+        </>
+      )}
     </View>
   );
 }
@@ -318,12 +324,8 @@ function SyncOn({ server, words }: { server: string; words: string }) {
   const [showKey, setShowKey] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [problem, setProblem] = useState('');
-  const id = currentNotebookId();
-  useCell(NOTEBOOKS, id, 'sync', DEVICE);
-  const synced = isNotebookSynced(id);
-  const { state, label: stateLabel, detail } = useNotebookSyncState(id);
-  // The space used, again whenever this notebook's sync state settles.
+  // The open notebook's state: the space used is asked again whenever it settles.
+  const { state } = useNotebookSyncState(currentNotebookId());
   useEffect(() => {
     let live = true;
     if (state === 'syncing') return;
@@ -333,11 +335,10 @@ function SyncOn({ server, words }: { server: string; words: string }) {
     };
   }, [server, words, state]);
 
-  const name = currentNotebookName();
   return (
     <View style={{ gap: 4 }}>
       <Text style={{ color: t.muted, fontSize: 14, marginTop: 4, lineHeight: 20 }}>
-        Sync is on for this device. Choose for each notebook whether it syncs.
+        Sync is on for this device. Choose below which notebooks sync.
       </Text>
 
       <View style={{ borderWidth: 1, borderColor: t.border, borderRadius: 10, marginTop: 10 }}>
@@ -349,40 +350,7 @@ function SyncOn({ server, words }: { server: string; words: string }) {
         />
       </View>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 14 }}>
-        <Toggle
-          wide
-          value={synced}
-          accessibilityLabel={`Sync this notebook (“${name}”)`}
-          label={
-            // The notebook's state sits right after its name, on the same line (wraps under it when narrow).
-            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10, rowGap: 2, flexShrink: 1 }}>
-              <Text style={{ color: t.text, fontSize: 15 }}>
-                Sync this notebook <Text style={{ color: t.muted, fontSize: 13 }}>“{name}”</Text>
-              </Text>
-              {synced && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <SyncStateIcon state={state} size={16} />
-                  <Text style={{ color: t.muted, fontSize: 13 }}>{stateLabel}</Text>
-                </View>
-              )}
-            </View>
-          }
-          onValueChange={(on) => {
-            setProblem('');
-            void setNotebookSync(id, on).then((p) => p && setProblem(p));
-          }}
-        />
-      </View>
-      {!!(detail || problem) && (
-        <Text role="alert" style={{ color: state === 'offline' && !problem ? t.muted : t.danger, fontSize: 13, marginTop: 2 }}>
-          {problem || detail}
-        </Text>
-      )}
-      <Text style={{ color: t.muted, fontSize: 13, marginTop: 4 }}>
-        Other notebooks: in the notebook menu at the top of the sidebar. To get a notebook from another device, use New
-        notebook… → From sync.
-      </Text>
+      <NotebookList />
 
       {showKey ? (
         <View style={{ gap: 10, marginTop: 14 }}>
