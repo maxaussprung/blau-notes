@@ -1,7 +1,7 @@
 // Native (iOS / Android): persist the notes store and the device-local stores into SQLite – one file per notebook
 // (src/data/notebooks.ts; "My notes" keeps `notit.db`), the device store in `notit.db` next to "My notes".
 import * as SQLite from 'expo-sqlite';
-import { createMergeableStore } from 'tinybase';
+import { createMergeableStore, type MergeableContent } from 'tinybase';
 import { createExpoSqlitePersister } from 'tinybase/persisters/persister-expo-sqlite';
 import { deviceStore, localStore } from './local';
 import { currentNotebookId, FIRST_NOTEBOOK_ID, storageNames, type NotebookTables } from './notebooks';
@@ -25,6 +25,17 @@ export async function readNotebookTables(id: string): Promise<NotebookTables | n
     return s.getTables() as NotebookTables;
   } catch {
     return null;
+  } finally {
+    persister.destroy();
+  }
+}
+
+export async function writeNotebookContent(id: string, content: MergeableContent): Promise<void> {
+  const s = createMergeableStore();
+  s.setMergeableContent(content);
+  const persister = createExpoSqlitePersister(s, SQLite.openDatabaseSync(storageNames(id).sqliteFile), 'notes');
+  try {
+    await persister.save();
   } finally {
     persister.destroy();
   }

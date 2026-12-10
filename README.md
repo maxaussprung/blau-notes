@@ -17,14 +17,15 @@ Offline-first, with optional self-hosted sync and a native desktop app.
 - **Paste from anywhere** – Markdown and rich text (Jira, Confluence, Google Docs, Claude) become blocks.
 - **Safe by default** – deleting goes to the Trash; export, import and daily backups.
 - **Phone and desktop** – touch on the phone, keyboard and hover on the desktop.
-- **Your own sync, if you want it** – no account needed to use the app; optional sync runs on your own server.
+- **Sync, if you want it** – end-to-end encrypted with a 24-word sync key (no account), notebook by notebook,
+  through the official server or your own.
 
 ## Get it
 
 Desktop installers for macOS, Windows and Linux are on
 [GitHub Releases](https://github.com/maxaussprung/blau-notes/releases); the app updates itself. The builds aren't
 code-signed yet, so macOS asks once on first launch – right-click → Open. Coming from Blau Notes / Simple Notes: the
-first start of Notit is empty – connect sync again or import a backup
+first start of Notit is empty – turn on sync again or import a backup
 ([docs/desktop.md](docs/desktop.md#updating-from-a-version-before-the-rename)).
 
 There is no App Store or Play Store release yet. On a phone, open the web app that your own sync server serves
@@ -73,6 +74,7 @@ Code blocks are highlighted with [Prism](https://prismjs.com) (MIT license, © L
 
 Sync encryption uses [@noble/ciphers](https://github.com/paulmillr/noble-ciphers),
 [@noble/hashes](https://github.com/paulmillr/noble-hashes) and [@scure/bip39](https://github.com/paulmillr/scure-bip39)
-(MIT license, © Paul Miller and contributors; the licences ship with the packages). The 24 words of a sync key come
+(MIT license, © Paul Miller and contributors; the licences ship with the packages); its QR code is drawn with
+[qr](https://github.com/paulmillr/qr) (MIT license, © Paul Miller). The 24 words of a sync key come
 from the English word list of [BIP 39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) (MIT license,
 © Marek Palatinus, Pavol Rusnak, Aaron Voisine, Sean Bowe), included in `@scure/bip39`.

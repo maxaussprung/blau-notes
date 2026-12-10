@@ -14,6 +14,7 @@ export function PromptDialog({
   initial = '',
   hint,
   confirmLabel,
+  danger,
   onSubmit,
   onClose,
 }: {
@@ -25,6 +26,8 @@ export function PromptDialog({
   /** A line under the title. */
   hint?: string;
   confirmLabel: string;
+  /** The confirm button in the danger colour (e.g. typing "delete" before deleting). */
+  danger?: boolean;
   onSubmit: (value: string) => Promise<string | null>;
   onClose: () => void;
 }) {
@@ -69,6 +72,8 @@ export function PromptDialog({
           }}
           autoFocus
           selectTextOnFocus
+          autoCapitalize={danger ? 'none' : undefined}
+          autoCorrect={danger ? false : undefined}
           accessibilityLabel={label}
           placeholder={label}
           placeholderTextColor={t.faint}
@@ -92,7 +97,7 @@ export function PromptDialog({
         )}
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
           <Button label="Cancel" onPress={onClose} />
-          <Button label={busy ? 'Working…' : confirmLabel} kind="primary" onPress={() => void submit()} />
+          <Button label={busy ? 'Working…' : confirmLabel} kind={danger ? 'danger' : 'primary'} onPress={() => void submit()} />
         </View>
       </DialogFrame>
     </Modal>

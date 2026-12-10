@@ -47,8 +47,13 @@ export type NotebookApi = {
 type NotebookSyncStatus = 'connecting' | 'syncing' | 'synced' | 'offline' | 'refused' | 'error';
 
 export type NotebookSyncOptions = {
-  /** Status for the UI: connecting → syncing → synced; offline / refused / error with a plain-language detail. */
-  onStatus?: (status: NotebookSyncStatus, detail: string) => void;
+  /**
+   * Status for the UI: connecting → syncing → synced; offline / refused / error with a plain-language detail and the
+   * kind of failure (SyncErrorKind, e.g. 'full'; '' otherwise).
+   */
+  onStatus?: (status: NotebookSyncStatus, detail: string, kind: string) => void;
+  /** During the first pull of the session: how far it got (segment number `done` of the head `total`). */
+  onProgress?: (done: number, total: number) => void;
   /** After other devices' changes were merged in; `first` for the first pull of the session (also when it brought nothing). */
   onMerged?: (first: boolean) => void;
   /** The device's image files; null/undefined: images aren't synced. */
@@ -137,7 +142,7 @@ export function startNotebookSync(api: NotebookApi, store: MergeableStore, o: No
   const maxRetry = o.maxRetryMs ?? 30_000;
   const compactCount = o.compactCount ?? 50;
   const compactBytes = o.compactBytes ?? 256 * 1024;
-  const status = (s: NotebookSyncStatus, detail = '') => o.onStatus?.(s, detail);
+  const status = (s: NotebookSyncStatus, detail = '', kind = '') => o.onStatus?.(s, detail, kind);
 
   /** What the server has, as far as this session knows (see the top of this file). */
   const shadow = createMergeableStore();
@@ -192,6 +197,7 @@ export function startNotebookSync(api: NotebookApi, store: MergeableStore, o: No
       }
       cursor = r.cursor;
       head = Math.max(head, r.head);
+      if (!pulled) o.onProgress?.(Math.min(cursor, head), head);
       uncovered = r.uncovered;
       snapshotBytes = r.snapshotBytes;
       if (!r.more) return merged;
@@ -251,9 +257,10 @@ export function startNotebookSync(api: NotebookApi, store: MergeableStore, o: No
   function failed(err: unknown) {
     const e = err as { kind?: string; message?: string };
     const msg = e?.message ?? '';
-    if (e?.kind === 'offline') status('offline', msg);
-    else if (e?.kind === 'unknown-key') status('refused', msg);
-    else status('error', msg || 'Sync failed. It is tried again in the background.');
+    const kind = e?.kind ?? '';
+    if (kind === 'offline') status('offline', msg, kind);
+    else if (kind === 'unknown-key') status('refused', msg, kind);
+    else status('error', msg || 'Sync failed. It is tried again in the background.', kind);
     // A notebook deleted on the server isn't tried again; a full server only now and then.
     if (e?.kind === 'gone') return;
     const wait = e?.kind === 'full' || e?.kind === 'unknown-key' ? maxRetry : retryMs;

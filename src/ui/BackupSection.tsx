@@ -6,8 +6,9 @@ import {
   allowBackupFolder, Backup, backupFolderKind, backupFolderLabel, BackupSummary, backUpNow, chooseBackupFolder,
   autoBackupOn, exportBackup, importBackup, parseBackup, pickBackupText, readPreUpdateCopy,
 } from '@/data/backup';
-import { DEVICE, deviceStore, LOCAL, localStore } from '@/data/local';
-import { currentNotebookName } from '@/data/notebooks';
+import { DEVICE, deviceStore, LOCAL } from '@/data/local';
+import { currentNotebookId, currentNotebookName } from '@/data/notebooks';
+import { isNotebookSynced } from '@/data/syncSettings';
 import { Button } from './primitives';
 import { useTheme } from './theme';
 
@@ -206,7 +207,7 @@ export function BackupSection() {
           ) : (
             <View style={{ gap: 8, marginTop: 4 }}>
               <Text style={{ color: t.danger, fontSize: 13 }}>
-                This replaces ALL notes in this notebook{localStore.getValue('syncServer') ? ' and on your synced devices' : ''}{' '}
+                This replaces ALL notes in this notebook{isNotebookSynced(currentNotebookId()) ? ' and on your synced devices' : ''}{' '}
                 with the backup. Your current notes are saved as a backup first.
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>

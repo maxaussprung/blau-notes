@@ -1,15 +1,16 @@
 /**
  * Device-local state that must NEVER sync, in two plain Stores:
  *
- * - `localStore` – this notebook on this device: sync credentials, first-run bookkeeping, the version that last ran
+ * - `localStore` – this notebook on this device: first-run bookkeeping, the version that last ran
  *   (pre-update backup). One per notebook (src/data/notebooks.ts), persisted next to the notebook's notes.
  * - `deviceStore` – this device, whichever notebook is open: the list of notebooks (`notebooks` table), the one
- *   opened last, the sidebar width and the backup settings (on/off, folder, when the last one was made).
+ *   opened last, the sync account and which notebooks sync (src/data/syncSettings.ts), the sidebar width and the
+ *   backup settings (on/off, folder, when the last one was made).
  */
 import { createMergeableStore, createStore } from 'tinybase';
 
 export const localStore = createStore();
-export const LOCAL = 'local'; // Provider id for hooks: useValue('syncServer', LOCAL)
+export const LOCAL = 'local'; // Provider id for hooks: useValue('pristine', LOCAL)
 
 // Mergeable, so windows and tabs writing it at the same time merge (each cell by its stamp) instead of the last
 // save replacing what another window added – e.g. a notebook made there a moment ago.
@@ -23,11 +24,12 @@ export const STATUS = 'status';
 /**
  * off: not configured · connecting: opening the socket · syncing: connected, exchanging changes ·
  * synced: connected and up to date · offline: server unreachable or connection lost (retrying) ·
- * refused: bad user name or key · error: invalid settings.
+ * refused: the server doesn't know the sync key · error: anything else (full, deleted, invalid settings).
  */
 export type SyncStatus = 'off' | 'connecting' | 'syncing' | 'synced' | 'offline' | 'refused' | 'error';
 
-export function setSyncStatus(status: SyncStatus, detail = '') {
-  statusStore.setValues({ status, detail, at: Date.now() });
+/** `kind`: the SyncErrorKind of a failure (e.g. 'full'), '' otherwise. */
+export function setSyncStatus(status: SyncStatus, detail = '', kind = '') {
+  statusStore.setValues({ status, detail, kind, at: Date.now() });
 }
 setSyncStatus('off');

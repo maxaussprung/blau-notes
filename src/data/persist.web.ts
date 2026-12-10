@@ -1,5 +1,5 @@
 // Web / desktop: persist the notes store and the device-local stores into IndexedDB.
-import { createMergeableStore, getUniqueId, type MergeableChanges, type Store } from 'tinybase';
+import { createMergeableStore, getUniqueId, type MergeableChanges, type MergeableContent, type Store } from 'tinybase';
 import { createIndexedDbPersister } from 'tinybase/persisters/persister-indexed-db';
 import { deviceStore, localStore } from './local';
 import { currentNotebookId, DEVICE_DB, FIRST_NOTEBOOK_ID, storageNames, type NotebookTables } from './notebooks';
@@ -225,6 +225,21 @@ export async function readNotebookTables(id: string): Promise<NotebookTables | n
   try {
     await persister.load();
     return failed ? null : (s.getTables() as NotebookTables);
+  } finally {
+    persister.destroy();
+  }
+}
+
+/** Saves `content` as notebook `id`'s notes (a notebook that came from sync, before it is first opened). */
+export async function writeNotebookContent(id: string, content: MergeableContent): Promise<void> {
+  if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is not available');
+  let failure: unknown;
+  const s = createMergeableStore();
+  s.setMergeableContent(content);
+  const persister = createIndexedDbPersister(s, storageNames(id).notes, undefined, (e: unknown) => (failure ??= e));
+  try {
+    await persister.save();
+    if (failure) throw failure;
   } finally {
     persister.destroy();
   }

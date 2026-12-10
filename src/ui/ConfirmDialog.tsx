@@ -8,6 +8,10 @@ export type Confirm = {
   message: string;
   confirmLabel: string;
   onConfirm: () => void;
+  /** The confirm button's look (default danger). */
+  kind?: 'danger' | 'primary' | 'plain';
+  /** A second way to go on, after the first (e.g. "Delete everywhere" next to "Only on this device"). */
+  also?: { label: string; onConfirm: () => void; kind?: 'danger' | 'primary' | 'plain' };
 };
 
 /** A small yes/no dialog for destructive actions; `confirm` null = closed. Esc / backdrop cancel. */
@@ -36,12 +40,22 @@ export function ConfirmDialog({
                 <Button label="Cancel" onPress={onClose} />
                 <Button
                   label={confirm.confirmLabel}
-                  kind="danger"
+                  kind={confirm.kind ?? 'danger'}
                   onPress={() => {
                     confirm.onConfirm();
                     onClose();
                   }}
                 />
+                {confirm.also && (
+                  <Button
+                    label={confirm.also.label}
+                    kind={confirm.also.kind ?? 'danger'}
+                    onPress={() => {
+                      confirm.also!.onConfirm();
+                      onClose();
+                    }}
+                  />
+                )}
               </View>
             </>
           )}

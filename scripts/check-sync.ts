@@ -1,9 +1,10 @@
 /**
- * The app's sync (src/data/sync.ts): the server address typed in Settings, the saved settings, and startSync()
- * against the real sync server (server/app.mjs, in this process) – the status Settings shows while it connects,
- * syncs, can't reach the server or is stopped; the first sync repairs the merged notes and an untouched welcome
- * space makes way for the account's notes; other devices' edits arrive live; image files go along.
- * (The library underneath: scripts/check-sync-e2ee.ts.)
+ * The app's sync (src/data/sync.ts, src/data/syncSettings.ts): the server address, the device's sync account and
+ * which notebooks sync (device store), the plain words Settings and the switcher show, and – against the real sync
+ * server (server/app.mjs, in this process) – turning sync on with a new key or one from another device, a notebook
+ * starting to sync, live edits both ways, renames and deletions on either side, "From sync" downloading a notebook,
+ * the space used, a full server, deleting everything, and the open notebook's status as it connects, syncs, can't
+ * reach the server or is stopped. (The library underneath: scripts/check-sync-e2ee.ts.)
  *
  *   npm run test:sync
  */
@@ -11,13 +12,16 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createMergeableStore } from 'tinybase';
+import { createMergeableStore, type MergeableContent } from 'tinybase';
+import { OFFICIAL_SYNC_SERVER } from '@/config';
 import { seedFirstRun } from '@/data/firstRun';
-import { localStore, statusStore } from '@/data/local';
+import { deviceStore, statusStore } from '@/data/local';
 import * as M from '@/data/model';
+import { ensureRegistry, FIRST_NOTEBOOK_ID, hasNotebook, listNotebooks, notebookName, NOTEBOOKS, renameNotebook, setNotebookStorage, uniqueNotebookName } from '@/data/notebooks';
 import { store } from '@/data/store';
-import { getSyncConfig, normalizeServer, startSync, USER_NAME } from '@/data/sync';
-import { connect } from '@/data/syncClient';
+import * as S from '@/data/sync';
+import * as Z from '@/data/syncSettings';
+import { connect, normalizeServer } from '@/data/syncClient';
 import type { ImageStore } from '@/lib/imageStore';
 import { createSyncKey } from '@/lib/syncKey';
 // @ts-expect-error – plain JS module of the server
@@ -83,63 +87,106 @@ for (const [input, want] of BAD) {
   const got = url(input);
   eq(`server refused: ${JSON.stringify(input)}`, got.startsWith('error: ') && got.includes(want), true);
 }
-eq('user names: the Settings rule', ['max', 'm-1_x', '0', 'Max', '-max', 'a'.repeat(33), 'a'.repeat(32), 'ma x'].map((u) => USER_NAME.test(u)), [true, true, true, false, false, false, true, false]);
 
-// ---------- saved settings ----------
+// ---------- the server choice, the words on screen ----------
 
-localStore.setValues({});
-eq('config: nothing saved', getSyncConfig(), null);
-localStore.setValues({ syncServer: ' notes.example.com ', syncUser: ' Max ', syncKey: '' });
-eq('config: incomplete (no key)', getSyncConfig(), null);
-localStore.setValues({ syncServer: ' notes.example.com ', syncUser: ' Max ', syncKey: ' k ' });
-eq('config: trimmed, user name in lower case', getSyncConfig(), { server: 'notes.example.com', user: 'max', key: 'k' });
+eq('choice: the official server', Z.chosenServer('official', 'ignored'), { url: OFFICIAL_SYNC_SERVER });
+eq('choice: my own server, as typed', Z.chosenServer('own', ' Notes.Example.com/ '), { url: 'https://notes.example.com' });
+eq('choice: my own server, nothing typed', Z.chosenServer('own', ''), { error: 'Enter the address of your notes server.' });
+eq('server label: official / own', [Z.serverLabel(OFFICIAL_SYNC_SERVER), Z.serverLabel('https://notes.example.com')], ['Official Notit server', 'notes.example.com']);
+eq('official server?', [Z.isOfficialServer(OFFICIAL_SYNC_SERVER), Z.isOfficialServer('https://notes.example.com')], [true, false]);
+const MB = 1024 * 1024;
+eq(
+  'sizes in plain units',
+  [0, 2048, 300 * 1024, 312 * MB, 1024 * MB, 1536 * MB, 9.5 * MB].map(Z.formatBytes),
+  ['0 MB', '2 KB', '0.3 MB', '312 MB', '1 GB', '1.5 GB', '9.5 MB'],
+);
+eq('usage line', Z.formatUsage(312 * MB, 1024 * MB), '312 MB of 1 GB used');
+eq('typed confirmation', ['delete', ' DELETE ', 'delet', 'yes'].map(Z.deleteWordTyped), [true, true, false, false]);
+eq(
+  'open notebook: status → state',
+  [['connecting'], ['syncing'], ['synced'], ['offline'], ['refused'], ['error'], ['error', 'full'], ['error', 'too-big'], ['off']].map(([s, k]) => Z.openNotebookState(s, k)),
+  ['syncing', 'syncing', 'synced', 'offline', 'error', 'error', 'full', 'full', 'local'],
+);
+eq('every state has words', Object.keys(Z.SYNC_STATE_LABEL).length, 8);
 
-// ---------- startSync ----------
+// ---------- the device's account and its notebooks (device store) ----------
+
+const resetDevice = () => {
+  deviceStore.setMergeableContent(createMergeableStore().getMergeableContent());
+  ensureRegistry(1);
+};
+resetDevice();
+eq('sync off at first', [Z.deviceSync(), Z.notebookSyncId(FIRST_NOTEBOOK_ID), Z.notebookState(FIRST_NOTEBOOK_ID, FIRST_NOTEBOOK_ID, 'off')], [null, '', 'off']);
+Z.saveDeviceSync('https://notes.example.com', 'words');
+eq('saved account', Z.deviceSync(), { server: 'https://notes.example.com', key: 'words' });
+eq('a notebook is local until it is turned on', [Z.isNotebookSynced(FIRST_NOTEBOOK_ID), Z.notebookState(FIRST_NOTEBOOK_ID, FIRST_NOTEBOOK_ID, 'off')], [false, 'local']);
+const mainServerId = Z.serverIdFor(FIRST_NOTEBOOK_ID);
+eq('“main” gets a new server id (32 hex)', Z.isServerId(mainServerId), true);
+const hexId = 'ab'.repeat(16);
+eq('a 32-hex id stays the server id', Z.serverIdFor(hexId), hexId);
+Z.markSynced(FIRST_NOTEBOOK_ID, mainServerId, 'My notes');
+eq('marked synced', [Z.notebookSyncId(FIRST_NOTEBOOK_ID), Z.serverIdFor(FIRST_NOTEBOOK_ID)], [mainServerId, mainServerId]);
+eq('states: open here (live) / elsewhere (waiting)', [Z.notebookState(FIRST_NOTEBOOK_ID, FIRST_NOTEBOOK_ID, 'synced'), Z.notebookState(FIRST_NOTEBOOK_ID, 'other', 'synced')], ['synced', 'waiting']);
+Z.markSynced('nope', 'x', 'x');
+eq('a notebook that isn’t here can’t be marked', deviceStore.hasRow(NOTEBOOKS, 'nope'), false);
+Z.markLocalOnly(FIRST_NOTEBOOK_ID);
+eq('local only again: keeps its server id for next time', [Z.isNotebookSynced(FIRST_NOTEBOOK_ID), Z.serverIdFor(FIRST_NOTEBOOK_ID)], [false, mainServerId]);
+Z.markSynced(FIRST_NOTEBOOK_ID, mainServerId, 'My notes');
+
+const remoteWork = { id: 'cd'.repeat(16), name: 'Work' };
+const remoteMine = { id: mainServerId, name: 'My notes' };
+eq(
+  'not on this device: by name, without ours or unreadable ones',
+  Z.notOnDevice([remoteWork, remoteMine, { id: 'ef'.repeat(16), name: null }, { id: '01'.repeat(16), name: 'Archive' }]),
+  [{ id: '01'.repeat(16), name: 'Archive' }, remoteWork],
+);
+renameNotebook(FIRST_NOTEBOOK_ID, 'Work');
+const local = Z.addFromSync(remoteWork, remoteWork.id, 5);
+eq('from sync: same id, a taken name gets a number, synced', [local, notebookName(local), Z.notebookSyncId(local)], [remoteWork.id, 'Work (2)', remoteWork.id]);
+eq('from sync: no longer offered', Z.notOnDevice([remoteWork]), []);
+eq('unique names: long ones are cut to fit their number', [uniqueNotebookName('n'.repeat(70)).length, uniqueNotebookName('  Work  '), uniqueNotebookName(''), uniqueNotebookName('Work', FIRST_NOTEBOOK_ID)], [60, 'Work (3)', 'Notebook', 'Work']);
+renameNotebook(FIRST_NOTEBOOK_ID, 'w'.repeat(60));
+eq('unique names: a taken long name', [uniqueNotebookName('w'.repeat(60)).length, uniqueNotebookName('w'.repeat(60)).endsWith('w (2)')], [60, true]);
+renameNotebook(FIRST_NOTEBOOK_ID, 'Work');
+let threw = '';
+try {
+  Z.addFromSync(remoteWork, remoteWork.id);
+} catch (e) {
+  threw = String((e as Error).message);
+}
+eq('from sync twice with one id: refused', threw, 'That notebook is already on this device.');
+
+// Another device renamed "Work" everywhere and deleted "My notes" from the server.
+const r1 = Z.reconcileRemote([{ id: remoteWork.id, name: 'Job' }]);
+eq('reconcile: renamed elsewhere → new name; deleted → local only', [r1, notebookName(local), Z.isNotebookSynced(FIRST_NOTEBOOK_ID)], [{ renamed: [local], gone: [FIRST_NOTEBOOK_ID] }, 'Job', false]);
+renameNotebook(local, 'Job here');
+eq('reconcile: a name changed only here stays', [Z.reconcileRemote([{ id: remoteWork.id, name: 'Job' }]), notebookName(local)], [{ renamed: [], gone: [] }, 'Job here']);
+eq('reconcile: unreadable name changes nothing', Z.reconcileRemote([{ id: remoteWork.id, name: null }]), { renamed: [], gone: [] });
+
+Z.clearDeviceSync();
+eq('sync off: account and every notebook’s sync forgotten, notebooks stay', [Z.deviceSync(), Z.isNotebookSynced(local), deviceStore.getCell(NOTEBOOKS, local, 'syncId'), hasNotebook(local)], [null, false, undefined, true]);
+
+// ---------- against the real server ----------
 
 const reset = () => {
   store.setMergeableContent(createMergeableStore().getMergeableContent());
-  localStore.setValues({});
+  resetDevice();
 };
-
-// An invalid address or key never reaches a server.
-{
-  reset();
-  const stop = startSync({ server: 'ftp://x', user: 'max', key: createSyncKey() });
-  eq('invalid address: error status', status(), ['error', 'The server address isn’t valid. Check it in Settings.']);
-  stop();
-  eq('invalid address: stop → off', status()[0], 'off');
-  const stop2 = startSync({ server: 'notes.example.com', user: 'max', key: 'an old access key' });
-  await until(() => status()[0] === 'error');
-  eq('not a sync key: error in plain words', status(), ['error', 'A sync key has 24 words – this has 4.']);
-  stop2();
-}
-
-// The server can't be reached: offline, tried again; stopping ends that.
-{
-  reset();
-  let calls = 0;
-  const stop = startSync({ server: 'http://127.0.0.1:9', user: 'max', key: createSyncKey() }, {
-    fetch: (async (...a: Parameters<typeof fetch>) => {
-      calls++;
-      return fetch(...a);
-    }) as typeof fetch,
-    minRetryMs: 20,
-    maxRetryMs: 40,
-  });
-  eq('unreachable: connecting at first', status()[0], 'connecting');
-  eq('unreachable: offline, in plain words', await until(() => status()[0] === 'offline'), true);
-  eq('unreachable: the detail', status()[1], 'Can’t reach 127.0.0.1:9 – retrying in the background.');
-  eq('unreachable: tried again', await until(() => calls >= 3), true);
-  stop();
-  const n = calls;
-  await sleep(100);
-  eq('unreachable: nothing after stop, status off', [calls, status()[0]], [n, 'off']);
-}
-
 const tmp = mkdtempSync(join(tmpdir(), 'notit-sync-check-'));
-const server = createSyncServer(configFromEnv({ DATA_DIR: tmp, WEB_DIR: tmp }), { log: { warn() {}, error() {} } });
+const quiet = { log: { warn() {}, error() {} } };
+const server = createSyncServer(configFromEnv({ DATA_DIR: tmp, WEB_DIR: tmp, NEW_ACCOUNTS_PER_DAY: '100' }), quiet);
 const base = `http://127.0.0.1:${await server.listen(0)}`;
+const written = new Map<string, MergeableContent>();
+setNotebookStorage({ read: async () => null, remove: async () => {}, write: async (id, c) => void written.set(id, c) });
+const stops: (() => void)[] = [];
 try {
+  reset();
+  eq('turn on: words that aren’t a key', await S.turnOnSync(base, 'an old access key', true), 'A sync key has 24 words – this has 4.');
+  eq('turn on: unreachable server', await S.turnOnSync('http://127.0.0.1:9', createSyncKey(), true), 'Can’t reach 127.0.0.1:9 – retrying in the background.');
+  eq('turn on: a key this server doesn’t know', await S.turnOnSync(base, createSyncKey(), false), 'This sync key isn’t known on this server. Check the words – or the server, if you use your own.');
+  eq('nothing saved after failures', Z.deviceSync(), null);
+
   // Another device made the account and wrote notes, including a sub-page whose owner block didn't make it.
   const key = createSyncKey();
   const other = await connect(base, key, { create: true });
@@ -158,57 +205,161 @@ try {
   });
   await sleep(200);
 
-  // This device: fresh, with its welcome space and an image store.
+  // This device: fresh, with its welcome space and an image store; the key as typed (any case, line breaks).
   reset();
   const seed = seedFirstRun()!;
+  const stopSync = S.startSync({ debounceMs: 10 });
+  stops.push(stopSync);
+  eq('sync off: status off', status()[0], 'off');
+  eq('turn on with the key from the other device', await S.turnOnSync(`${base}/`, key.toUpperCase().replace(/ /g, '\n'), false), null);
+  eq('saved: tidy server and words', Z.deviceSync(), { server: base, key });
+  eq('“My notes” doesn’t sync by itself', [Z.isNotebookSynced(FIRST_NOTEBOOK_ID), status()[0]], [false, 'off']);
+
+  // From sync: the account's "Notes" isn't here.
+  const offered = await S.notebooksToDownload();
+  eq('from sync: lists the account’s notebook', offered, [{ id: nb.id, name: 'Notes' }]);
+  const progress: number[] = [];
+  const got = await S.downloadNotebook({ id: nb.id, name: 'Notes' }, (p) => progress.push(p));
+  eq('download: the notebook with the same id, synced', [got, notebookName(nb.id), Z.notebookSyncId(nb.id)], [{ id: nb.id }, 'Notes', nb.id]);
+  eq('download: progress up to 100 %', [progress.length > 0, progress.at(-1)], [true, 1]);
+  const content = written.get(nb.id);
+  const downloaded = createMergeableStore();
+  if (content) downloaded.setMergeableContent(content);
+  eq('download: its notes written to its storage', downloaded.getCell('blocks', 'acct-b', 'text'), 'synced note');
+  eq('download: nothing left to offer', await S.notebooksToDownload(), []);
+  eq('download: a notebook that isn’t there', 'error' in (await S.downloadNotebook({ id: 'ee'.repeat(16), name: 'X' })), true);
+
+  // Open "Notes" here (what switching does): the window syncs it.
+  stopSync();
+  stops.pop();
+  const { setCurrentNotebook } = await import('@/data/notebooks');
+  setCurrentNotebook(nb.id);
   const pic = new Uint8Array([137, 80, 78, 71, 1, 2, 3, 4]);
   const picName = `${createHash('sha256').update(pic).digest('hex')}.png`;
   const mine = new Map<string, Blob>([[picName, new Blob([pic])]]);
-  const local: ImageStore = { has: async (n) => mine.has(n), read: async (n) => mine.get(n) ?? null, write: async (n, b) => void mine.set(n, b), onAdded: () => () => {} };
-  g.__setImageStore(local);
+  const images: ImageStore = { has: async (n) => mine.has(n), read: async (n) => mine.get(n) ?? null, write: async (n, b) => void mine.set(n, b), onAdded: () => () => {} };
+  g.__setImageStore(images);
+  // A fresh notebook here still holding only its untouched first space (like a new device's welcome space).
+  store.setMergeableContent(createMergeableStore().getMergeableContent());
+  const seed2 = seedFirstRun(nb.id, 'Notes')!;
   const seen: string[] = [];
   const unwatch = statusStore.addValueListener('status', (_s, _id, v) => seen.push(String(v)));
-  // The key as typed: any case, line breaks.
-  const stop = startSync({ server: `${base}/`, user: 'max', key: key.toUpperCase().replace(/ /g, '\n') }, { debounceMs: 10 });
-  eq('first sync: synced', await until(() => status()[0] === 'synced' && M.liveSpaceIds().includes('acct')), true);
+  stops.push(S.startSync({ debounceMs: 10 }));
+  eq('open synced notebook: synced', await until(() => status()[0] === 'synced' && M.liveSpaceIds().includes('acct')), true);
   statusStore.delListener(unwatch);
-  eq('first sync: connecting → syncing → synced', seen.slice(0, 3), ['connecting', 'syncing', 'synced']);
-  eq('first sync: the welcome space is in the Trash', [M.liveSpaceIds(), !!store.getCell('spaces', seed, 'trashedAt')], [['acct'], true]);
-  eq('first sync: the orphaned sub-page is re-homed with its content', [M.isPageAlive(orphan), M.liveBlockIds(orphan).map((id) => M.getBlock(id)?.text)], [true, ['keep me']]);
-  eq('first sync: nothing left to repair', M.treeNeedsRepair(), false);
-  eq('first sync: it used the account’s notebook (no second one)', (await other.listNotebooks()).length, 1);
-  eq('the other device gets the trashed welcome space and the repair', await until(() => !!os.getCell('spaces', seed, 'trashedAt') && !!os.getCell('pages', orphan, 'parentBlockId') && os.getCell('pages', orphan, 'parentBlockId') !== 'acct-b'), true);
+  eq('connecting → syncing → synced', seen.slice(0, 3), ['connecting', 'syncing', 'synced']);
+  eq('the untouched first space is in the Trash', [M.liveSpaceIds(), !!store.getCell('spaces', seed2, 'trashedAt')], [['acct'], true]);
+  eq('the orphaned sub-page is re-homed with its content', [M.isPageAlive(orphan), M.liveBlockIds(orphan).map((id) => M.getBlock(id)?.text)], [true, ['keep me']]);
+  eq('nothing left to repair', M.treeNeedsRepair(), false);
+  void seed;
 
-  // Live: the other device's edits arrive.
+  // Live both ways.
   os.setCell('blocks', 'acct-b', 'text', 'edited elsewhere');
   eq('live: another device’s edit arrives', await until(() => store.getCell('blocks', 'acct-b', 'text') === 'edited elsewhere', 3000), true);
-
-  // Images: one added here reaches the other device.
+  store.setCell('blocks', 'acct-b', 'text', 'edited here');
+  eq('live: this device’s edit reaches the other', await until(() => os.getCell('blocks', 'acct-b', 'text') === 'edited here', 3000), true);
   store.setRow('blocks', 'img', { pageId: 'acct-root', type: 'image', image: `img:${picName}`, order: 2, createdAt: 2, updatedAt: 2 });
   eq('images: this device’s picture reaches the other device', await until(() => otherImages.has(picName)), true);
 
-  stop();
-  eq('stop: off', status()[0], 'off');
+  // Space used.
+  const u = await S.syncUsage();
+  eq('usage: bytes used of 1 GB', ['used' in u && u.used > 0, 'quota' in u && u.quota], [true, 1024 * MB]);
+
+  // Renames: here → everywhere; elsewhere → here.
+  renameNotebook(nb.id, 'Notes 2026');
+  eq('rename everywhere', await S.renameOnServer(nb.id), null);
+  eq('the server has the new name', (await other.listNotebooks()).map((n) => n.name), ['Notes 2026']);
+  await other.renameRemoteNotebook(nb.id, 'Journal');
+  eq('renamed on another device: this device takes the name', await until(() => notebookName(nb.id) === 'Journal'), true);
+  eq('rename of a notebook that doesn’t sync: nothing to do', await S.renameOnServer(FIRST_NOTEBOOK_ID), null);
+
+  // "Sync this notebook" for "My notes": made on the server; off again: stays listed there, not synced here.
+  eq('sync “My notes”', await S.setNotebookSync(FIRST_NOTEBOOK_ID, true), null);
+  const mainId = Z.notebookSyncId(FIRST_NOTEBOOK_ID);
+  eq('on the server, by its name', (await other.listNotebooks()).map((n) => [n.id, n.name]).find((n) => n[0] === mainId)?.[1], 'My notes');
+  eq('sync a notebook that isn’t here', await S.setNotebookSync('gone', true), 'That notebook is gone.');
+
+  // Off for the open notebook: status off, edits stay here.
+  eq('stop syncing the open notebook', await S.setNotebookSync(nb.id, false), null);
+  eq('status off', await until(() => status()[0] === 'off'), true);
   os.setCell('blocks', 'acct-b', 'text', 'after stop');
   await sleep(300);
-  eq('stop: nothing arrives any more', store.getCell('blocks', 'acct-b', 'text'), 'edited elsewhere');
+  eq('nothing arrives any more', store.getCell('blocks', 'acct-b', 'text'), 'edited here');
+  eq('on again', await S.setNotebookSync(nb.id, true), null);
+  eq('syncs again with the same id', [Z.notebookSyncId(nb.id), await until(() => store.getCell('blocks', 'acct-b', 'text') === 'after stop')], [nb.id, true]);
+
+  // Deleted from the server by another device: this device keeps it, local only.
+  await other.deleteRemoteNotebook(mainId);
+  eq('deleted elsewhere: local only here, notes kept', await until(() => !Z.isNotebookSynced(FIRST_NOTEBOOK_ID)), true);
   otherSync.stop();
+
+  // Delete on the server from here.
+  eq('delete “Journal” on the server', await S.deleteOnServer(nb.id), null);
+  eq('gone from the server', (await other.listNotebooks()).length, 0);
+  eq('the open notebook stops syncing, kept here', await until(() => !Z.isNotebookSynced(nb.id) && status()[0] === 'off'), true);
+
+  // Delete everything: the account goes, sync is off here.
+  eq('delete everything', await S.deleteEverything(), null);
+  eq('sync off afterwards', Z.deviceSync(), null);
+  let unknown = '';
+  try {
+    await connect(base, key);
+  } catch (e) {
+    unknown = String((e as { kind?: string }).kind);
+  }
+  eq('the key no longer works there', unknown, 'unknown-key');
+  eq('usage with sync off', await S.syncUsage(), { error: 'Sync is off on this device. Turn it on in Settings → Sync.' });
   other.close();
   g.__setImageStore(null);
 
+  // Turn off: notebooks stay, nothing syncs.
+  eq('new key on this server', await S.turnOnSync(base, createSyncKey(), true), null);
+  eq('sync this notebook', await S.setNotebookSync(nb.id, true), null);
+  eq('synced', await until(() => status()[0] === 'synced'), true);
+  S.turnOffSync();
+  eq('turned off: status off, notebook kept, local only', [await until(() => status()[0] === 'off'), hasNotebook(nb.id), Z.isNotebookSynced(nb.id)], [true, true, false]);
+
+  // Unreachable: offline, in plain words.
+  Z.saveDeviceSync('http://127.0.0.1:9', createSyncKey());
+  Z.markSynced(nb.id, nb.id, 'x');
+  eq('unreachable: offline', await until(() => status()[0] === 'offline'), true);
+  eq('unreachable: the detail', status()[1], 'Can’t reach 127.0.0.1:9 – retrying in the background.');
+  Z.clearDeviceSync();
+  eq('off again', await until(() => status()[0] === 'off'), true);
+
+  // A full server: the plain message, and the state "full".
+  const tiny = createSyncServer(configFromEnv({ DATA_DIR: join(tmp, 'tiny'), WEB_DIR: tmp, QUOTA_MB: '0.002' }), quiet);
+  const tinyUrl = `http://127.0.0.1:${await tiny.listen(0)}`;
+  store.setRow('blocks', 'big', { pageId: 'acct-root', type: 'text', text: Array.from({ length: 6000 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join(''), order: 3, createdAt: 3, updatedAt: 3 });
+  eq('tiny server: on', await S.turnOnSync(tinyUrl, createSyncKey(), true), null);
+  eq('tiny server: notebook made', await S.setNotebookSync(nb.id, true), null);
+  eq('full: error with kind full', await until(() => statusStore.getValue('kind') === 'full'), true);
+  eq('full: the state and the plain message', [Z.notebookState(nb.id, nb.id, String(status()[0]), 'full'), status()[1]], ['full', 'Your 2 KB on this sync server is full. Delete notebooks or images you no longer need.']);
+  S.turnOffSync();
+  await tiny.close();
+
   // A server that takes no new sync keys: said so in plain words.
-  const closed = createSyncServer({ ...configFromEnv({ DATA_DIR: join(tmp, 'closed'), WEB_DIR: tmp }), newAccountsPerDay: 0 }, { log: { warn() {}, error() {} } });
+  const closed = createSyncServer({ ...configFromEnv({ DATA_DIR: join(tmp, 'closed'), WEB_DIR: tmp }), newAccountsPerDay: 0 }, quiet);
   const closedUrl = `http://127.0.0.1:${await closed.listen(0)}`;
-  reset();
-  const stop3 = startSync({ server: closedUrl, user: 'max', key: createSyncKey() });
-  await until(() => status()[0] === 'error');
-  eq('closed server: error in plain words', status(), ['error', 'This sync server doesn’t take new sync keys.']);
-  stop3();
+  eq('closed server: plain words', await S.turnOnSync(closedUrl, createSyncKey(), true), 'This sync server doesn’t take new sync keys.');
   await closed.close();
+
+  // Checks can count the requests.
+  let calls = 0;
+  S.setSyncFetch((async (...a: Parameters<typeof fetch>) => {
+    calls++;
+    return fetch(...a);
+  }) as typeof fetch);
+  await S.turnOnSync(base, createSyncKey(), true);
+  eq('another fetch is used', calls > 0, true);
+  S.turnOffSync();
+  S.setSyncFetch(undefined);
+  eq('list of notebooks intact', listNotebooks().length, 2);
 } catch (err) {
   fails++;
   console.log('✗ no exception', err);
 } finally {
+  stops.forEach((s) => s());
   await server.close();
   rmSync(tmp, { recursive: true, force: true });
 }

@@ -200,10 +200,22 @@ test.describe('sync', () => {
 
   test.afterAll(() => server?.stop());
 
-  const connect = (page: Page) =>
+  /** Turns sync on (Settings → Sync, through the development handle) and syncs the open notebook ("My notes"). */
+  const connect = (page: Page, create: boolean) =>
     page.evaluate(
-      ([server, user, k]) => (globalThis as any).__notesDev.localStore.setValues({ ...(globalThis as any).__notesDev.localStore.getValues(), syncServer: server, syncUser: user, syncKey: k }),
-      [server!.url, 'max', server!.key],
+      async ([url, key, create]) => {
+        const dev = (globalThis as any).__notesDev;
+        const problem = await dev.sync.turnOnSync(url, key, create);
+        if (problem) throw new Error(problem);
+        if (create) return dev.sync.setNotebookSync('main', true);
+        // The other device syncs its "My notes" as the first device's (its untouched welcome space makes way).
+        const syncId = await new Promise<string>((done) => {
+          const tick = () => dev.sync.notebooksToDownload().then((l: { id: string }[]) => (l.length ? done(l[0].id) : setTimeout(tick, 200)));
+          tick();
+        });
+        dev.deviceStore.setPartialRow('notebooks', 'main', { sync: true, syncId, syncName: 'My notes' });
+      },
+      [server!.url, server!.key, create] as const,
     );
 
   test("two devices syncing see each other's images, byte-identical", async ({ page, browser }) => {
@@ -211,20 +223,19 @@ test.describe('sync', () => {
     await openWelcomePage(page);
     const { png, jpg } = await makeImages(page);
     const pngRef = await insertImage(page, png);
-    await connect(page);
+    await connect(page, true);
 
     // The other device adopts the account's notes and fetches the file.
     const other = await browser.newContext();
     const p2 = await other.newPage();
     await openWelcomePage(p2);
-    await connect(p2);
+    await connect(p2, false);
     const pageId = await page.evaluate(
       (r) => (Object.values((globalThis as any).__notesDev.store.getTable('blocks')) as { image: string; pageId: string }[]).find((b) => b.image === r)!.pageId,
       pngRef,
     );
     await expect.poll(() => imageRefs(p2), { timeout: 30_000 }).toContain(pngRef);
     await p2.goto(`/page/${pageId}`);
-    await connect(p2);
     await expectOriginal(p2, pngRef, png);
     expect(server!.imageCount()).toBeGreaterThan(0); // stored on the server …
     expect(server!.storesPlain(png.sha)).toBe(false); // … encrypted, not as the original file
@@ -232,7 +243,6 @@ test.describe('sync', () => {
     // And the other way: an image added on the second device reaches the first.
     const jpgRef = await insertImage(p2, jpg);
     await page.goto(`/page/${pageId}`);
-    await connect(page);
     await expect.poll(() => imageRefs(page), { timeout: 30_000 }).toContain(jpgRef);
     await expectOriginal(page, jpgRef, jpg);
     await other.close();

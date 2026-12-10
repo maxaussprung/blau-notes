@@ -1,32 +1,29 @@
 /**
- * The app's sync: this device's notes (the one store, src/data/store.ts) synced through the end-to-end encrypted
- * sync server with a sync key (src/data/syncClient.ts, src/data/notebookSync.ts). Devices stay fully usable offline
- * and catch up whenever they reconnect.
+ * The app's sync: this device's sync account (a sync key on a server, src/data/syncSettings.ts) and the notebooks
+ * that sync through it, end-to-end encrypted (src/data/syncClient.ts, src/data/notebookSync.ts). Devices stay fully
+ * usable offline and catch up whenever they reconnect.
  *
- * Until the app has several notebooks and its own sync screens, the saved settings (server address, and the sync
- * key in the "access key" field; the user name is no longer used) sync the store as the account's first notebook,
- * creating the account and the notebook when there are none yet.
+ * - Settings → Sync: turnOnSync() (a new key or one from another device), turnOffSync(), deleteEverything(),
+ *   syncUsage().
+ * - Per notebook: setNotebookSync() (on: the notebook is made on the server), renameOnServer(), deleteOnServer();
+ *   "New notebook… → From sync": notebooksToDownload(), downloadNotebook().
+ * - startSync(): the window's live sync of the notebook it shows, while sync is on and that notebook syncs. A
+ *   window shows one notebook, so a notebook syncs whenever it is open somewhere.
  */
+import { createMergeableStore } from 'tinybase';
+import { newId } from '@/lib/id';
 import { imageStore } from '@/lib/imageStore';
+import { parseSyncKey } from '@/lib/syncKey';
 import { dropPristineSeed } from './firstRun';
 import { repairTree, treeNeedsRepair } from './model';
-import { localStore, setSyncStatus } from './local';
+import { deviceStore, setSyncStatus } from './local';
+import { currentNotebookId, hasNotebook, notebookName, notebookStorage, NOTEBOOKS } from './notebooks';
 import { store } from './store';
-import { connect, normalizeServer, type SyncAccount } from './syncClient';
-
-export { normalizeServer };
-
-export type SyncConfig = { server: string; user: string; key: string };
-
-/** The rule for the user name field in Settings (kept until sync has its own screens; the name isn't sent). */
-export const USER_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/;
-
-export function getSyncConfig(): SyncConfig | null {
-  const server = String(localStore.getValue('syncServer') ?? '').trim();
-  const user = String(localStore.getValue('syncUser') ?? '').trim().toLowerCase();
-  const key = String(localStore.getValue('syncKey') ?? '').trim();
-  return server && user && key ? { server, user, key } : null;
-}
+import { connect, SyncError, type SyncAccount } from './syncClient';
+import {
+  addFromSync, clearDeviceSync, deviceSync, markLocalOnly, markRemoteName, markSynced, notebookSyncId, notOnDevice,
+  reconcileRemote, saveDeviceSync, serverIdFor, type DeviceSync,
+} from './syncSettings';
 
 /** Quiet time after the last merged change before the tree is checked (see liveRepair). */
 const LIVE_REPAIR_DELAY_MS = 1500;
@@ -59,50 +56,262 @@ export function liveRepair(delayMs = LIVE_REPAIR_DELAY_MS) {
   };
 }
 
+// ---------- the account (one per window, opened when first needed) ----------
+
+let options: { fetch?: typeof fetch } = {};
+/** Checks only: another fetch (e.g. one that counts calls). */
+export function setSyncFetch(f: typeof fetch | undefined) {
+  options = { fetch: f };
+}
+
+let account: { config: string; promise: Promise<SyncAccount> } | null = null;
+const configKey = (c: DeviceSync) => `${c.server}\n${c.key}`;
+
+/** The account of this device's sync key, connected once and kept; rejects with a SyncError. */
+function openAccount(): Promise<SyncAccount> {
+  const c = deviceSync();
+  if (!c) return Promise.reject(new SyncError('invalid-key', 'Sync is off on this device. Turn it on in Settings → Sync.'));
+  if (account?.config !== configKey(c)) {
+    closeAccount();
+    const promise = connect(c.server, c.key, options);
+    account = { config: configKey(c), promise };
+    // A failed connection is tried again next time.
+    promise.catch(() => {
+      if (account?.promise === promise) account = null;
+    });
+  }
+  return account.promise;
+}
+
+function closeAccount() {
+  const a = account;
+  account = null;
+  a?.promise.then((x) => x.close(), () => {});
+}
+
+/** A failure as a message to show: SyncError messages are plain language already. */
+const messageOf = (e: unknown) =>
+  e instanceof SyncError ? e.message : 'That didn’t work. Check your connection and try again.';
+
+/**
+ * Turns sync on for this device: with `create`, a new sync key gets its account on `server`; without, the key must
+ * be known there already (entered from another device). Null when done, else what's wrong in plain words.
+ */
+export async function turnOnSync(server: string, words: string, create: boolean): Promise<string | null> {
+  const parsed = parseSyncKey(words);
+  if ('error' in parsed) return parsed.error;
+  let a: SyncAccount;
+  try {
+    a = await connect(server, parsed.words, { create, ...options });
+  } catch (e) {
+    if (e instanceof SyncError && e.kind === 'unknown-key') {
+      return 'This sync key isn’t known on this server. Check the words – or the server, if you use your own.';
+    }
+    return messageOf(e);
+  }
+  closeAccount();
+  saveDeviceSync(a.server, parsed.words);
+  account = { config: configKey({ server: a.server, key: parsed.words }), promise: Promise.resolve(a) };
+  return null;
+}
+
+/** Sync off on this device: every notebook stays here as it is; the server keeps its copy for other devices. */
+export function turnOffSync() {
+  closeAccount();
+  clearDeviceSync();
+}
+
+/** Deletes the account and everything stored for it on the server, then turns sync off here. Null when done. */
+export async function deleteEverything(): Promise<string | null> {
+  try {
+    await (await openAccount()).deleteAccount();
+  } catch (e) {
+    return messageOf(e);
+  }
+  turnOffSync();
+  return null;
+}
+
+/** How much of the account's space is used: { used, quota } in bytes, or what's wrong. */
+export async function syncUsage(): Promise<{ used: number; quota: number } | { error: string }> {
+  try {
+    const u = await (await openAccount()).usage();
+    return { used: u.used, quota: u.quota };
+  } catch (e) {
+    return { error: messageOf(e) };
+  }
+}
+
+// ---------- notebooks ----------
+
+/**
+ * "Sync this notebook" on: the notebook is made on the server (its name encrypted) and syncs from now on; off: it
+ * stays on this device only (the server's copy stays for other devices). Null when done, else what's wrong.
+ */
+export async function setNotebookSync(id: string, on: boolean): Promise<string | null> {
+  if (!hasNotebook(id)) return 'That notebook is gone.';
+  if (!on) {
+    markLocalOnly(id);
+    return null;
+  }
+  const syncId = serverIdFor(id);
+  const name = notebookName(id);
+  try {
+    await (await openAccount()).createRemoteNotebook(name, syncId);
+  } catch (e) {
+    return messageOf(e);
+  }
+  markSynced(id, syncId, name);
+  return null;
+}
+
+/** Gives a synced notebook its current name on the server too. Null when done. */
+export async function renameOnServer(id: string): Promise<string | null> {
+  const syncId = notebookSyncId(id);
+  if (!syncId) return null;
+  const name = notebookName(id);
+  try {
+    await (await openAccount()).renameRemoteNotebook(syncId, name);
+  } catch (e) {
+    return messageOf(e);
+  }
+  markRemoteName(id, name);
+  return null;
+}
+
+/** Deletes a notebook from the server, with its history and images (other devices keep their copy). Null when done. */
+export async function deleteOnServer(syncId: string): Promise<string | null> {
+  try {
+    await (await openAccount()).deleteRemoteNotebook(syncId);
+  } catch (e) {
+    return messageOf(e);
+  }
+  return null;
+}
+
+/** The account's notebooks that aren't on this device yet, by name; or what's wrong. */
+export async function notebooksToDownload(): Promise<{ id: string; name: string }[] | { error: string }> {
+  try {
+    const remote = await (await openAccount()).listNotebooks();
+    reconcileRemote(remote);
+    return notOnDevice(remote);
+  } catch (e) {
+    return { error: messageOf(e) };
+  }
+}
+
+/**
+ * "From sync": downloads the account's notebook `remote` into a new notebook on this device (with the same id and
+ * name; a name already taken here gets a number), syncing from then on. `onProgress` gets 0…1 while it downloads.
+ * Returns the local id (open it next), or what's wrong – then nothing was added.
+ */
+export async function downloadNotebook(
+  remote: { id: string; name: string },
+  onProgress?: (fraction: number) => void,
+): Promise<{ id: string } | { error: string }> {
+  try {
+    const a = await openAccount();
+    const notes = createMergeableStore();
+    await new Promise<void>((resolve, reject) => {
+      const sync = a.syncNotebook(remote.id, notes, {
+        onProgress: (done, total) => onProgress?.(total ? done / total : 1),
+        onMerged: (first) => {
+          if (!first) return;
+          sync.stop();
+          resolve();
+        },
+        onStatus: (status, detail, kind) => {
+          if (status !== 'offline' && status !== 'refused' && status !== 'error') return;
+          sync.stop();
+          reject(new SyncError((kind || 'server') as never, detail));
+        },
+      });
+    });
+    onProgress?.(1);
+    // Written first, under the id it will have: the notebook shows in the list only once its notes are there.
+    const localId = hasNotebook(remote.id) ? newId() : remote.id;
+    await notebookStorage().write(localId, notes.getMergeableContent());
+    addFromSync(remote, localId);
+    return { id: localId };
+  } catch (e) {
+    return { error: messageOf(e) };
+  }
+}
+
+// ---------- the live sync of the notebook open in this window ----------
+
 export type StartSyncOptions = {
-  fetch?: typeof fetch;
   /** Waits before connecting again after a failure (doubling). */
   minRetryMs?: number;
   maxRetryMs?: number;
-  /** Passed on to the notebook sync (tests). */
+  /** Passed on to the notebook sync (checks). */
   debounceMs?: number;
 };
 
 /**
- * Starts syncing and returns the stop function right away (safe to call while still connecting).
- * Status: connecting → syncing → synced; offline when the server can't be reached; refused when the sync key isn't
- * known there; error for an invalid address or key, a full server or anything else (with a plain-language detail);
- * off once stopped.
+ * Keeps the open notebook in sync while sync is on and the notebook syncs – starting, stopping or switching as the
+ * settings change (also from another window). Status (src/data/local.ts): connecting → syncing → synced; offline
+ * when the server can't be reached; refused when it doesn't know the key; error (with the kind, e.g. full) for
+ * anything else; off when the notebook doesn't sync. Returns the stop function.
  */
-export function startSync(c: SyncConfig, o: StartSyncOptions = {}): () => void {
-  const n = normalizeServer(c.server);
-  if (!('url' in n)) {
-    setSyncStatus('error', 'The server address isn’t valid. Check it in Settings.');
-    return () => setSyncStatus('off');
-  }
-  const server = n.url;
+export function startSync(o: StartSyncOptions = {}): () => void {
+  let running: { want: string; stop: () => void } | null = null;
+  const want = () => {
+    const c = deviceSync();
+    const syncId = notebookSyncId(currentNotebookId());
+    return c && syncId ? `${configKey(c)}\n${syncId}` : '';
+  };
+  const update = () => {
+    const w = want();
+    if (w === (running?.want ?? '')) return;
+    running?.stop();
+    running = w ? { want: w, stop: syncOpenNotebook(notebookSyncId(currentNotebookId()), o) } : null;
+    if (!w) setSyncStatus('off');
+  };
+  const listeners = [
+    deviceStore.addValuesListener(update),
+    deviceStore.addRowListener(NOTEBOOKS, null, update),
+  ];
+  update();
+  return () => {
+    listeners.forEach((l) => deviceStore.delListener(l));
+    running?.stop();
+    running = null;
+    setSyncStatus('off');
+  };
+}
+
+/** Syncs the open notebook (`store`) as `syncId` until the returned stop function is called. */
+function syncOpenNotebook(syncId: string, o: StartSyncOptions): () => void {
   const minRetry = o.minRetryMs ?? 1000;
   const maxRetry = o.maxRetryMs ?? 30_000;
   let stopped = false;
-  let account: SyncAccount | null = null;
+  let stopSync: (() => void) | undefined;
+  let unlisten: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let wait = minRetry;
   const repair = liveRepair();
   setSyncStatus('connecting');
 
+  const reconcile = (a: SyncAccount) =>
+    a.listNotebooks().then((list) => !stopped && reconcileRemote(list), () => {});
+
   async function begin() {
     try {
-      const a = await connect(server, c.key, { create: true, fetch: o.fetch });
-      if (stopped) return a.close();
-      account = a;
-      const notebooks = await a.listNotebooks();
+      const a = await openAccount();
       if (stopped) return;
-      const id = notebooks[0]?.id ?? (await a.createRemoteNotebook('Notes')).id;
-      if (stopped) return;
-      a.syncNotebook(id, store, {
+      // Renames and deletions made on other devices reach this device's list.
+      void reconcile(a);
+      unlisten = a.onNotebooksChanged(() => void reconcile(a));
+      const sync = a.syncNotebook(syncId, store, {
         debounceMs: o.debounceMs,
         images: imageStore ? { local: imageStore } : null,
-        onStatus: (status, detail) => !stopped && setSyncStatus(status, detail),
+        onStatus: (status, detail, kind) => {
+          if (stopped) return;
+          // Deleted on the server (from another device): this device keeps it, local only.
+          if (kind === 'gone') return void reconcile(a);
+          setSyncStatus(status, detail, kind);
+        },
         onMerged: (first) => {
           if (stopped) return;
           if (!first) return repair.schedule();
@@ -112,17 +321,17 @@ export function startSync(c: SyncConfig, o: StartSyncOptions = {}): () => void {
           dropPristineSeed();
         },
       });
+      stopSync = () => sync.stop();
     } catch (err) {
       if (stopped) return;
       const e = err as { kind?: string; message?: string };
-      account?.close();
-      account = null;
-      if (e.kind === 'invalid-key') return setSyncStatus('error', e.message ?? '');
-      if (e.kind === 'offline') setSyncStatus('offline', e.message ?? '');
-      else if (e.kind === 'unknown-key') setSyncStatus('refused', e.message ?? '');
-      else setSyncStatus('error', e.message || 'Sync couldn’t start. It is tried again in the background.');
+      const kind = e.kind ?? '';
+      if (kind === 'offline') setSyncStatus('offline', e.message ?? '', kind);
+      else if (kind === 'unknown-key') setSyncStatus('refused', e.message ?? '', kind);
+      else setSyncStatus('error', e.message || 'Sync couldn’t start. It is tried again in the background.', kind);
+      if (kind === 'invalid-key' || kind === 'invalid-address') return;
       // A server that takes no new keys or a rate limit won't change soon: try again only now and then.
-      const slow = e.kind === 'rate-limited' || e.kind === 'closed';
+      const slow = kind === 'rate-limited' || kind === 'closed' || kind === 'unknown-key';
       timer = setTimeout(() => void begin(), slow ? maxRetry : wait);
       wait = Math.min(wait * 2, maxRetry);
     }
@@ -133,7 +342,7 @@ export function startSync(c: SyncConfig, o: StartSyncOptions = {}): () => void {
     stopped = true;
     if (timer) clearTimeout(timer);
     repair.stop();
-    account?.close();
-    setSyncStatus('off');
+    unlisten?.();
+    stopSync?.();
   };
 }

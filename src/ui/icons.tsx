@@ -111,6 +111,24 @@ const L = {
   messageSquare: [
     ['path', { d: 'M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z' }],
   ],
+  cloud: [['path', { d: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9' }]],
+  cloudCheck: [['path', { d: 'm17 15-5.5 5.5L9 18' }], ['path', { d: 'M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327' }]],
+  cloudSync: [
+    ['path', { d: 'm17 18-1.535 1.605a5 5 0 0 1-8-1.5' }], ['path', { d: 'M17 22v-4h-4' }],
+    ['path', { d: 'M20.996 15.251A4.5 4.5 0 0 0 17.495 8h-1.79a7 7 0 1 0-12.709 5.607' }],
+    ['path', { d: 'M7 10v4h4' }], ['path', { d: 'm7 14 1.535-1.605a5 5 0 0 1 8 1.5' }],
+  ],
+  cloudOff: [
+    ['path', { d: 'M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057' }],
+    ['path', { d: 'M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78' }], ['path', { d: 'm2 2 20 20' }],
+  ],
+  cloudExclamationPoint: [
+    ['path', { d: 'M12 12v4' }], ['path', { d: 'M12 20h.01' }],
+    ['path', { d: 'M8.128 16.949A7 7 0 1 1 15.71 8h1.79a1 1 0 0 1 0 9h-1.642' }],
+  ],
+  cloudDownload: [
+    ['path', { d: 'M12 21v-8' }], ['path', { d: 'M5 16.748A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742' }], ['path', { d: 'm9 18 3 3 3-3' }],
+  ],
 } satisfies Record<string, IconNode>;
 
 /**
@@ -208,6 +226,14 @@ export const NotebookIcon = icon(L.notebook, 'NotebookIcon');
 export const RenameIcon = icon(L.pencil, 'RenameIcon');
 /** A window: open in a new window (desktop app). */
 export const WindowIcon = icon(L.appWindow, 'WindowIcon');
+/** Sync: a notebook that syncs (not open here) · synced · syncing · local only / offline · full or not syncing. */
+export const CloudIcon = icon(L.cloud, 'CloudIcon');
+export const CloudCheckIcon = icon(L.cloudCheck, 'CloudCheckIcon');
+export const CloudSyncIcon = icon(L.cloudSync, 'CloudSyncIcon');
+export const CloudOffIcon = icon(L.cloudOff, 'CloudOffIcon');
+export const CloudAlertIcon = icon(L.cloudExclamationPoint, 'CloudAlertIcon');
+/** "New notebook… → From sync". */
+export const CloudDownloadIcon = icon(L.cloudDownload, 'CloudDownloadIcon');
 
 /**
  * A star: the primary space (space switcher). Outline in `color`; `fill` fills the same shape (the primary one),

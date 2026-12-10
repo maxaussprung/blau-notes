@@ -249,7 +249,7 @@ g.__backupIO = {
     return { ok: true, location: 'Backups' };
   },
 };
-N.setNotebookStorage({ read: persist.readNotebookTables, remove: persist.removeNotebookStorage });
+N.setNotebookStorage({ read: persist.readNotebookTables, remove: persist.removeNotebookStorage, write: persist.writeNotebookContent });
 const res = await B.backUpNow();
 const titles = (json: string) => Object.values(JSON.parse(json).tables.pages).map((x: any) => x.title).sort();
 eq('Back up now: every notebook with notes, one file each, named after it (Home has none yet)', [res, written.map(([n]) => n.replace(/\d{4}-\d\d-\d\d-\d{6}/, 'DATE'))], [
@@ -259,12 +259,23 @@ eq('Back up now: every notebook with notes, one file each, named after it (Home 
 eq('…each file holds its own notebook', written.map(([, json]) => titles(json)), [['Getting started', 'My Space'], ['Plans', 'Work notes']]);
 eq('…and counts as the last backup of this device', [deviceStore.getValue('lastBackupLocation'), deviceStore.getValue('backupDue')], ['Backups', false]);
 written.length = 0;
-N.setNotebookStorage({ read: async (id) => (id === work.id ? null : persist.readNotebookTables(id)), remove: persist.removeNotebookStorage });
+N.setNotebookStorage({ read: async (id) => (id === work.id ? null : persist.readNotebookTables(id)), remove: persist.removeNotebookStorage, write: persist.writeNotebookContent });
 await B.backUpNow();
 eq('a notebook that can’t be read is left out (the open one is always written)', written.map(([n]) => n.slice(0, 20)), ['notit-My-notes-auto-']);
 g.__backupIO.writeToBackupFolder = async () => ({ ok: false, reason: 'gone' });
 eq('a failed write stops and leaves it due', [await B.backUpNow(), deviceStore.getValue('backupDue')], [{ ok: false, reason: 'gone' }, true]);
-N.setNotebookStorage({ read: persist.readNotebookTables, remove: persist.removeNotebookStorage });
+N.setNotebookStorage({ read: persist.readNotebookTables, remove: persist.removeNotebookStorage, write: persist.writeNotebookContent });
+
+// A notebook that came from sync: its notes are written into its own storage before it is first opened.
+{
+  const notes = (await import('tinybase')).createMergeableStore();
+  notes.setRow('pages', 'synced-root', { spaceId: 's', parentBlockId: '', title: 'From sync', createdAt: 1, updatedAt: 1 });
+  await persist.writeNotebookContent('fromsync', notes.getMergeableContent());
+  const back = await persist.readNotebookTables('fromsync');
+  eq('written notebook storage reads back', back?.pages?.['synced-root']?.title, 'From sync');
+  eq('…in its own database', Object.keys(idb.dump()).includes('notit-nb-fromsync'), true);
+  await persist.removeNotebookStorage('fromsync');
+}
 
 // The copy before an update: one per notebook.
 const kept: string[] = [];
@@ -300,7 +311,7 @@ const travel = opened[1];
 
 eq('pages in a notebook: the open one', await A.notebookPageCount('main'), 2);
 eq('pages in a notebook: another one, from its storage', await A.notebookPageCount(work.id), 2);
-N.setNotebookStorage({ read: async () => { throw new Error('x'); }, remove: persist.removeNotebookStorage });
+N.setNotebookStorage({ read: async () => { throw new Error('x'); }, remove: persist.removeNotebookStorage, write: persist.writeNotebookContent });
 eq('pages in a notebook: unreadable', await A.notebookPageCount(work.id), null);
 eq('the question names the pages', [A.deleteQuestion('Work', 12), A.deleteQuestion('Work', 1), A.deleteQuestion('Work', null)], [
   '“Work” and all its 12 pages will be deleted from this device. A backup of it is saved first, so you can import it again later.',
@@ -308,7 +319,7 @@ eq('the question names the pages', [A.deleteQuestion('Work', 12), A.deleteQuesti
   '“Work” will be deleted from this device. A backup of it is saved first, so you can import it again later.',
 ]);
 eq('delete: unreadable → nothing deleted', [await A.deleteNotebook(work.id), N.hasNotebook(work.id)], [{ ok: false, error: '“Work notes” couldn’t be read, so it wasn’t deleted.' }, true]);
-N.setNotebookStorage({ read: persist.readNotebookTables, remove: persist.removeNotebookStorage });
+N.setNotebookStorage({ read: persist.readNotebookTables, remove: persist.removeNotebookStorage, write: persist.writeNotebookContent });
 eq('delete: a notebook that is gone', await A.deleteNotebook('gone'), { ok: false, error: 'That notebook is already gone.' });
 
 const safety: string[] = [];

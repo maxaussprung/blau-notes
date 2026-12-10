@@ -79,6 +79,12 @@ true, strike it through and say what replaced it – don't delete it.
 - **2026-12-10 – A lost sync key can't be recovered.** Sync is end-to-end encrypted with a key of 24 words and has no
   accounts, passwords or reset. Whoever loses every device and the words loses what was only on the server; whoever
   has the words has the notes. *Changes when:* never, by design – the app must make writing the words down easy.
+- **2026-12-10 – A synced notebook syncs only while it is open in a window.** A window holds one notebook, so the
+  others catch up the next time they are opened; the notebook menu shows them as "Syncs when open". *Changes when:*
+  notebooks sync in the background without being open.
+- **2026-12-10 – "Official Notit server" points at a placeholder.** `OFFICIAL_SYNC_SERVER` (`src/config`, set with
+  `EXPO_PUBLIC_SYNC_SERVER` at build time) is `https://sync.notit.app` until the official server runs; choosing it
+  before then says the server can't be reached. *Changes when:* the server is up and its address is set.
 - **2026-12-10 – Every app start fetches each synced notebook again from its latest snapshot.** The device doesn't
   remember how far it got, so a start downloads the snapshot plus the changes after it (compressed; images are not
   fetched again). Fine for notes; it shows on slow connections with big notebooks. *Changes when:* the cursor and

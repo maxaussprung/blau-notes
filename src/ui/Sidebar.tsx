@@ -2,9 +2,8 @@ import { router, usePathname } from 'expo-router';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
 import { useCell, useRowIds, useSliceRowIds, useTable, useValue } from 'tinybase/ui-react';
-import { DEVICE, STATUS } from '@/data/local';
+import { DEVICE } from '@/data/local';
 import { autoBackupOn } from '@/data/backup';
-import { SyncDot, SYNC_LABEL } from './SyncStatus';
 import { childPages, createSpace, isPageAlive, liveSpaceIds, movePage, pagePath, primarySpaceId, setPrimarySpace, setSpaceColor, trashSpace } from '@/data/model';
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
@@ -486,17 +485,14 @@ function BackupDueBadge() {
   return due ? <Text style={{ color: t.warning, fontSize: 12 }}>Backup due</Text> : null;
 }
 
-/** Settings, followed by the sync dot when a server is set up: green while connected, grey while not. */
+/** Settings (the open notebook's sync state shows at the notebook switcher). */
 function SettingsRow({ active, onPress }: { active: boolean; onPress: () => void }) {
   const t = useTheme();
-  const status = String(useValue('status', STATUS) ?? 'off');
-  const label = SYNC_LABEL[status] ?? status;
   const icon = Math.round(16 * useIconScale());
   return (
-    <Row active={active} aria-current={active ? 'page' : undefined} accessibilityLabel={status === 'off' ? 'Settings' : `Settings. ${label}`} onPress={onPress}>
+    <Row active={active} aria-current={active ? 'page' : undefined} accessibilityLabel="Settings" onPress={onPress}>
       <SettingsIcon size={icon} color={t.muted} />
       <Text style={{ color: t.text, fontSize: 14 }}>Settings</Text>
-      {status !== 'off' && <SyncDot status={status} />}
       <View style={{ flex: 1 }} />
       <BackupDueBadge />
     </Row>

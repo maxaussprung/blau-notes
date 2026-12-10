@@ -22,11 +22,12 @@ const freePort = () =>
 
 /**
  * Starts the sync server with an empty data folder; resolves once it answers. `key` is a new sync key (24 words):
- * the app makes the account for it on its first connection.
+ * the app makes the account for it on its first connection. `quotaMb`: the space per sync key (QUOTA_MB).
  */
-export async function startSyncServer() {
+export async function startSyncServer({ quotaMb } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'notit-e2e-'));
   const env = { ...process.env, DATA_DIR: join(tmp, 'data'), WEB_DIR: join(tmp, 'web'), NEW_ACCOUNTS_PER_DAY: '100' };
+  if (quotaMb !== undefined) env.QUOTA_MB = String(quotaMb);
   mkdirSync(env.WEB_DIR, { recursive: true });
   writeFileSync(join(env.WEB_DIR, 'index.html'), '<!doctype html>');
   const port = await freePort();
@@ -58,6 +59,9 @@ export async function startSyncServer() {
     },
   };
 }
+
+/** Where to save screenshots for review (SHOTS_DIR), or '' when none are wanted. */
+export const shotsDir = () => process.env.SHOTS_DIR ?? '';
 
 /** SHA-256 (hex) of base64 data. */
 export const sha256OfBase64 = (b64) => createHash('sha256').update(Buffer.from(b64, 'base64')).digest('hex');

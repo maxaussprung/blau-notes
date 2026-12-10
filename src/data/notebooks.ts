@@ -10,7 +10,7 @@
  * named after its id (`notit-nb-<id>`, storageNames()). Image files stay in one shared store for all notebooks:
  * they are named by their content (src/data/imageRefs.ts), so sharing them can't mix anything up.
  */
-import type { Store } from 'tinybase';
+import type { MergeableContent, Store } from 'tinybase';
 import { newId } from '@/lib/id';
 import { deviceStore } from './local';
 
@@ -95,11 +95,28 @@ export function checkName(input: string, exceptId = ''): { name: string } | { er
   return { name };
 }
 
-/** Adds a notebook at the end of the list. Its storage is created when it is first opened. */
-export function addNotebook(input: string, now = Date.now()): { id: string } | { error: string } {
+/**
+ * `name`, or – when another notebook (not `exceptId`) has it already – the first free "name (2)", "name (3)", …
+ * (shortened to fit). For names that come from elsewhere (sync), not typed ones: those are refused instead.
+ */
+export function uniqueNotebookName(input: string, exceptId = ''): string {
+  const base = [...(input.trim().replace(/\s+/g, ' ') || 'Notebook')].slice(0, MAX_NAME_LENGTH).join('');
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? '' : ` (${n})`;
+    const name = [...base].slice(0, MAX_NAME_LENGTH - suffix.length).join('').trimEnd() + suffix;
+    if (!('error' in checkName(name, exceptId))) return name;
+  }
+}
+
+/**
+ * Adds a notebook at the end of the list. Its storage is created when it is first opened (or written beforehand,
+ * for a notebook that comes from sync – then with the `id` it has there).
+ */
+export function addNotebook(input: string, now = Date.now(), withId?: string): { id: string } | { error: string } {
   const checked = checkName(input);
   if ('error' in checked) return checked;
-  const id = newId();
+  if (withId && hasNotebook(withId)) return { error: 'That notebook is already on this device.' };
+  const id = withId || newId();
   const order = Math.max(0, ...listNotebooks().map((n) => n.order)) + 1;
   deviceStore.setRow(NOTEBOOKS, id, { name: checked.name, createdAt: now, order });
   return { id };
@@ -174,10 +191,15 @@ export type NotebookStorage = {
   read: (id: string) => Promise<NotebookTables | null>;
   /** Deletes a notebook's databases for good. */
   remove: (id: string) => Promise<void>;
+  /** Saves notes as a notebook's (not the one open here) – a notebook that came from sync, before it is opened. */
+  write: (id: string, content: MergeableContent) => Promise<void>;
 };
 
 let storage: NotebookStorage = {
   read: async () => null,
+  write: async () => {
+    throw new Error('Notebook storage is not ready.');
+  },
   remove: async () => {
     throw new Error('Notebook storage is not ready.');
   },

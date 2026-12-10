@@ -121,7 +121,7 @@ untouched until you delete them yourself.
 The first start of Notit is **empty** (the welcome space only): it can't see what the old version saved. To get the
 notes back, either
 
-- **Sync:** Settings → Sync → enter the server, user name and key again → the notes come from the server, or
+- **Sync:** Settings → Sync → I have a sync key, then New notebook… → From sync → the notes come from the server, or
 - **Backup:** Settings → Backups → import a backup (`blau-notes-auto-….zip` from the backup folder, or one exported
   before the update) with **Replace everything**.
 

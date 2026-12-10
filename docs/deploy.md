@@ -120,13 +120,13 @@ The server has no list of people to manage; it only knows account ids (hashes) a
 
 ## Connect a device
 
-Until the app has its own sync screens: **Settings → Sync** → server `notes.example.com`, any user name (no longer
-used), the 24 words in the key field → **Connect**. On the web app served by your server, the server field is
-pre-filled.
+**Settings → Sync → Turn on sync** → **My own server…** with `notes.example.com` (on the web app served by your
+server it is filled in) → **Create sync key** on the first device (save the 24 words), **I have a sync key** on
+every other one. Then choose which notebooks sync: **Sync this notebook** in Settings or in the notebook menu; on
+another device, **New notebook… → From sync** downloads them.
 
-- A device whose notes are still the untouched welcome page adopts the account's notes.
-- A device with its own notes **merges** them into the account (nothing is lost).
-- **Disconnect** keeps the notes on that device.
+- A notebook that syncs **merges** what each device has (nothing is lost).
+- **Turn off sync on this device** keeps every notebook on that device.
 
 ## Updating manually
 

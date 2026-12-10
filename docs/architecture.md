@@ -56,7 +56,8 @@
   the last backup, "backup due", the dismissed web hint. It is loaded first (`startDevicePersistence()`), then the
   notebook. The first start with notebooks makes the existing notes "My notes" (`ensureRegistry()`) and copies the
   device values that used to live in `notit-local` over once (`adoptDeviceValues()`; values the device already has
-  win). `localStore` stays per notebook: sync settings, `pristine` / `seedSpaceId`, `lastVersion`, the pre-update copy.
+  win). `localStore` stays per notebook: `pristine` / `seedSpaceId`, `lastVersion`, the pre-update copy. The sync
+  account and which notebooks sync are the device's (see Sync).
   Several windows share `deviceStore`, so it is a MergeableStore and each window merges what the others saved
   (once a second and right before each of its own saves) – TinyBase's own loading would replace the store, and a
   window saving just before it saw another's new notebook would drop it.
@@ -108,16 +109,32 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   segments or a snapshot holding them. One long-poll per account (`GET /v1/live`) tells every open notebook when its
   head moves, so changes show on other open devices within a second or two; failures are retried quietly, waiting
   longer each time. The cursor isn't kept: each session starts from the latest snapshot.
-- `src/data/sync.ts` – the app's side until notebooks get their own sync screens: the open notebook's saved settings (`src/data/local.ts`; server, and the
-  sync key in the "access key" field; the user name is ignored) sync the one store as the account's first notebook,
-  making the account and notebook when there are none. Status: connecting → syncing → synced, offline ("Can't reach
-  … – retrying"), refused (unknown key), error (invalid address or key, full, closed server).
+- **The app's side** (`src/data/syncSettings.ts`, `src/data/sync.ts`): one account per device – `deviceStore`
+  values `syncServer` / `syncKey` – and per notebook the cells `sync` (on/off), `syncId` (its server id: the local
+  id when that is 32 hex, as for a notebook from sync, else a new one, kept when sync is turned off and on again) and
+  `syncName` (the server's name as last seen or set). `turnOnSync(server, words, create)` connects before anything
+  is saved (a key the server doesn't know: "This sync key isn't known on this server…"); `turnOffSync()` forgets
+  the account and every notebook's sync cells; `deleteEverything()`, `syncUsage()`; `setNotebookSync(id, on)`
+  (`createRemoteNotebook(name, syncId)` – a PUT, so turning on again is safe); `renameOnServer()`,
+  `deleteOnServer()`; `notebooksToDownload()` / `downloadNotebook()` – syncs the remote notebook into a temporary
+  store until its first pull is merged (`onProgress` from the cursor and head of each page), writes it into the new
+  notebook's storage (`writeNotebookContent()`, persist*.ts), then adds it to the list (same id unless taken; a
+  taken name gets a number). Each window keeps one account connection; `startSync()` (app/_layout.tsx) follows the
+  device store and syncs the open notebook when sync is on and the notebook syncs. `reconcileRemote()` runs on
+  start and on every `onNotebooksChanged()`: renamed on the server → renamed here; gone from the server → local
+  only. Status in `statusStore` (`status`, `detail`, `kind`): connecting → syncing → synced, offline, refused, error
+  (`kind` e.g. `full`); the switcher maps it to a state (`notebookState()`); a synced notebook not open in this
+  window is "waiting". The official server's address is `OFFICIAL_SYNC_SERVER` (`src/config`,
+  `EXPO_PUBLIC_SYNC_SERVER` at build time). UI: `src/ui/SyncSection.tsx` (Settings), `src/ui/SyncKeyCard.tsx`
+  (words + QR code via `qr`, MIT), `src/ui/NewNotebookDialog.tsx`, `src/ui/SyncStatus.tsx`, the switcher.
 - `server/` – the sync server (Node's own `http` and `sqlite`, no packages): `app.mjs` (the protocol, described at
   its top), `index.mjs` (env, start). One SQLite file `DATA_DIR/sync.db`; 1 GB per sync key (`QUOTA_MB`), counting
   segments and images; new sync keys rate-limited per IP and day (`NEW_ACCOUNTS_PER_DAY`, 0 = closed). It also
   serves the web build. Deploy and security notes: [deploy.md](deploy.md); details: [server/README.md](../server/README.md).
 - Checks: `npm run test:e2ee` (key, vectors, encryption, two devices converging online / offline / across a
-  compaction, images, against the real server in-process), `npm run test:sync` (the app's wiring),
+  compaction, images, against the real server in-process), `npm run test:sync` (the device's account and notebooks,
+  turning on/off, From sync, renames and deletions both ways, full server, deleting everything – against the real
+  server in-process), `e2e/sync.spec.ts` (the screens on two browser contexts, phone and desktop width),
   `npm run test:server` (the endpoints, quota, rate limit, compaction safety).
 - First run (`src/data/firstRun.ts`, `npm run test:firstrun`): a new device seeds a welcome space and is `pristine`
   (device-local) until its first **local** edit – told apart from merged-in changes by the HLC stamp, like undo;

@@ -4,10 +4,10 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Provider, useValue } from 'tinybase/ui-react';
+import { Provider } from 'tinybase/ui-react';
 import { seedFirstRun, watchFirstEdit } from '@/data/firstRun';
 import { addSubpage, ensureSpaceColors, isPageAlive, primarySpaceId, repairTree } from '@/data/model';
-import { readNotebookTables, removeNotebookStorage, saveNow, startDevicePersistence, startPersistence } from '@/data/persist';
+import { readNotebookTables, removeNotebookStorage, saveNow, startDevicePersistence, startPersistence, writeNotebookContent } from '@/data/persist';
 import { indexes, store } from '@/data/store';
 import { DEVICE, deviceStore, LOCAL, localStore, STATUS, statusStore } from '@/data/local';
 import { setNotebookApp, watchOpenNotebookRemoved } from '@/data/notebookActions';
@@ -15,7 +15,7 @@ import {
   adoptDeviceValues, chooseNotebook, currentNotebookName, FIRST_NOTEBOOK_ID, lastOpenedNotebook, NOTEBOOKS, rememberOpened,
   setCurrentNotebook, setNotebookStorage,
 } from '@/data/notebooks';
-import { getSyncConfig, startSync } from '@/data/sync';
+import * as sync from '@/data/sync';
 import * as backup from '@/data/backup';
 import { hasNativeMenu, installCursorStyles, installDesktopFeel, onMenuAction } from '@/lib/desktop';
 import { globalKeyAction } from '@/lib/globalKeys';
@@ -37,7 +37,7 @@ import { useTheme, WIDE } from '@/ui/theme';
 const { runDailyBackup, startPreUpdateBackup } = backup;
 
 // Development builds only: handles for manual testing from the browser console.
-if (__DEV__) (globalThis as any).__notesDev = { backup, store, localStore, deviceStore };
+if (__DEV__) (globalThis as any).__notesDev = { backup, store, localStore, deviceStore, sync };
 
 installCursorStyles();
 installDesktopFeel();
@@ -66,7 +66,7 @@ async function openNotebook() {
   setCurrentNotebook(id);
   setWindowNotebook(id);
   rememberOpened(id);
-  setNotebookStorage({ read: readNotebookTables, remove: removeNotebookStorage });
+  setNotebookStorage({ read: readNotebookTables, remove: removeNotebookStorage, write: writeNotebookContent });
   setNotebookApp({ saveDevice: d.flush });
   const p = await startPersistence(id);
   // The first start with notebooks: the device settings kept with "My notes" until now become the device's.
@@ -238,16 +238,9 @@ function useDailyBackups(ready: boolean) {
   }, [ready]);
 }
 
-/** Starts/stops sync whenever the sync settings change. */
+/** Syncs the open notebook while sync is on and the notebook syncs (src/data/sync.ts follows the settings). */
 function SyncManager() {
-  const server = useValue('syncServer', LOCAL);
-  const user = useValue('syncUser', LOCAL);
-  const key = useValue('syncKey', LOCAL);
-  useEffect(() => {
-    const config = getSyncConfig();
-    if (!config) return;
-    return startSync(config);
-  }, [server, user, key]);
+  useEffect(() => sync.startSync(), []);
   return null;
 }
 

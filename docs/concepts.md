@@ -5,16 +5,16 @@ How Notit is organised and what each feature does. Keys are listed in full in [s
 ## Notebooks
 
 - **Notebook** – a whole set of spaces: what the app held before there were notebooks. A device can have several
-  (e.g. personal and work); each keeps its own spaces, pages, Trash, primary space and sync settings. Nothing is
+  (e.g. personal and work); each keeps its own spaces, pages, Trash and primary space, and syncs or not. Nothing is
   shared between them, and a link only points into the notebook it is in.
 - **Switcher** – at the top of the sidebar, above the spaces: the open notebook's name. It opens a dropdown that
   hangs from it (over the sidebar, nothing below moves) listing the notebooks of this device, the open one ticked,
-  each with Rename and Delete – and on the desktop app "Open in new window" – plus "New notebook…". Esc or a
-  press outside closes it.
+  each with Rename and Delete – on the desktop app "Open in new window", while sync is on "Sync this notebook" – plus
+  "New notebook…". Esc or a press outside closes it.
 - **Switching** – picking another notebook loads the app again in it, in the same window or tab; a reload stays
   in it, and the next start opens the one opened last on this device.
-- **New notebook…** asks for a name (needed, at most 60 characters, not one that's already taken) and opens it with
-  one empty space named after it – no welcome tour.
+- **New notebook…** offers **Empty notebook** – a name (needed, at most 60 characters, not one that's already taken),
+  then it opens with one empty space named after it, no welcome tour – and **From sync** (see Sync).
 - **Desktop app: a window per notebook** – "Open in new window" opens the notebook in its own window titled with its
   name (or brings that window to the front). Every window has its own notes in memory, undo and saving; the menu acts
   on the window in front.
@@ -26,11 +26,44 @@ How Notit is organised and what each feature does. Keys are listed in full in [s
   phone. The first notebook, "My notes", is the storage the app always had (nothing moved); every other notebook has
   its own databases (`notit-nb-<id>`). Settings → Danger zone → "Where your notes are stored" shows the open
   notebook's location (desktop: the app's data folder with "Show in Finder / Explorer"), only for developers.
-- **Per notebook:** notes, sync settings, the primary space, the sidebar's tree, the copy kept before an update.
-  **Per device:** the list of notebooks, the theme, the sidebar width, backup on/off and the backup folder.
+- **Per notebook:** notes, whether it syncs, the primary space, the sidebar's tree, the copy kept before an update.
+  **Per device:** the list of notebooks, the sync key and server, the theme, the sidebar width, backup on/off and the
+  backup folder.
 - **Web app warning** – the web app (not the desktop or phone app) says calmly in Settings, and once in the sidebar
   until dismissed: "Your notes are only stored in this browser. Clearing browser data – or, in Safari, not opening
   Notit for 7 days – deletes them. Turn on sync or make backups."
+
+## Sync
+
+Optional: the app works fully without it. Everything is encrypted on the device before it leaves; the server can't
+read notes, notebook names or pictures.
+
+- **Sync key** – 24 words, the only thing a device needs: no account, email or password. One per device, in
+  **Settings → Sync → Turn on sync**: first the server – "Official Notit server (1 GB free)" or "My own server…"
+  with its address – then **Create sync key** (on the first device: the 24 words, numbered, with Copy and a QR
+  code; "Save these 24 words. They are the only way to your synced notes on a new device – nobody can reset them.";
+  Continue only after ticking "I saved my sync key") or **I have a sync key** (the words from another device; any
+  case, spaces, line breaks or numbering, the first four letters of each word are enough; a wrong word or count is
+  said under the field). Scanning the QR code on a phone comes with the phone app (parked).
+- **When on**, Settings shows the server, the space used ("312 MB of 1 GB used"), **Sync this notebook** for the open
+  notebook, **Show sync key** (after a question – whoever sees the words can read the notes), **Turn off sync on
+  this device** (every notebook stays here; the server and other devices keep their copy) and **Delete everything
+  on the server** (every synced notebook and image of the key, for good, after typing "delete"; the notes on the
+  devices stay, sync turns off here).
+- **Per notebook** – a notebook syncs only when **Sync this notebook** is on (Settings, or the cloud button of its
+  row in the notebook menu); the others stay on this device and aren't on the server. Turning it on puts the
+  notebook on the server; off again, this device stops syncing it (the server's copy stays for the other devices).
+  A notebook syncs while it is open in a window.
+- **From sync** – **New notebook… → From sync** lists the key's notebooks that aren't on this device; picking one
+  downloads it ("Downloading “Work”… 40 %") and opens it, syncing from then on. A name the device already uses gets
+  a number ("My notes (2)"). With sync off, it says in one line how to turn it on.
+- **Rename / delete a synced notebook** – renaming asks whether to rename it on the server too ("Everywhere": the
+  other devices take the new name) or only here; deleting asks "Only on this device" or "Everywhere" (also from the
+  server; other devices keep their copy, which stops syncing). The backup before deleting is made either way.
+- **State** – the switcher shows the open notebook's state next to its name, and each row's cloud button the
+  notebook's: synced, syncing, offline (syncs when back online), full or not syncing – a notebook open in another
+  window shows "Syncs when open". When storage is full or something fails, the plain message shows under the
+  switcher (e.g. "Your 1 GB on this sync server is full. …").
 
 ## Spaces and pages
 
