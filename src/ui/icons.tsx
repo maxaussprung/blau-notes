@@ -148,6 +148,18 @@ export function useIconScale(max = Infinity, min = 0): number {
   return Platform.OS === 'web' ? 1 : Math.max(min, Math.min(fontScale, max));
 }
 
+/** Width of the space badge at the top of the sidebar (before text scaling). */
+export const LEAD_WIDTH = 22;
+
+/**
+ * Holds the leading icon of a top sidebar row (notebook, space, To-dos) in the space badge's width, centred, so
+ * their icons and labels line up.
+ */
+export function LeadSlot({ children }: { children: React.ReactNode }) {
+  const width = Math.round(LEAD_WIDTH * useIconScale());
+  return <View style={{ width, alignItems: 'center' }}>{children}</View>;
+}
+
 /** Draws `node` in a `size`×`size` box, hidden from screen readers and from touches. */
 function Icon({ node, size, color, children }: { node: IconNode; size: number; color: string; children?: React.ReactNode }) {
   return (

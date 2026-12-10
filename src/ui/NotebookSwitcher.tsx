@@ -16,7 +16,7 @@ import { deleteOnServer, renameOnServer, setNotebookSync } from '@/data/sync';
 import { deviceSync, isNotebookSynced, notebookState, notebookSyncId, SYNC_STATE_LABEL } from '@/data/syncSettings';
 import { canOpenWindows, openNotebookWindow } from '@/lib/notebookWindows';
 import { ConfirmDialog, type Confirm } from './ConfirmDialog';
-import { CheckIcon, ChevronIcon, NotebookIcon, PlusIcon, RenameIcon, TrashIcon, useIconScale, WindowIcon } from './icons';
+import { CheckIcon, ChevronIcon, LeadSlot, NotebookIcon, PlusIcon, RenameIcon, TrashIcon, useIconScale, WindowIcon } from './icons';
 import { NewNotebookDialog } from './NewNotebookDialog';
 import { focusLater, IconButton, Row } from './primitives';
 import { PromptDialog } from './PromptDialog';
@@ -156,7 +156,9 @@ export function NotebookSwitcher() {
         onPress={() => setOpen(!open)}
         style={{ paddingVertical: 7 }}
       >
-        <NotebookIcon size={Math.round(16 * k)} color={t.muted} />
+        <LeadSlot>
+          <NotebookIcon size={Math.round(16 * k)} color={t.muted} />
+        </LeadSlot>
         <Text numberOfLines={1} style={{ color: t.text, fontSize: 14, fontWeight: '600', flex: 1 }}>
           {name}
         </Text>

@@ -11,7 +11,7 @@ import { comboText } from '@/lib/shortcuts';
 import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
-import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, PageIcon, PlusIcon, SettingsIcon, StarIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
+import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, LEAD_WIDTH, LeadSlot, PageIcon, PlusIcon, SettingsIcon, StarIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
 import { NotebookSwitcher } from './NotebookSwitcher';
 import { WebStorageHint } from './WebStorageNotice';
 import { useTheme } from './theme';
@@ -345,7 +345,7 @@ function rootPageOf(spaceId: string): string {
 }
 
 /** Rounded square in the space's color with the space's initial. */
-function SpaceBadge({ spaceId, size: base = 22 }: { spaceId: string; size?: number }) {
+function SpaceBadge({ spaceId, size: base = LEAD_WIDTH }: { spaceId: string; size?: number }) {
   const t = useTheme();
   const size = Math.round(base * useIconScale()); // its letter and the title beside it follow the text size
   const color = useSpaceColor(spaceId);
@@ -428,7 +428,9 @@ export function Sidebar() {
 
         <View style={{ marginTop: 4 }}>
           <Row active={path === '/todos'} aria-current={path === '/todos' ? 'page' : undefined} onPress={() => go('/todos', close)}>
-            <TaskIcon size={icon} color={t.muted} />
+            <LeadSlot>
+              <TaskIcon size={icon} color={t.muted} />
+            </LeadSlot>
             <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>To-dos</Text>
             <OpenTaskCount />
           </Row>

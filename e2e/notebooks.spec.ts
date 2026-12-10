@@ -128,6 +128,26 @@ for (const [name, size] of sizes) {
     await expect(page.getByRole('button', { name: 'Rename notebook “My notes”' })).toBeVisible();
   });
 
+  test(`${name}: the notebook, space and To-dos rows line up their icons and labels`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await openWelcomePage(page);
+    await openDrawer(page, name === 'phone');
+    const nav = page.getByRole('navigation', { name: 'Sidebar' });
+    const rows = [
+      [nav.getByRole('button', { name: /^Notebook: / }), 'My notes'],
+      [nav.getByRole('button', { name: /^Space: / }), 'My Space'],
+      [nav.getByRole('button', { name: /^To-dos/ }), 'To-dos'],
+    ] as const;
+    const spots = [];
+    for (const [row, label] of rows) {
+      const icon = await row.locator(':scope > *').first().boundingBox();
+      const text = await row.getByText(label, { exact: true }).boundingBox();
+      spots.push({ iconCentre: Math.round(icon!.x + icon!.width / 2), text: Math.round(text!.x) });
+    }
+    expect(spots[1]).toEqual(spots[0]);
+    expect(spots[2]).toEqual(spots[0]);
+  });
+
   test(`${name}: Settings show where the notes are stored and warn that the browser keeps them`, async ({ page }) => {
     const phone = name === 'phone';
     await page.setViewportSize(size);
