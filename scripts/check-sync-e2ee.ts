@@ -168,7 +168,7 @@ const network = () => {
 };
 const memoryImages = () => {
   const files = new Map<string, Blob>();
-  const local: ImageStore = { has: async (n) => files.has(n), read: async (n) => files.get(n) ?? null, write: async (n, b) => void files.set(n, b), onAdded: () => () => {} };
+  const local: ImageStore = { has: async (n) => files.has(n), read: async (n) => files.get(n) ?? null, write: async (n, b) => void files.set(n, new Blob([b])), onAdded: () => () => {} };
   return { files, local };
 };
 const opts = (extra: Record<string, unknown> = {}) => ({ debounceMs: 10, minRetryMs: 20, maxRetryMs: 200, ...extra });
@@ -251,7 +251,7 @@ try {
   imgA.files.set(picName, new Blob([pic]));
   sa.setRow('blocks', 'img', { type: 'image', image: `img:${picName}`, order: 9 });
   eq('images: A’s picture reaches B', await until(() => imgB.files.has(picName)), true);
-  eq('images: byte-identical, with its type', [Buffer.from(await imgB.files.get(picName)!.arrayBuffer()).equals(Buffer.from(pic)), imgB.files.get(picName)!.type], [true, 'image/png']);
+  eq('images: byte-identical', Buffer.from(await imgB.files.get(picName)!.arrayBuffer()).equals(Buffer.from(pic)), true);
   eq('images: stored encrypted (not the picture, not its name)', [dbBytes().includes(Buffer.from(pic.subarray(100, 200))), dbBytes().includes(Buffer.from(picName.slice(0, 64)))], [false, false]);
   const used = await A.usage();
   eq('usage: counts segments and the image', [used.used > 5000, used.quota, used.notebooks], [true, 2 * 1024 * 1024, 1]);

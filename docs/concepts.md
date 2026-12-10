@@ -48,7 +48,7 @@ read notes, notebook names or pictures.
   code; "Save these 24 words. They are the only way to your synced notes on a new device – nobody can reset them.";
   Continue only after ticking "I saved my sync key") or **I have a sync key** (the words from another device; any
   case, spaces, line breaks or numbering, the first four letters of each word are enough; a wrong word or count is
-  said under the field). Scanning the QR code on a phone comes with the phone app (parked).
+  said under the field). Scanning a QR code is not built yet; on the phone the key is typed.
 - **When on**, Settings shows the server, the space used ("312 MB of 1 GB used"), the notebook list with a sync
   switch per notebook, **Show sync key** (after a question – whoever sees the words can read the notes), **Turn off sync on
   this device** (every notebook stays here; the server and other devices keep their copy) and **Delete everything

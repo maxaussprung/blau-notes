@@ -3,6 +3,7 @@
  * outside the notes store: one object store `images` of Blobs, keyed by file name (`<sha256>.<ext>`). Files are
  * only ever added – the app never deletes one (see docs/hard-truths.md).
  */
+import { parseImageRef, typeOfExtension } from '@/data/imageRefs';
 import type { ImageStore } from './imageStore';
 
 const DB_NAME = 'notit-images';
@@ -40,7 +41,8 @@ function request<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBReq
 
 const listeners = new Set<(name: string) => void>();
 
-export const imageStore: ImageStore = {
+/** Here a stored file is a Blob (with its type), which can be shown through an object URL (src/lib/imageUrls.ts). */
+export const imageStore: ImageStore & { read(name: string): Promise<Blob | null> } = {
   async has(name) {
     return (await request('readonly', (s) => s.count(name))) > 0;
   },
@@ -48,8 +50,9 @@ export const imageStore: ImageStore = {
     const v = await request<unknown>('readonly', (s) => s.get(name));
     return v instanceof Blob ? v : null;
   },
-  async write(name, blob) {
-    await request('readwrite', (s) => s.put(blob, name));
+  async write(name, bytes) {
+    const type = typeOfExtension(parseImageRef(`img:${name}`)?.ext ?? '');
+    await request('readwrite', (s) => s.put(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }), name));
     for (const l of [...listeners]) l(name);
   },
   onAdded(listener) {

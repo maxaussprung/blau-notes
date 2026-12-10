@@ -1,3 +1,5 @@
+// First: the sync key needs crypto.getRandomValues, which Hermes lacks (src/lib/cryptoPolyfill.ts).
+import '@/lib/cryptoPolyfill';
 import Constants from 'expo-constants';
 import { router, Slot, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';

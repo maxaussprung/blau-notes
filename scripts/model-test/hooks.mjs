@@ -26,15 +26,17 @@ const STUBS = {
   'tinybase/ui-react': stub(`export const useCell = () => undefined;`),
   'expo-constants': stub(`export default { get expoConfig() { return globalThis.__rn?.expoConfig ?? { version: '0.0.0-test' }; } };`),
   'expo-router': stub(`export const router = { push: (p) => (globalThis.__routerPushes ??= []).push(p) };`),
-  'expo-image-picker': stub(`export const launchImageLibraryAsync = (...a) => globalThis.__imagePicker(...a);`),
+  'expo-image-picker': stub(`export const launchImageLibraryAsync = (...a) => globalThis.__imagePicker(...a); export const UIImagePickerPreferredAssetRepresentationMode = { Automatic: 'automatic', Compatible: 'compatible', Current: 'current' };`),
+  // The phone's random numbers (src/lib/cryptoPolyfill.ts): check-native-files.ts answers through globalThis.
+  'expo-crypto': stub(`export const getRandomValues = (a) => globalThis.__expoGetRandomValues(a);`),
   // The page mark (react-native-svg doesn't load in Node).
   '@/ui/icons': stub(`export const PageIcon = () => null;`),
   // Updater: "save before installing" goes to globalThis.__saveNow (persist.web.ts is checked on its own).
   '@/data/persist': stub(`export const saveNow = () => (globalThis.__saveNow ?? (async () => {}))();`),
   // The web persister talks to IndexedDB: a check puts a fake in globalThis (check-persist.ts).
   'tinybase/persisters/persister-indexed-db': stub(`export const createIndexedDbPersister = (...a) => globalThis.__createIndexedDbPersister(...a);`),
-  // The device's image file store (src/lib/imageStore.ts): none, like on iOS/Android, until a check sets one with
-  // globalThis.__setImageStore (check-sync.ts).
+  // The device's image file store (src/lib/imageStore.ts, which needs expo-file-system): none, as if images weren't
+  // synced, until a check sets one with globalThis.__setImageStore (check-sync.ts). check-native-files.ts loads the real one.
   '@/lib/imageStore': stub(`export let imageStore = null; globalThis.__setImageStore = (s) => { imageStore = s; };`),
   // A check can put a real backupIO module (e.g. backupIO.web.ts on a fake IndexedDB) or just some functions in
   // globalThis.__backupIO – looked up on every call, so a check can swap them as it goes (check-data.ts); otherwise

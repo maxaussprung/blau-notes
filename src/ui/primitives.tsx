@@ -297,3 +297,9 @@ export function focusLater(get: () => any) {
   if (Platform.OS !== 'web') return;
   requestAnimationFrame(() => get()?.focus?.());
 }
+
+/**
+ * Spread into the style of a one-line TextInput (15 px text): without a line height iOS draws the placeholder at
+ * the bottom of a padded box instead of in its middle. Web keeps the browser's own.
+ */
+export const inputText = Platform.OS === 'web' ? {} : ({ lineHeight: 20 } as const);

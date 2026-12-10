@@ -14,12 +14,21 @@ true, strike it through and say what replaced it – don't delete it.
   again by trying every address. Parked by Max. *Changes when:* the fix is unparked – hash with a random secret kept
   only in memory and replaced every day.
 
-- **2026-12-06 – The native phone app is parked.** There is no App Store, Play Store, TestFlight or APK build and
+- **2026-12-10 – The phone app is back, iPhone first.** ~~The native phone app is parked~~ (2026-12-06 entry
+  below). The iPhone app is built from this repo and checked in the iOS Simulator; Max installs it on his own
+  iPhone with a free Personal Team, which has to be re-installed every 7 days, until there is a paid Apple
+  membership. Still no App Store, TestFlight or Play Store build, and no build job. *Changes when:* a paid
+  membership (TestFlight / App Store), or Android is taken up.
+
+- ~~**2026-12-06 – The native phone app is parked.**~~ Replaced 2026-12-10 by the entry above. There is no App Store, Play Store, TestFlight or APK build and
   nobody is working on one. Max: "Ignore mobile for now". On a phone the app is the web app served by your own sync
   server. *Changes when:* Max brings the phone version back up. What it would take is known: the app id is
   `com.maxaussprung.notit` (no longer a placeholder), an Apple Developer membership for iPhone, and a build job
   next to the desktop one.
-- **2026-12-06 – Changes are checked in the browser at phone width and desktop width, nowhere else.** Max: "Just
+- ~~**2026-12-06 – Changes are checked in the browser at phone width and desktop width, nowhere else.**~~
+  Replaced 2026-12-10: phone-app changes are also checked in the iOS Simulator; everything else still only in
+  the browser at both widths. The phone app's behaviour has no automatic tests – only its file and image code
+  runs in the node checks (`test:nativefiles`, with expo-file-system stubbed). Max: "Just
   check mobile and desktop layouts for now". No iOS simulator, no Android, no real devices. So "works on phone"
   means "the layout works at 375 px in Chromium", not "works in the native app". *Changes when:* the phone app is
   unparked.
@@ -38,11 +47,12 @@ true, strike it through and say what replaced it – don't delete it.
 
 - **2026-12-07 – Old data is tested on the web storage path only.** `test:olddata` opens notes saved by every
   release as IndexedDB (web and desktop app) and as the sync server's SQLite table; the phone app's expo-sqlite
-  storage is not tested (the phone app is parked). Images are covered as web data URLs, not as phone image files
+  storage is not tested. Images are covered as web data URLs, not as phone image files
   inside a backup.
 - **2026-12-06 – Android has never been run.** Not once, on any device or emulator.
-- **2026-12-06 – iOS has only ever run in the simulator**, never on a real iPhone, and since the entry above it is
-  no longer checked there either. Native-only behaviour (keyboard, long-press drag, the floating menus other than
+- **2026-12-06 – iOS has only ever run in the simulator**, never on a real iPhone ~~, and since the entry above it is
+  no longer checked there either~~ (checked in the simulator again since 2026-12-10; Max's own iPhone is the first
+  real device). Native-only behaviour (keyboard, long-press drag, the floating menus other than
   `/`) may be broken without anyone noticing.
 - **2026-12-06 – The desktop window itself is not part of the automatic tests.** The browser tests run in Chromium;
   the installed app uses the system web view (WebKit on macOS and Linux, WebView2 on Windows). Differences between
@@ -113,9 +123,16 @@ true, strike it through and say what replaced it – don't delete it.
 - **2026-12-07 – ~~Images only sync once the server has been updated.~~** Replaced 2026-12-10: sync itself is now
   the new end-to-end encrypted protocol, so nothing syncs (notes or images) until the server runs it – an app and a
   server must both be on the sync-key version. Backups made on the device that added an image always contain it.
-- **2026-12-07 – Images added on the phone app stay on the phone, and the phone app doesn't show web/desktop images.**
-  The phone app (parked) still stores picked images as its own files and has no store for the new image files, so
-  those show the placeholder there. *Changes when:* the phone app is unparked.
+- **2026-12-10 – iPhone photos stay HEIC, which some devices can't show.** The phone adds a photo as the library's
+  original file, as Max ruled for images; most iPhone photos are HEIC. Safari and the macOS desktop app show it;
+  Chromium-based browsers and the Windows desktop app don't, and show a broken image instead. *Changes when:* Max
+  prefers a JPEG copy for HEIC photos (iOS can hand one over, at the cost of re-encoding).
+- **2026-12-10 – Phone images picked before the image store stay on the phone.** `doc:images/…` files from the
+  old phone app still show there and go into its backups, but they are not synced and other devices show them as
+  missing. Moving them to `img:` files would be a data migration (ask first).
+- ~~**2026-12-07 – Images added on the phone app stay on the phone, and the phone app doesn't show web/desktop
+  images.**~~ Replaced 2026-12-10: the phone keeps `img:` files in its own image store and syncs them like web
+  and desktop (checked in the iOS Simulator against a local sync server).
 
 - **2026-12-07 – Without a backup folder, the copy made before an update lives next to the notes.** On desktop and
   in browsers with no backup folder chosen (and in Chromium after a restart, until the browser gives its OK to the

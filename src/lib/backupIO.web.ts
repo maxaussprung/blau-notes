@@ -5,7 +5,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import type { Backup } from '@/data/backup';
 import { APP_NAME } from '@/config';
-import { imageRef, parseImageRef, referencedImages, typeOfExtension } from '@/data/imageRefs';
+import { imageRef, parseImageRef, referencedImages } from '@/data/imageRefs';
 import { deviceStore } from '@/data/local';
 import { base64ToBytes, bytesToBase64 } from './base64';
 import { imageStore } from './imageStore.web';
@@ -97,7 +97,7 @@ export async function prepareImport(b: Backup): Promise<Backup['tables']> {
       continue; // damaged: the block shows "not on this device yet" (sync may still bring it)
     }
     if ((await sha256Hex(bytes)) !== ref.hash) continue;
-    await imageStore.write(ref.name, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: typeOfExtension(ref.ext) }));
+    await imageStore.write(ref.name, bytes);
   }
   if (!Object.keys(images).some((k) => k.startsWith('images/'))) return b.tables;
   const blocks: Rows = {};

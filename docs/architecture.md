@@ -42,7 +42,7 @@
 
 - A notebook is one MergeableStore's worth of notes (everything above) with its own storage inside the app. A page
   (window, tab) shows exactly one: `store`, `localStore`, the undo history and the persister belong to it.
-  Switching saves and loads the page again (`reloadInto()` in `src/lib/notebookWindows.ts`; native, parked: the
+  Switching saves and loads the page again (`reloadInto()` in `src/lib/notebookWindows.ts`; native: the
   layout resets the stores and loads again in place).
 - `src/data/notebooks.ts` – the list (`notebooks` table of `deviceStore`: `{ name, createdAt, order }`), names
   (checked: needed, ≤ 60 characters, unique ignoring case), which one a window opens (`chooseNotebook()`: the one in
@@ -94,7 +94,7 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   `… name`, `… image <name>`) as associated data, so the server can't move blobs between notebooks or kinds.
   Libraries: `@noble/ciphers`, `@noble/hashes`, `@scure/bip39` (audited, pure JS, MIT; the BIP39 word list is
   MIT too) – the same code in browsers, the Tauri web view and Hermes; random numbers come from
-  `crypto.getRandomValues` (Hermes needs a source for it once the phone app is unparked).
+  `crypto.getRandomValues` (Hermes has none: `src/lib/cryptoPolyfill.ts`, imported first by `app/_layout.tsx`, takes it from `expo-crypto`).
 - **Account → notebooks** (`src/data/syncClient.ts`): `connect(server, key, { create })` opens (or makes) the
   account; `listNotebooks()`, `createRemoteNotebook(name, id?)`, `renameRemoteNotebook()`,
   `deleteRemoteNotebook()`, `usage()`, `deleteAccount()`, `onNotebooksChanged()`, `close()`, and
@@ -163,11 +163,14 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   any block shows it, revoked a moment after the last one lets go. Resizing (drag the right edge) is unchanged.
 - At most 50 MB per image (`MAX_IMAGE_BYTES`); a bigger file isn't added and the editor says so in plain words.
 - Older images keep working unchanged, with no migration: data URLs in the store (web, before this) and
-  `doc:images/…` files (iOS/Android, which still store picked images that way). Pasted web images stay links.
+  `doc:images/…` files (iOS/Android, picked before the phone's image store). Pasted web images stay links.
 - A block whose file isn't on this device (yet) shows a calm placeholder of the image's size, "Image not on this
   device yet", instead of a broken picture; it turns into the picture as soon as the file arrives.
-- iOS/Android have no `img:` store yet (`src/lib/imageStore.ts`): such images show the placeholder there and
-  aren't synced to the phone (the phone app is parked – see [hard-truths.md](hard-truths.md)).
+- iOS/Android keep `img:` files in the folder `notit-images` in the app's Documents (`src/lib/imageStore.ts`, the
+  same interface as the web store: write takes the bytes, read gives the file). A picked image is the photo
+  library's own file (`preferredAssetRepresentationMode: Current`: a PNG stays the same bytes, a HEIC photo stays
+  HEIC), named by the SHA-256 of its bytes. A file is written as `<name>.part` and then renamed, so a half-written
+  file never counts as there. Blocks show the file's `file://` URI.
 - Files are never deleted automatically – not on the device, not on the server, not when the block goes to the
   Trash or is deleted forever. They can accumulate; see [hard-truths.md](hard-truths.md).
 - Sync (`src/data/imageSync.ts`, started by each notebook's sync): after every pull that brought changes, and shortly
@@ -200,7 +203,7 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   (reload, tab closed, phone killing the page). So every edit made in this session is also written synchronously
   to localStorage (`notit-unsaved:<session>`; another notebook: `notit-nb-<id>-unsaved:<session>`) and dropped once
   a finished save includes it. The next start of that notebook merges any journal left behind into the loaded notes (by each cell's stamp, so it never overrides anything newer),
-  saves, and removes it. The native SQLite persister has no journal (phone app parked).
+  saves, and removes it. The native SQLite persister has no journal yet.
 
 - Backup before an update (`startPreUpdateBackup()` in `src/data/backup.ts`, `npm run test:preupdate`): right after
   the notes load – before the welcome space, `repairTree()` and sync – the app compares its version
@@ -264,5 +267,3 @@ notices "survived". The score is the share of mutants that were caught. The run 
 
 - **End-to-end encryption** of note contents before they reach the server.
 - **Desktop**: code signing / notarization (auto-updates are in place – see [desktop.md](desktop.md#updates)).
-- **Images on iOS/Android** as `img:` files too (an image store under the document folder, synced like on web), once
-  the phone app is unparked.

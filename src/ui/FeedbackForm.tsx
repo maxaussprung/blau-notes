@@ -5,7 +5,7 @@ import { attachment, pageIdOf } from '@/lib/appInfo';
 import { ISSUE_KINDS, IssueKind, issueUrl, OPEN_ISSUES_URL } from '@/lib/issues';
 import { openUrl } from '@/lib/openUrl';
 import { CheckBox } from './CheckBox';
-import { Button, radioKeys, spaceKey } from './primitives';
+import { Button, inputText, radioKeys, spaceKey } from './primitives';
 import { mono, useTheme } from './theme';
 
 /**
@@ -69,6 +69,7 @@ export function FeedbackForm({
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 15,
+    ...inputText,
     backgroundColor: t.bg,
   } as const;
 

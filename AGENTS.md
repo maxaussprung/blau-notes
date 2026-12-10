@@ -91,8 +91,9 @@ Refuse or ask, even when an issue requests it:
 
 Scope and reality – what is parked, what is not tested, what we knowingly live with – are kept in
 `docs/hard-truths.md`. Read it before planning or reporting; add an entry in the same commit whenever Max parks or
-narrows something ("ignore X for now"), or when a limit turns out to be real. Currently: the native phone app is
-parked, and changes are verified in the browser at phone width and desktop width only (no simulator, no Android).
+narrows something ("ignore X for now"), or when a limit turns out to be real. Currently: the phone app is back,
+iPhone first – checked in the iOS Simulator and on Max's iPhone; everything else is verified in the browser at
+phone width and desktop width; Android is not tested.
 
 ### Decisions
 
@@ -102,6 +103,7 @@ answered here; if a new request contradicts a line, ask.
 
 - 2026-12-10 – The sync server keeps the day each sync key was last used (no time), so old accounts can be cleaned up by hand later; nothing is deleted automatically; it is the only date the server keeps. (Max, chat)
 - 2026-12-10 – Notebook actions live in Settings under the sync account (rename, delete, open in window, sync per notebook, download from server); the notebook switcher only switches, makes new notebooks and links to Settings ("Manage notebooks…"). A notebook syncs on all devices or none: switching its sync off (after a confirmation) removes it from the sync server; every device keeps its copy as Only on this device. (Max, chat)
+- 2026-12-10 – the phone app is un-parked, iPhone first; until there's a paid Apple membership it's installed with a free Personal Team (re-install every 7 days). (Max, chat)
 - 2026-12-10 – The app is called Notit (Note + tit, the blue tit); every name and identifier is notit, no Simple Notes / Blau Notes left, without data migration: after the update the app starts empty and notes come back via sync or Import backup. Phone app id com.maxaussprung.notit. (Max, chat)
 - 2026-12-07 – Images keep their original quality: new images are stored as the original file outside the notes data and synced as separate files through the sync server; existing images stay as they are. Resizing on the page is unchanged. (Max, chat)
 - 2026-12-07 – `@`, `[[` and ⌘K link only existing pages (no "New page" row; Move to… keeps "New sub-page here"). Page rows in pickers show their path and icon in the space's colour. (Max, chat)

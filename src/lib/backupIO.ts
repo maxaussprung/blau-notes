@@ -3,6 +3,10 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import type { Backup } from '@/data/backup';
+import { imageRef, parseImageRef, referencedImages } from '@/data/imageRefs';
+import { base64ToBytes } from './base64';
+import { imageFile, imageStore } from './imageStore';
+import { sha256Hex } from './sha256';
 
 type Rows = Record<string, Record<string, string | number | boolean>>;
 type Result = { ok: true; location: string } | { ok: false; reason: string };
@@ -15,9 +19,17 @@ function backupDir() {
   return dir;
 }
 
-/** Embed every image file referenced as "doc:images/…" so the backup is self-contained. */
+/**
+ * Embeds the image files the notes refer to, so the backup is self-contained: `img:` files (keyed by reference,
+ * the original bytes, as on web and desktop) and older "doc:images/…" files (keyed by path). Files not on this
+ * device (not synced here yet) can't be included.
+ */
 export async function collectImages(blocks: Rows): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
+  for (const name of referencedImages(blocks)) {
+    const f = imageFile(name);
+    if (f.exists) out[imageRef(name)] = await f.base64();
+  }
   for (const row of Object.values(blocks)) {
     const src = String(row.image ?? '');
     if (!src.startsWith('doc:')) continue;
@@ -28,8 +40,22 @@ export async function collectImages(blocks: Rows): Promise<Record<string, string
   return out;
 }
 
-/** Restore embedded image files; references stay "doc:images/…". */
+/**
+ * Restores embedded image files: `img:` files into the image storage (only when their bytes match their name; files
+ * already here are kept), older "doc:images/…" files into Documents/images, where their references point.
+ */
 export async function prepareImport(b: Backup): Promise<Backup['tables']> {
+  for (const [key, data] of Object.entries(b.images ?? {})) {
+    const ref = parseImageRef(key);
+    if (!ref || (await imageStore.has(ref.name))) continue;
+    let bytes: Uint8Array;
+    try {
+      bytes = base64ToBytes(data);
+    } catch {
+      continue; // damaged: the block shows "not on this device yet" (sync may still bring it)
+    }
+    if ((await sha256Hex(bytes)) === ref.hash) await imageStore.write(ref.name, bytes);
+  }
   for (const [rel, data] of Object.entries(b.images ?? {})) {
     if (!/^images\/[\w.-]+$/.test(rel)) continue; // never write outside the images folder
     const dir = new Directory(Paths.document, 'images');

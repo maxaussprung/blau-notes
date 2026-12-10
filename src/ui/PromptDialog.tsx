@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Modal, Text, TextInput, View } from 'react-native';
-import { Button, DialogFrame } from './primitives';
+import { Button, DialogFrame, inputText } from './primitives';
 import { useTheme } from './theme';
 
 /**
@@ -87,6 +87,7 @@ export function PromptDialog({
             paddingHorizontal: 12,
             paddingVertical: 10,
             fontSize: 15,
+            ...inputText,
             backgroundColor: t.bg,
           }}
         />
