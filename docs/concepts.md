@@ -65,15 +65,26 @@ read notes, notebook names or pictures.
   **Download** (progress shown; it stays in Settings, ready to open) and **Delete from the server** (asked first;
   other devices keep their copy, which stops syncing).
 - **From sync** – also **New notebook… → From sync** lists the key's notebooks that aren't on this device; picking one
-  downloads it ("Downloading “Work”… 40 %") and opens it, syncing from then on. A name the device already uses gets
-  a number ("My notes (2)"). With sync off, it says in one line how to turn it on.
+  downloads it ("Downloading “Work”… 40 %") and opens it, syncing from then on. A name a notebook here that doesn't
+  sync already uses gets the next free number, on this device only ("Work 2"); it goes back to the server's name
+  once that is free here. With sync off, it says in one line how to turn it on.
+- **Names are unique in the sync account** – compared without outer spaces and in any case; no merging of
+  notebooks. Turning sync on for a notebook whose name the account has already gives it the next free name, here
+  and on all devices ("My notes" → "My notes 2"), and says so under the list: "“My notes” is called “My notes 2” now
+  – that name was already taken in your sync account." Renaming a synced notebook to a name another notebook of the
+  account has (synced or only on the server) is refused in the dialog: "There’s already a notebook called “X”."
+  Notebooks that don't sync follow the same rule against the other notebooks of the device (it always did). When
+  the account has a name twice anyway (two devices turned sync on at once), every device that sees it renames the
+  later ones the same way – the first made keeps its name, the later get the next free one – so all agree at once.
+  A synced notebook's name here is the server's name.
 - **Each button does one thing** – the switch is the server (on: on the server, syncing on all devices; off: removed
   from the server, every device keeps its copy); the trash is this device. Deleting a notebook deletes only the copy
   here, after one plain question and a backup (never the last notebook). A synced one stays on the server and on the
   other devices – the question says so – and shows here as "Not on this device", with Download and Delete from the
   server. On such a row the server is the only place it is left, so its trash deletes it from the server.
-- **Rename a synced notebook** – renames it on all devices, without a question. When the server can't be reached,
-  the new name stays here and goes to the server when sync next connects; no error shows for that.
+- **Rename a synced notebook** – renames it on all devices, without a question (a name the account has is refused,
+  see above). When the server can't be reached, the new name stays here and goes to the server when sync next
+  connects; no error shows for that (a clash found then is fixed like any other).
 - **State** – the switcher shows the open notebook's state next to its name and a small cloud on each notebook that
   syncs; when storage is full or something fails, the plain message shows under the switcher too.
 

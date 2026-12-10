@@ -16,7 +16,7 @@
 import { OFFICIAL_SYNC_SERVER } from '@/config';
 import { newNotebookId } from '@/lib/syncKey';
 import { deviceStore } from './local';
-import { addNotebook, hasNotebook, listNotebooks, NOTEBOOKS, uniqueNotebookName } from './notebooks';
+import { addNotebook, checkName, hasNotebook, listNotebooks, nameKey, nextFreeName, notebookName, NOTEBOOKS, uniqueNotebookName } from './notebooks';
 import { normalizeServer } from './syncClient';
 
 export type DeviceSync = { server: string; key: string };
@@ -121,10 +121,62 @@ export function notOnDevice(remote: Remote[]): { id: string; name: string }[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// ---------- names in the sync account ----------
+//
+// Notebook names are unique within a sync account (compared tidied and in any case, nameKey). The server can't
+// enforce that – it only sees encrypted names – so the devices do, from the decrypted list:
+// - turning sync on for a notebook whose name the account has already: it goes up as the next free name
+//   ("My notes 2", accountFreeName);
+// - renaming a synced notebook to a name the account has: refused (accountNameTaken);
+// - duplicates that got there anyway (two devices turning sync on at once, older versions): every device that sees
+//   them renames the later ones (dedupeAccountNames). The rule reads nothing but the server's list – in the order
+//   the notebooks were made – so every device picks the same names, sends the same renames, and once they are in,
+//   the list has nothing left to fix: no back and forth.
+
+/** Whether the account (`remote`, without the notebook `exceptSyncId`) has a notebook called `name`. */
+export function accountNameTaken(remote: Remote[], name: string, exceptSyncId = ''): string | null {
+  const r = remote.find((n) => n.id !== exceptSyncId && n.name !== null && nameKey(n.name) === nameKey(name));
+  return r?.name ?? null;
+}
+
 /**
- * Brings the account's notebook list into this device's: a synced notebook renamed on the server (by another
- * device) takes the new name – unless it was renamed here and that name hasn't gone up yet (it is newer); one
- * deleted from the server is local only from now on (its notes stay here). Returns what changed, for checks.
+ * The name notebook `id` goes up as when it starts syncing: its own, or the next free one ("My notes 2") when the
+ * account has that name already. Free here too, as it is renamed here with it.
+ */
+export function accountFreeName(id: string, remote: Remote[]): string {
+  return nextFreeName(notebookName(id), (name) => accountNameTaken(remote, name) !== null || 'error' in checkName(name, id));
+}
+
+/**
+ * The renames that make the account's names unique: going through `remote` in the server's order (the order the
+ * notebooks were made), the first notebook with a name keeps it; every later one with the same name gets the next
+ * name no notebook in the list has ("My notes 2", "My notes 3", …). Unreadable names are left alone. Nothing to do
+ * when the names are unique already.
+ */
+export function dedupeAccountNames(remote: Remote[]): { id: string; name: string }[] {
+  const used = new Set(remote.flatMap((r) => (r.name === null ? [] : [nameKey(r.name)])));
+  const kept = new Set<string>();
+  const renames: { id: string; name: string }[] = [];
+  for (const r of remote) {
+    if (r.name === null) continue;
+    if (!kept.has(nameKey(r.name))) {
+      kept.add(nameKey(r.name));
+      continue;
+    }
+    const name = nextFreeName(r.name, (n) => used.has(nameKey(n)));
+    used.add(nameKey(name));
+    kept.add(nameKey(name));
+    renames.push({ id: r.id, name });
+  }
+  return renames;
+}
+
+/**
+ * Brings the account's notebook list into this device's: a synced notebook here has the server's name – renamed
+ * on the server (by another device, or to fix a clash) it takes the new name – unless it was renamed here and that
+ * name hasn't gone up yet (it is newer). Only when a notebook here that doesn't sync has that name already does it
+ * get the next free one, here only ("Work 2"), and it goes back to the server's name once that is free. One deleted
+ * from the server is local only from now on (its notes stay here). Returns what changed, for checks.
  */
 export function reconcileRemote(remote: Remote[]): { renamed: string[]; gone: string[] } {
   const byId = new Map(remote.map((r) => [r.id, r]));
@@ -140,11 +192,11 @@ export function reconcileRemote(remote: Remote[]): { renamed: string[]; gone: st
         gone.push(nb.id);
         continue;
       }
-      const seen = String(deviceStore.getCell(NOTEBOOKS, nb.id, 'syncName') ?? '');
-      if (r.name === null || r.name === seen || deviceStore.getCell(NOTEBOOKS, nb.id, 'syncRename') === true) continue;
-      markRemoteName(nb.id, r.name);
-      if (r.name !== nb.name) {
-        deviceStore.setCell(NOTEBOOKS, nb.id, 'name', uniqueNotebookName(r.name, nb.id));
+      if (r.name === null || deviceStore.getCell(NOTEBOOKS, nb.id, 'syncRename') === true) continue;
+      if (deviceStore.getCell(NOTEBOOKS, nb.id, 'syncName') !== r.name) markRemoteName(nb.id, r.name);
+      const name = uniqueNotebookName(r.name, nb.id);
+      if (name !== nb.name) {
+        deviceStore.setCell(NOTEBOOKS, nb.id, 'name', name);
         renamed.push(nb.id);
       }
     }
@@ -155,7 +207,7 @@ export function reconcileRemote(remote: Remote[]): { renamed: string[]; gone: st
 /**
  * Adds the account's notebook `remote` to this device's list as `localId`, syncing (its notes are written into its
  * storage before, see downloadNotebook in src/data/sync.ts). The local id is the server id unless a notebook here
- * has that one already. A name this device already has gets a number ("Work (2)").
+ * has that one already. A name a notebook here already has gets a number, here only ("Work 2").
  */
 export function addFromSync(remote: { id: string; name: string }, localId = remote.id, now = Date.now()): string {
   const res = addNotebook(uniqueNotebookName(remote.name), now, localId);

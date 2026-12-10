@@ -18,8 +18,8 @@ import { ActivityIndicator, Platform, Text, View } from 'react-native';
 import { useTable, useValue } from 'tinybase/ui-react';
 import { DEVICE, STATUS } from '@/data/local';
 import { deleteNotebook, deleteQuestion, notebookPageCount } from '@/data/notebookActions';
-import { currentNotebookId, listNotebooks, notebookName, NOTEBOOKS, renameNotebook, type Notebook } from '@/data/notebooks';
-import { deleteOnServer, downloadNotebook, notebooksToDownload, renameOnServer, setNotebookSync } from '@/data/sync';
+import { currentNotebookId, listNotebooks, notebookName, NOTEBOOKS, type Notebook } from '@/data/notebooks';
+import { deleteOnServer, downloadNotebook, notebooksToDownload, renameEverywhere, setNotebookSync } from '@/data/sync';
 import { deviceSync, isNotebookSynced, notebookState, SYNC_STATE_LABEL } from '@/data/syncSettings';
 import { canOpenWindows, openNotebookWindow } from '@/lib/notebookWindows';
 import { ConfirmDialog, type Confirm } from './ConfirmDialog';
@@ -147,25 +147,24 @@ export function NotebookList() {
   };
 
   /**
-   * Rename: a synced notebook is renamed on all devices – the new name goes to the server now, or when sync next
-   * connects if the server can't be reached (no error for that).
+   * Rename: a synced notebook is renamed on all devices, so a name another notebook of the sync account has is
+   * refused (the dialog stays open and says so). The new name goes to the server now, or when sync next connects if
+   * the server can't be reached (no error for that).
    */
-  const rename = async (nb: Notebook, value: string) => {
-    const p = renameNotebook(nb.id, value);
-    if (p) return p;
-    if (isNotebookSynced(nb.id) && notebookName(nb.id) !== nb.name) {
-      void renameOnServer(nb.id).then((e) => e && setMessage({ text: e, error: true }));
-    }
-    return null;
-  };
+  const rename = (nb: Notebook, value: string) => renameEverywhere(nb.id, value, (e) => setMessage({ text: e, error: true }));
 
+  /** The sync switch. On: a name the sync account has already goes up as the next free one – said so here. */
   const setSync = (nb: Notebook, on: boolean) => {
     if (switching) return;
     setMessage(null);
     setSwitching(nb.id);
     void setNotebookSync(nb.id, on).then((p) => {
       setSwitching('');
+      const now = notebookName(nb.id);
       if (p) setMessage({ text: p, error: true });
+      else if (on && now && now !== nb.name) {
+        setMessage({ text: `“${nb.name}” is called “${now}” now – that name was already taken in your sync account.` });
+      }
       askAgain();
     });
   };

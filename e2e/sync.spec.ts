@@ -102,6 +102,15 @@ async function createKey(page: Page, url: string, name = ''): Promise<string[]> 
   return words;
 }
 
+/** Settings: turns sync on with the key `words` made on another device. */
+async function enterKey(page: Page, url: string, words: string[]) {
+  await chooseOwnServer(page, url);
+  await page.getByRole('button', { name: 'I have a sync key' }).click();
+  await page.getByRole('textbox', { name: 'Sync key' }).fill(words.join(' '));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('Sync is on for this device.')).toBeVisible();
+}
+
 for (const [name, size] of sizes) {
   const phone = name === 'phone';
 
@@ -204,9 +213,9 @@ for (const [name, size] of sizes) {
       await remote.getByRole('button', { name: 'Download “My notes”' }).click();
       await expect(remote.getByText(/^Downloading… \d+ %$/)).toBeVisible();
       await shot(p2, `09-downloading-${name}`);
-      await expect(p2.getByText('“My notes (2)” is on this device now.')).toBeVisible({ timeout: 20_000 });
+      await expect(p2.getByText('“My notes 2” is on this device now.')).toBeVisible({ timeout: 20_000 });
       await p2.unroute('**/v1/notebooks/*/segments*');
-      await expect(list(p2).getByRole('group', { name: 'My notes (2)', exact: true })).toContainText('Syncs when open');
+      await expect(list(p2).getByRole('group', { name: 'My notes 2', exact: true })).toContainText('Syncs when open');
       await expect(list(p2).getByRole('group', { name: /not on this device$/ })).toHaveCount(0);
 
       // Rename this device's own "My notes" in the list, then sync it: the first device sees it on the server.
@@ -215,15 +224,17 @@ for (const [name, size] of sizes) {
       await p2.getByRole('dialog', { name: 'Rename notebook' }).getByRole('button', { name: 'Rename', exact: true }).click();
       await p2.getByRole('switch', { name: 'Sync “Phone”' }).click();
       await expect(list(p2).getByRole('group', { name: 'Phone, open' })).toContainText('Synced');
+      // The name is free here now: the downloaded copy has the server's name again.
+      await expect(list(p2).getByRole('group', { name: 'My notes', exact: true })).toContainText('Syncs when open');
 
       // Open the downloaded one.
       await p2.goto('/');
       await expect(p2.getByText('Welcome 👋')).toBeVisible();
       await openNotebooks(p2, phone);
-      await reloading(p2, () => p2.getByRole('button', { name: /^Open notebook My notes \(2\)/ }).click());
+      await reloading(p2, () => p2.getByRole('button', { name: /^Open notebook My notes( \(|$)/ }).click());
       await expect(p2.getByText('Welcome 👋')).toBeVisible();
       await openDrawer(p2, phone);
-      await expect(p2.getByRole('button', { name: /^Notebook: My notes \(2\)\. Synced\. Switch notebook$/ })).toBeVisible({ timeout: 20_000 });
+      await expect(p2.getByRole('button', { name: /^Notebook: My notes\. Synced\. Switch notebook$/ })).toBeVisible({ timeout: 20_000 });
       if (phone) await p2.getByLabel('Close sidebar').click();
 
       // Edits both ways, typed key by key.
@@ -247,36 +258,36 @@ for (const [name, size] of sizes) {
       await list(page).scrollIntoViewIfNeeded();
       await shot(page, `05-settings-sync-on-notebooks-${name}`);
       await p2.goto('/settings');
-      await expect(list(p2).getByRole('group', { name: 'My notes (2), open' })).toContainText('Synced');
+      await expect(list(p2).getByRole('group', { name: 'My notes, open' })).toContainText('Synced');
       await expect(list(p2).getByRole('group', { name: 'Phone', exact: true })).toContainText('Syncs when open');
       await list(p2).scrollIntoViewIfNeeded();
       await shot(p2, `05b-settings-sync-on-other-device-${name}`);
 
       // The trash deletes a synced notebook from this device only: one plain question (no "Everywhere"), a backup
       // first, then it is "Not on this device" here – still on the server, and the first device keeps syncing it.
-      await list(p2).getByRole('button', { name: 'Delete notebook “My notes (2)”' }).click();
-      const question = p2.getByRole('dialog', { name: 'Delete notebook “My notes (2)”?' });
+      await list(p2).getByRole('button', { name: 'Delete notebook “My notes”' }).click();
+      const question = p2.getByRole('dialog', { name: 'Delete notebook “My notes”?' });
       await expect(question).toContainText(
-        /^.*“My notes \(2\)” and all its \d+ pages will be deleted from this device\. A backup of it is saved first, so you can import it again later\. It stays on the sync server and on your other devices, and you can download it here again\./,
+        /^.*“My notes” and all its \d+ pages will be deleted from this device\. A backup of it is saved first, so you can import it again later\. It stays on the sync server and on your other devices, and you can download it here again\./,
       );
       await expect(question.getByRole('button')).toHaveText(['Cancel', 'Delete notebook']);
       await expect(p2.getByRole('button', { name: 'Everywhere' })).toHaveCount(0);
       await shot(p2, `10-delete-synced-notebook-${name}`);
       const backup = p2.waitForEvent('download');
       await reloading(p2, () => question.getByRole('button', { name: 'Delete notebook' }).click());
-      expect((await backup).suggestedFilename()).toMatch(/^notit-My-notes-2-before-delete-/);
+      expect((await backup).suggestedFilename()).toMatch(/^notit-My-notes-before-delete-/);
       await p2.goto('/settings');
       await expect(list(p2).getByRole('group', { name: 'Phone, open' })).toContainText('Synced');
       const away = list(p2).getByRole('group', { name: 'My notes, not on this device' });
       await expect(away).toContainText('Not on this device');
       await expect(away.getByRole('button', { name: 'Download “My notes”' })).toBeVisible();
       await expect(away.getByRole('button', { name: 'Delete “My notes” from the server' })).toBeVisible();
-      await expect(list(p2).getByRole('group', { name: /^My notes \(2\)/ })).toHaveCount(0);
+      await expect(list(p2).getByRole('group', { name: /^My notes(, open)?$/ })).toHaveCount(0);
       await away.scrollIntoViewIfNeeded();
       await shot(p2, `10b-deleted-here-not-on-this-device-${name}`);
       await p2.reload();
       await expect(list(p2).getByRole('group', { name: 'My notes, not on this device' })).toBeVisible();
-      await expect(list(p2).getByRole('group', { name: /^My notes \(2\)/ })).toHaveCount(0);
+      await expect(list(p2).getByRole('group', { name: /^My notes(, open)?$/ })).toHaveCount(0);
 
       // Meanwhile the first device keeps syncing it.
       await page.goto('/');
@@ -369,7 +380,7 @@ for (const [name, size] of sizes) {
       await page.getByRole('switch', { name: 'Sync “My notes”' }).click();
       await expect(list(page).getByRole('group', { name: 'My notes, open' })).toContainText('Synced');
 
-      // The other device, same key: downloads it ("My notes (2)" there) and keeps it open.
+      // The other device, same key: downloads it ("My notes 2" there) and keeps it open.
       const other = await browser.newContext();
       const p2 = await other.newPage();
       await p2.setViewportSize(size);
@@ -380,13 +391,13 @@ for (const [name, size] of sizes) {
       await p2.getByRole('button', { name: 'Continue' }).click();
       await expect(p2.getByText('Sync is on for this device.')).toBeVisible();
       await list(p2).getByRole('button', { name: 'Download “My notes”' }).click();
-      await expect(p2.getByText('“My notes (2)” is on this device now.')).toBeVisible({ timeout: 20_000 });
+      await expect(p2.getByText('“My notes 2” is on this device now.')).toBeVisible({ timeout: 20_000 });
       await p2.goto('/');
       await openNotebooks(p2, phone);
-      await reloading(p2, () => p2.getByRole('button', { name: /^Open notebook My notes \(2\)/ }).click());
+      await reloading(p2, () => p2.getByRole('button', { name: /^Open notebook My notes 2/ }).click());
       await openDrawer(p2, phone);
       const switcher = (n: string) => p2.getByRole('button', { name: `Notebook: ${n}. Synced. Switch notebook` });
-      await expect(switcher('My notes (2)')).toBeVisible({ timeout: 20_000 });
+      await expect(switcher('My notes 2')).toBeVisible({ timeout: 20_000 });
 
       // Renamed on the first device: no question where – the dialog closes, and the other device shows the name.
       const rename = async (from: string, to: string) => {
@@ -417,6 +428,130 @@ for (const [name, size] of sizes) {
       await server.resume();
       await expect(switcher('Journal')).toBeVisible({ timeout: 60_000 });
       await expect(list(page).getByRole('group', { name: 'Journal, open' })).toContainText('Synced', { timeout: 60_000 });
+      await other.close();
+    } finally {
+      server.stop();
+    }
+  });
+
+  test(`${name}: unique names – a name the sync account has gets the next free one, a rename to it is refused`, async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const server = await startSyncServer();
+    try {
+      // The first device syncs its "My notes", with a note in it.
+      await page.setViewportSize(size);
+      await openWelcomePage(page);
+      const words = await createKey(page, server.url);
+      await page.getByRole('switch', { name: 'Sync “My notes”' }).click();
+      await expect(list(page).getByRole('group', { name: 'My notes, open' })).toContainText('Synced');
+      await page.goto('/');
+      await expect(page.getByText('Welcome 👋')).toBeVisible();
+      await addBlock(page);
+      await page.keyboard.type('Written on the first device');
+      await page.keyboard.press('Escape');
+      await page.goto('/settings');
+      await expect(list(page).getByRole('group', { name: 'My notes, open' })).toContainText('Synced', { timeout: 20_000 });
+
+      // The second device has its own "My notes" and turns sync on for it: it becomes "My notes 2", here and there.
+      const other = await browser.newContext();
+      const p2 = await other.newPage();
+      await p2.setViewportSize(size);
+      await openWelcomePage(p2);
+      await enterKey(p2, server.url, words);
+      await expect(list(p2).getByRole('group', { name: 'My notes, not on this device' })).toBeVisible();
+      await p2.getByRole('switch', { name: 'Sync “My notes”' }).click();
+      const note = p2.getByText('“My notes” is called “My notes 2” now – that name was already taken in your sync account.');
+      await expect(note).toBeVisible();
+      await expect(list(p2).getByRole('group', { name: 'My notes 2, open' })).toContainText('Synced');
+      await note.scrollIntoViewIfNeeded();
+      await shot(p2, `unique-names-01-turned-on-clash-note-${name}`);
+
+      // It downloads the first device's "My notes" – no number needed – and shows its note.
+      await list(p2).getByRole('button', { name: 'Download “My notes”' }).click();
+      await expect(p2.getByText('“My notes” is on this device now.')).toBeVisible({ timeout: 20_000 });
+      await expect(list(p2).getByRole('group', { name: 'My notes', exact: true })).toContainText('Syncs when open');
+      await p2.goto('/');
+      await openNotebooks(p2, phone);
+      await reloading(p2, () => p2.getByRole('button', { name: /^Open notebook My notes \(/ }).click());
+      await expect(p2.getByText('Written on the first device')).toBeVisible({ timeout: 20_000 });
+      await shot(p2, `unique-names-02-downloaded-note-${name}`);
+
+      // The first device sees "My notes 2" on the server.
+      await page.reload();
+      await expect(list(page).getByRole('group', { name: 'My notes, open' })).toContainText('Synced');
+      await expect(list(page).getByRole('group', { name: 'My notes 2, not on this device' })).toBeVisible();
+
+      // Renaming to a name the account has (on the server only, any case) is refused; the dialog stays open.
+      await list(page).getByRole('button', { name: 'Rename notebook “My notes”' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Rename notebook' });
+      await page.getByRole('textbox', { name: 'Name' }).fill('my NOTES 2');
+      await dialog.getByRole('button', { name: 'Rename', exact: true }).click();
+      await expect(dialog.getByText('There’s already a notebook called “My notes 2”.')).toBeVisible();
+      await expect(dialog).toBeVisible();
+      await shot(page, `unique-names-03-rename-refused-${name}`);
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(list(page).getByRole('group', { name: 'My notes, open' })).toBeVisible();
+      await expect(list(page).getByRole('group', { name: 'My notes 2, not on this device' })).toBeVisible();
+      await other.close();
+    } finally {
+      server.stop();
+    }
+  });
+
+  test(`${name}: unique names – an account with a name twice is fixed on both devices, once`, async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const server = await startSyncServer();
+    try {
+      await page.setViewportSize(size);
+      await openWelcomePage(page);
+      const words = await createKey(page, server.url);
+      await page.getByRole('switch', { name: 'Sync “My notes”' }).click();
+      await expect(list(page).getByRole('group', { name: 'My notes, open' })).toContainText('Synced');
+
+      const other = await browser.newContext();
+      const p2 = await other.newPage();
+      await p2.setViewportSize(size);
+      await openWelcomePage(p2);
+      await enterKey(p2, server.url, words);
+      await expect(list(p2).getByRole('group', { name: 'My notes, not on this device' })).toBeVisible();
+
+      // Every rename or creation of a notebook on the server, from either device.
+      const puts: string[] = [];
+      for (const p of [page, p2]) {
+        p.on('request', (r) => {
+          if (r.method() === 'PUT' && /\/v1\/notebooks\/[0-9a-f]{32}$/.test(r.url())) puts.push(r.url());
+        });
+      }
+
+      // Both turned sync on at once: the second device read the list before the first one's notebook was on it, so
+      // the account has "My notes" twice.
+      await p2.route('**/v1/notebooks', async (route) => route.fulfill({ response: await route.fetch(), json: { notebooks: [] } }), { times: 1 });
+      await p2.getByRole('switch', { name: 'Sync “My notes”' }).click();
+
+      // Both devices see it and fix it the same way: the later one is "My notes 2" everywhere.
+      await expect(list(p2).getByRole('group', { name: 'My notes 2, open' })).toContainText('Synced', { timeout: 20_000 });
+      await expect(list(p2).getByRole('group', { name: 'My notes, not on this device' })).toBeVisible();
+      await expect(list(page).getByRole('group', { name: 'My notes, open' })).toContainText('Synced');
+      await page.reload();
+      await expect(list(page).getByRole('group', { name: 'My notes 2, not on this device' })).toBeVisible({ timeout: 20_000 });
+      await p2.goto('/');
+      await openDrawer(p2, phone);
+      await expect(p2.getByRole('button', { name: /^Notebook: My notes 2\. Synced\. Switch notebook$/ })).toBeVisible({ timeout: 20_000 });
+      await shot(p2, `unique-names-04-duplicates-fixed-${name}`);
+
+      // No back and forth: the second device's notebook went up once and was renamed at most once per device, and
+      // nothing more is sent afterwards.
+      const ids = new Set(puts.map((u) => u.split('/').at(-1)));
+      expect(ids.size).toBe(1);
+      expect(puts.length).toBeLessThanOrEqual(3);
+      const settled = puts.length;
+      await page.waitForTimeout(3000);
+      await p2.reload();
+      await page.reload();
+      await expect(list(page).getByRole('group', { name: 'My notes 2, not on this device' })).toBeVisible();
+      await expect(list(page).getByRole('group', { name: 'My notes, open' })).toBeVisible();
+      await page.waitForTimeout(2000);
+      expect(puts.length).toBe(settled);
       await other.close();
     } finally {
       server.stop();

@@ -101,6 +101,7 @@ One line per taste or product ruling, newest first: `YYYY-MM-DD – ruling (sour
 whenever Max settles a question (in chat or on an issue); read this before designing anything. Don't re-ask what is
 answered here; if a new request contradicts a line, ask.
 
+- 2026-12-10 – Notebook names are unique within a sync account: a clash on turning sync on gets the next free name (“My notes 2”) on all devices, a rename to a taken name is refused; no merging of notebooks. (Max, chat)
 - 2026-12-10 – The sync server keeps the day each sync key was last used (no time), so old accounts can be cleaned up by hand later; nothing is deleted automatically; it is the only date the server keeps. (Max, chat)
 - 2026-12-10 – Notebook actions live in Settings under the sync account (rename, delete, open in window, sync per notebook, download from server); the notebook switcher only switches, makes new notebooks and links to Settings ("Manage notebooks…"). A notebook syncs on all devices or none: switching its sync off (after a confirmation) removes it from the sync server; every device keeps its copy as Only on this device. (Max, chat)
 - 2026-12-10 – In the notebook list the switch is the server (off removes it from the server; every device keeps its copy) and the trash is this device (deletes only the copy here; a synced notebook stays on the server and shows as Not on this device). No 'Everywhere' choice. (Max, chat)

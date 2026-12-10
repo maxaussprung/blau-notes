@@ -17,7 +17,7 @@ import { OFFICIAL_SYNC_SERVER } from '@/config';
 import { seedFirstRun } from '@/data/firstRun';
 import { deviceStore, statusStore } from '@/data/local';
 import * as M from '@/data/model';
-import { ensureRegistry, FIRST_NOTEBOOK_ID, hasNotebook, listNotebooks, notebookName, NOTEBOOKS, removeNotebook, renameNotebook, setNotebookStorage, uniqueNotebookName } from '@/data/notebooks';
+import { ensureRegistry, FIRST_NOTEBOOK_ID, hasNotebook, listNotebooks, nextFreeName, notebookName, NOTEBOOKS, removeNotebook, renameNotebook, setNotebookStorage, uniqueNotebookName } from '@/data/notebooks';
 import { store } from '@/data/store';
 import * as S from '@/data/sync';
 import * as Z from '@/data/syncSettings';
@@ -149,12 +149,40 @@ eq(
 );
 renameNotebook(FIRST_NOTEBOOK_ID, 'Work');
 const local = Z.addFromSync(remoteWork, remoteWork.id, 5);
-eq('from sync: same id, a taken name gets a number, synced', [local, notebookName(local), Z.notebookSyncId(local)], [remoteWork.id, 'Work (2)', remoteWork.id]);
+eq('from sync: same id, a name a local notebook has gets a number here, synced', [local, notebookName(local), Z.notebookSyncId(local)], [remoteWork.id, 'Work 2', remoteWork.id]);
 eq('from sync: no longer offered', Z.notOnDevice([remoteWork]), []);
-eq('unique names: long ones are cut to fit their number', [uniqueNotebookName('n'.repeat(70)).length, uniqueNotebookName('  Work  '), uniqueNotebookName(''), uniqueNotebookName('Work', FIRST_NOTEBOOK_ID)], [60, 'Work (3)', 'Notebook', 'Work']);
+eq('unique names: long ones are cut to fit their number', [uniqueNotebookName('n'.repeat(70)).length, uniqueNotebookName('  Work  '), uniqueNotebookName('wORK'), uniqueNotebookName(''), uniqueNotebookName('Work', FIRST_NOTEBOOK_ID)], [60, 'Work 3', 'wORK 3', 'Notebook', 'Work']);
 renameNotebook(FIRST_NOTEBOOK_ID, 'w'.repeat(60));
-eq('unique names: a taken long name', [uniqueNotebookName('w'.repeat(60)).length, uniqueNotebookName('w'.repeat(60)).endsWith('w (2)')], [60, true]);
+eq('unique names: a taken long name', [uniqueNotebookName('w'.repeat(60)).length, uniqueNotebookName('w'.repeat(60)).endsWith('w 2')], [60, true]);
+Z.markLocalOnly(FIRST_NOTEBOOK_ID);
 renameNotebook(FIRST_NOTEBOOK_ID, 'Work');
+eq('reconcile: kept as “Work 2” while a local notebook is called “Work”', [Z.reconcileRemote([remoteWork]), notebookName(local)], [{ renamed: [], gone: [] }, 'Work 2']);
+renameNotebook(FIRST_NOTEBOOK_ID, 'Home');
+eq('reconcile: back to the server’s name once it is free here', [Z.reconcileRemote([remoteWork]), notebookName(local)], [{ renamed: [local], gone: [] }, 'Work']);
+renameNotebook(local, 'Work 2');
+renameNotebook(FIRST_NOTEBOOK_ID, 'Work');
+Z.markSynced(FIRST_NOTEBOOK_ID, mainServerId, 'My notes');
+
+// ---------- names in the sync account ----------
+
+const acct = (...names: (string | null)[]) => names.map((name, i) => ({ id: `n${i}`, name }));
+eq('free name: the name itself when nobody has it', nextFreeName('  My   notes ', () => false), 'My notes');
+eq('free name: “Name 2”, “Name 3”…, with a space, no brackets', nextFreeName('My notes', (n) => ['my notes', 'my notes 2'].includes(n.toLowerCase())), 'My notes 3');
+eq('account: taken, tidied and in any case', [Z.accountNameTaken(acct('My notes'), ' my  NOTES '), Z.accountNameTaken(acct('My notes'), 'Work'), Z.accountNameTaken(acct('My notes'), 'my notes', 'n0'), Z.accountNameTaken(acct(null), 'x')], ['My notes', null, null, null]);
+eq('dedupe: unique names – nothing to do', Z.dedupeAccountNames(acct('My notes', 'Work', null, 'My notes 2')), []);
+eq('dedupe: the first keeps its name, later ones get the next free one', Z.dedupeAccountNames(acct('My notes', 'my notes ', 'Work', 'My notes')), [{ id: 'n1', name: 'my notes 2' }, { id: 'n3', name: 'My notes 3' }]);
+eq('dedupe: a free name no notebook in the list has, also a later one', Z.dedupeAccountNames(acct('My notes', 'My notes', 'My notes 2')), [{ id: 'n1', name: 'My notes 3' }]);
+eq('dedupe: unreadable names are left alone', Z.dedupeAccountNames(acct(null, null, 'A', 'a')), [{ id: 'n3', name: 'a 2' }]);
+{
+  // Idempotent: once the renames are in, there is nothing left – and any device with the same list does the same.
+  const list = acct('My notes', 'My notes', 'My notes', 'My notes 2');
+  const fix = Z.dedupeAccountNames(list);
+  const fixed = list.map((r) => ({ ...r, name: fix.find((f) => f.id === r.id)?.name ?? r.name }));
+  eq('dedupe: the same renames on every device', [fix, Z.dedupeAccountNames(list.map((r) => ({ ...r })))], [[{ id: 'n1', name: 'My notes 3' }, { id: 'n2', name: 'My notes 4' }], fix]);
+  eq('dedupe: done once – nothing left to rename', Z.dedupeAccountNames(fixed), []);
+}
+eq('turn on: own name when the account doesn’t have it', Z.accountFreeName(FIRST_NOTEBOOK_ID, acct('My notes')), 'Work');
+eq('turn on: next free name when it does (free here too)', Z.accountFreeName(FIRST_NOTEBOOK_ID, acct('work', 'My notes')), 'Work 3');
 let threw = '';
 try {
   Z.addFromSync(remoteWork, remoteWork.id);
@@ -167,8 +195,9 @@ eq('from sync twice with one id: refused', threw, 'That notebook is already on t
 const r1 = Z.reconcileRemote([{ id: remoteWork.id, name: 'Job' }]);
 eq('reconcile: renamed elsewhere → new name; deleted → local only', [r1, notebookName(local), Z.isNotebookSynced(FIRST_NOTEBOOK_ID)], [{ renamed: [local], gone: [FIRST_NOTEBOOK_ID] }, 'Job', false]);
 renameNotebook(local, 'Job here');
-eq('reconcile: a name changed only here stays', [Z.reconcileRemote([{ id: remoteWork.id, name: 'Job' }]), notebookName(local)], [{ renamed: [], gone: [] }, 'Job here']);
-eq('reconcile: unreadable name changes nothing', Z.reconcileRemote([{ id: remoteWork.id, name: null }]), { renamed: [], gone: [] });
+eq('reconcile: a synced notebook has the server’s name here (no name of its own)', [Z.reconcileRemote([{ id: remoteWork.id, name: 'Job' }]), notebookName(local)], [{ renamed: [local], gone: [] }, 'Job']);
+renameNotebook(local, 'Job here');
+eq('reconcile: unreadable name changes nothing', [Z.reconcileRemote([{ id: remoteWork.id, name: null }]), notebookName(local)], [{ renamed: [], gone: [] }, 'Job here']);
 
 // Renamed here while the server can't be reached: pending until sent; the newer name here wins over the server's.
 eq('pending rename: none yet', Z.pendingRenames(), []);
@@ -431,6 +460,64 @@ try {
   S.turnOffSync();
   S.setSyncFetch(undefined);
   renameNotebook(FIRST_NOTEBOOK_ID, firstName);
+
+  // Names are unique within the sync account.
+  {
+    let puts = 0;
+    S.setSyncFetch((async (...a: Parameters<typeof fetch>) => {
+      if (a[1]?.method === 'PUT' && /\/notebooks\/[0-9a-f]{32}$/.test(String(a[0]))) puts++;
+      return fetch(...a);
+    }) as typeof fetch);
+    eq('names: sync on', await S.turnOnSync(base, createSyncKey(), true), null);
+    const elsewhere = await connect(base, String(deviceStore.getValue('syncKey')));
+    const names = async () => (await elsewhere.listNotebooks()).map((n) => n.name);
+    const mine = notebookName(FIRST_NOTEBOOK_ID);
+    await elsewhere.createRemoteNotebook(mine.toUpperCase()); // another device's notebook, same name
+    eq(
+      'turn on with a name the account has: the next free name, here and on the server',
+      [await S.setNotebookSync(FIRST_NOTEBOOK_ID, true), notebookName(FIRST_NOTEBOOK_ID), await names()],
+      [null, `${mine} 2`, [mine.toUpperCase(), `${mine} 2`]],
+    );
+    eq(
+      'rename to a name the account has: refused, nothing changed',
+      [await S.renameEverywhere(FIRST_NOTEBOOK_ID, ` ${mine.toLowerCase()} `), notebookName(FIRST_NOTEBOOK_ID), Z.pendingRenames()],
+      [`There’s already a notebook called “${mine.toUpperCase()}”.`, `${mine} 2`, []],
+    );
+    eq('rename to a name this device has: refused', await S.renameEverywhere(FIRST_NOTEBOOK_ID, notebookName(nb.id)), `There’s already a notebook called “${notebookName(nb.id)}”.`);
+    eq('rename to its own name in another case: fine', await S.renameEverywhere(FIRST_NOTEBOOK_ID, `${mine} 2`.toUpperCase()), null);
+    eq('rename to a free name: here and on the server', [await S.renameEverywhere(FIRST_NOTEBOOK_ID, 'Fresh'), await until(() => !Z.pendingRenames().length)], [null, true]);
+    eq('the server has it', await names(), [mine.toUpperCase(), 'Fresh']);
+
+    // Duplicates already in the account (two devices turned sync on at once): renamed once, the same way, for good.
+    await elsewhere.createRemoteNotebook('Dup');
+    await elsewhere.createRemoteNotebook('fresh');
+    await elsewhere.createRemoteNotebook('dup');
+    const seen = await elsewhere.listNotebooks();
+    puts = 0;
+    await S.notebooksToDownload();
+    eq('duplicates: the later ones renamed on the server', await names(), [mine.toUpperCase(), 'Fresh', 'Dup', 'fresh 2', 'dup 2']);
+    eq('duplicates: one rename each', puts, 2);
+    eq('duplicates: this device’s notebook kept its name (it came first)', notebookName(FIRST_NOTEBOOK_ID), 'Fresh');
+    eq('duplicates: another device works out the same renames from the same list', Z.dedupeAccountNames(seen).map((r) => r.name), ['fresh 2', 'dup 2']);
+    puts = 0;
+    await S.notebooksToDownload();
+    await S.notebooksToDownload();
+    eq('duplicates: fixed once – nothing sent again', puts, 0);
+
+    // Renamed by another device to clash with this device's notebook, made later: this one keeps its name.
+    const later = (await elsewhere.listNotebooks()).at(-1)!;
+    await elsewhere.renameRemoteNotebook(later.id, 'FRESH');
+    await S.notebooksToDownload();
+    eq('a later clash: the later one is renamed', [await names(), notebookName(FIRST_NOTEBOOK_ID)], [[mine.toUpperCase(), 'Fresh', 'Dup', 'fresh 2', 'FRESH 3'], 'Fresh']);
+    // Ours made later than a clash: ours is the one renamed, here too.
+    await elsewhere.renameRemoteNotebook(seen[0].id, 'Fresh');
+    await S.notebooksToDownload();
+    eq('ours is the later one: renamed here too', [(await names())[0], (await names())[1], notebookName(FIRST_NOTEBOOK_ID)], ['Fresh', 'Fresh 4', 'Fresh 4']);
+    elsewhere.close();
+    S.turnOffSync();
+    S.setSyncFetch(undefined);
+    renameNotebook(FIRST_NOTEBOOK_ID, firstName);
+  }
 
   // Checks can count the requests.
   let calls = 0;

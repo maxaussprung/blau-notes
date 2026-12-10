@@ -5,8 +5,9 @@
  *
  * - Settings → Sync account: turnOnSync() (a new key or one from another device), turnOffSync(), deleteEverything(),
  *   syncUsage().
- * - Per notebook: setNotebookSync() (on: the notebook is made on the server), renameOnServer() (after a rename
- *   here: on all devices; offline, it goes up when sync next connects), deleteOnServer();
+ * - Per notebook: setNotebookSync() (on: the notebook is made on the server), renameEverywhere() / renameOnServer()
+ *   (after a rename here: on all devices; offline, it goes up when sync next connects), deleteOnServer();
+ *   names are unique within the account (see dedupeAccountNames in src/data/syncSettings.ts);
  *   "New notebook… → From sync": notebooksToDownload(), downloadNotebook().
  * - startSync(): the window's live sync of the notebook it shows, while sync is on and that notebook syncs. A
  *   window shows one notebook, so a notebook syncs whenever it is open somewhere.
@@ -18,12 +19,15 @@ import { parseSyncKey } from '@/lib/syncKey';
 import { dropPristineSeed } from './firstRun';
 import { repairTree, treeNeedsRepair } from './model';
 import { deviceStore, setSyncStatus } from './local';
-import { currentNotebookId, hasNotebook, notebookName, notebookStorage, NOTEBOOKS } from './notebooks';
+import {
+  checkName, currentNotebookId, hasNotebook, nameTakenMessage, notebookName, notebookStorage, NOTEBOOKS, renameNotebook,
+} from './notebooks';
 import { store } from './store';
 import { checkServer, connect, SyncError, type SyncAccount } from './syncClient';
 import {
-  addFromSync, clearDeviceSync, deviceSync, markLocalOnly, markRenamePending, markSynced, notebookSyncId, notOnDevice,
-  pendingRenames, reconcileRemote, renameSent, saveDeviceSync, serverIdFor, type DeviceSync,
+  accountFreeName, accountNameTaken, addFromSync, clearDeviceSync, dedupeAccountNames, deviceSync, markLocalOnly,
+  markRenamePending, markSynced, notebookSyncId, notOnDevice, pendingRenames, reconcileRemote, renameSent,
+  saveDeviceSync, serverIdFor, type DeviceSync,
 } from './syncSettings';
 
 /** Quiet time after the last merged change before the tree is checked (see liveRepair). */
@@ -177,13 +181,48 @@ export async function setNotebookSync(id: string, on: boolean): Promise<string |
     return null;
   }
   const syncId = serverIdFor(id);
-  const name = notebookName(id);
+  const before = notebookName(id);
   try {
-    await (await openAccount()).createRemoteNotebook(name, syncId);
+    const a = await openAccount();
+    // Names are unique within the account: a name it has already goes up as the next free one, here too.
+    const name = accountFreeName(id, await a.listNotebooks());
+    if (name !== before) renameNotebook(id, name);
+    try {
+      await a.createRemoteNotebook(name, syncId);
+    } catch (e) {
+      if (name !== before) renameNotebook(id, before);
+      throw e;
+    }
+    markSynced(id, syncId, name);
   } catch (e) {
     return messageOf(e);
   }
-  markSynced(id, syncId, name);
+  return null;
+}
+
+/**
+ * Renames a notebook (src/data/notebooks.ts renameNotebook) – a synced one on all devices, so its new name must be
+ * free in the whole sync account, not only here (when the server can't be reached that is checked later: a clash
+ * is then fixed like any other, dedupeAccountNames). Null when done, else what's wrong (nothing changed). The new
+ * name then goes up in the background (renameOnServer); `onServerError` hears if that fails for another reason
+ * than the server being away.
+ */
+export async function renameEverywhere(id: string, input: string, onServerError?: (problem: string) => void): Promise<string | null> {
+  const checked = checkName(input, id);
+  if ('error' in checked) return checked.error;
+  const syncId = notebookSyncId(id);
+  if (syncId) {
+    try {
+      const taken = accountNameTaken(await (await openAccount()).listNotebooks(), checked.name, syncId);
+      if (taken !== null) return nameTakenMessage(taken);
+    } catch (e) {
+      if (!(e instanceof SyncError && e.kind === 'offline')) return messageOf(e);
+    }
+  }
+  const before = notebookName(id);
+  const problem = renameNotebook(id, checked.name);
+  if (problem) return problem;
+  if (syncId && notebookName(id) !== before) void renameOnServer(id).then((p) => p && onServerError?.(p));
   return null;
 }
 
@@ -226,7 +265,17 @@ async function catchUp(a: SyncAccount, live: () => boolean = () => true) {
       // Stays pending: tried again next time.
     }
   }
-  const list = remote.map((r) => (sent.has(r.id) ? { ...r, name: sent.get(r.id)! } : r));
+  let list = remote.map((r) => (sent.has(r.id) ? { ...r, name: sent.get(r.id)! } : r));
+  // Names the account has twice (two devices turned sync on at once): the later ones are renamed, the same way on
+  // every device (dedupeAccountNames). One that can't be sent now is worked out again next time.
+  for (const { id, name } of dedupeAccountNames(list)) {
+    try {
+      await a.renameRemoteNotebook(id, name);
+      list = list.map((r) => (r.id === id ? { ...r, name } : r));
+    } catch {
+      // Tried again on the next catch-up.
+    }
+  }
   if (live()) reconcileRemote(list);
   return list;
 }

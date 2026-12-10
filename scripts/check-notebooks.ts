@@ -131,7 +131,7 @@ eq('a name is needed', N.checkName('   '), { error: 'Give the notebook a name.' 
 eq('a name is trimmed, inner spaces collapse', N.checkName('  Work \t stuff '), { name: 'Work stuff' });
 eq('60 characters are fine', 'name' in N.checkName('x'.repeat(60)), true);
 eq('61 characters are too long', N.checkName('x'.repeat(61)), { error: 'That name is too long – at most 60 characters.' });
-eq('names are unique, whatever the case', N.checkName('my NOTES'), { error: 'There is already a notebook called “My notes”.' });
+eq('names are unique, whatever the case', N.checkName('my NOTES'), { error: 'There’s already a notebook called “My notes”.' });
 eq('…but a notebook may keep its own name', N.checkName('my notes', 'main'), { name: 'my notes' });
 
 const work = N.addNotebook('Work', 3000) as { id: string };
@@ -146,7 +146,7 @@ eq('ties: older first, then by id', N.listNotebooks().map((n) => n.id).slice(2),
 eq('a row without a name still has one', N.notebookName('nameless'), 'Notebook');
 ['zz', 'aa', 'nameless'].forEach((id) => deviceStore.delRow(N.NOTEBOOKS, id));
 
-eq('rename: checked like a new name', N.renameNotebook(work.id, 'home'), 'There is already a notebook called “Home”.');
+eq('rename: checked like a new name', N.renameNotebook(work.id, 'home'), 'There’s already a notebook called “Home”.');
 eq('rename: a notebook that is gone', N.renameNotebook('gone', 'X'), 'That notebook is gone.');
 eq('rename: done', [N.renameNotebook(work.id, ' Work notes '), N.notebookName(work.id)], [null, 'Work notes']);
 
@@ -334,7 +334,7 @@ await A.switchNotebook('gone');
 eq('switching to the open notebook or one that is gone does nothing', opened, []);
 await A.switchNotebook(home.id);
 eq('switching opens it and remembers it', [opened, N.lastOpenedNotebook()], [[home.id], home.id]);
-eq('New notebook… with a bad name says what’s wrong', await A.createNotebook('work NOTES'), 'There is already a notebook called “Work notes”.');
+eq('New notebook… with a bad name says what’s wrong', await A.createNotebook('work NOTES'), 'There’s already a notebook called “Work notes”.');
 eq('New notebook… adds it and opens it', [await A.createNotebook('Travel'), opened.length, N.notebookName(opened[1])], [null, 2, 'Travel']);
 const travel = opened[1];
 

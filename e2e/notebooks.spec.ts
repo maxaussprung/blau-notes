@@ -80,7 +80,7 @@ for (const [name, size] of sizes) {
     await expect(page.getByText('Give the notebook a name.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Name' }).fill('my notes');
     await page.getByRole('button', { name: 'Create' }).click();
-    await expect(page.getByText('There is already a notebook called “My notes”.')).toBeVisible();
+    await expect(page.getByText('There’s already a notebook called “My notes”.')).toBeVisible();
     await page.getByRole('textbox', { name: 'Name' }).fill('Work');
     await reloading(page, () => page.getByRole('button', { name: 'Create' }).click());
     await openDrawer(page, phone);

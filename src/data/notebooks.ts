@@ -85,28 +85,44 @@ export const hasNotebook = (id: string | null | undefined) => !!id && deviceStor
 export const notebookName = (id: string) => (hasNotebook(id) ? rowOf(id).name : '');
 export const currentNotebookName = () => notebookName(current) || FIRST_NOTEBOOK_NAME;
 
+/** A name tidied: trimmed, inner spaces collapsed. */
+const tidyName = (input: string) => input.trim().replace(/\s+/g, ' ');
+/**
+ * Two notebook names are the same when they match tidied and in any case ("my  NOTES" = "My notes"). Not
+ * locale-dependent: every device must compare alike (the sync account's names, src/data/syncSettings.ts).
+ */
+export const nameKey = (input: string) => tidyName(input).toLowerCase();
+/** The refusal for a name another notebook has already – here or in the sync account. */
+export const nameTakenMessage = (name: string) => `There’s already a notebook called “${name}”.`;
+
 /** A typed name, trimmed and checked: the name, or what's wrong in plain words. */
 export function checkName(input: string, exceptId = ''): { name: string } | { error: string } {
-  const name = input.trim().replace(/\s+/g, ' ');
+  const name = tidyName(input);
   if (!name) return { error: 'Give the notebook a name.' };
   if ([...name].length > MAX_NAME_LENGTH) return { error: `That name is too long – at most ${MAX_NAME_LENGTH} characters.` };
-  const taken = listNotebooks().find((n) => n.id !== exceptId && n.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-  if (taken) return { error: `There is already a notebook called “${taken.name}”.` };
+  const taken = listNotebooks().find((n) => n.id !== exceptId && nameKey(n.name) === nameKey(name));
+  if (taken) return { error: nameTakenMessage(taken.name) };
   return { name };
 }
 
 /**
- * `name`, or – when another notebook (not `exceptId`) has it already – the first free "name (2)", "name (3)", …
- * (shortened to fit). For names that come from elsewhere (sync), not typed ones: those are refused instead.
+ * `input` tidied, or – when `taken` says it is taken – the first free "name 2", "name 3", … (shortened to fit).
+ * Depends on `taken` only, so devices that know the same names pick the same one.
  */
-export function uniqueNotebookName(input: string, exceptId = ''): string {
-  const base = [...(input.trim().replace(/\s+/g, ' ') || 'Notebook')].slice(0, MAX_NAME_LENGTH).join('');
+export function nextFreeName(input: string, taken: (name: string) => boolean): string {
+  const base = [...(tidyName(input) || 'Notebook')].slice(0, MAX_NAME_LENGTH).join('');
   for (let n = 1; ; n++) {
-    const suffix = n === 1 ? '' : ` (${n})`;
+    const suffix = n === 1 ? '' : ` ${n}`;
     const name = [...base].slice(0, MAX_NAME_LENGTH - suffix.length).join('').trimEnd() + suffix;
-    if (!('error' in checkName(name, exceptId))) return name;
+    if (!taken(name)) return name;
   }
 }
+
+/**
+ * `name`, or – when another notebook here (not `exceptId`) has it already – the first free "name 2", "name 3", …
+ * For names that come from elsewhere (sync), not typed ones: those are refused instead.
+ */
+export const uniqueNotebookName = (input: string, exceptId = '') => nextFreeName(input, (name) => 'error' in checkName(name, exceptId));
 
 /**
  * Adds a notebook at the end of the list. Its storage is created when it is first opened (or written beforehand,
