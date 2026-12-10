@@ -67,9 +67,13 @@ read notes, notebook names or pictures.
 - **From sync** – also **New notebook… → From sync** lists the key's notebooks that aren't on this device; picking one
   downloads it ("Downloading “Work”… 40 %") and opens it, syncing from then on. A name the device already uses gets
   a number ("My notes (2)"). With sync off, it says in one line how to turn it on.
-- **Rename / delete a synced notebook** – renaming asks whether to rename it on the server too ("Everywhere": the
-  other devices take the new name) or only here; deleting asks "Only on this device" or "Everywhere" (also from the
-  server; other devices keep their copy, which stops syncing). The backup before deleting is made either way.
+- **Each button does one thing** – the switch is the server (on: on the server, syncing on all devices; off: removed
+  from the server, every device keeps its copy); the trash is this device. Deleting a notebook deletes only the copy
+  here, after one plain question and a backup (never the last notebook). A synced one stays on the server and on the
+  other devices – the question says so – and shows here as "Not on this device", with Download and Delete from the
+  server. On such a row the server is the only place it is left, so its trash deletes it from the server.
+- **Rename a synced notebook** – renaming asks whether to rename it on the server too ("Everywhere": the other
+  devices take the new name) or only here.
 - **State** – the switcher shows the open notebook's state next to its name and a small cloud on each notebook that
   syncs; when storage is full or something fails, the plain message shows under the switcher too.
 

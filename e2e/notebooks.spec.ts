@@ -135,6 +135,9 @@ for (const [name, size] of sizes) {
     await page.getByRole('button', { name: 'Delete notebook “Job”' }).click();
     const question = page.getByRole('dialog', { name: 'Delete notebook “Job”?' });
     await expect(question).toContainText('“Job” and its 1 page will be deleted from this device. A backup of it is saved first');
+    // One question, one way on: no "Only on this device" / "Everywhere", and nothing about a server (it doesn't sync).
+    await expect(question.getByRole('button')).toHaveText(['Cancel', 'Delete notebook']);
+    await expect(question).not.toContainText('server');
     const download = page.waitForEvent('download');
     await reloading(page, () => question.getByRole('button', { name: 'Delete notebook' }).click());
     expect((await download).suggestedFilename()).toMatch(/^notit-Job-before-delete-\d{4}-\d\d-\d\d-\d{6}\.zip$/);

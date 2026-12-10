@@ -17,7 +17,7 @@ import { OFFICIAL_SYNC_SERVER } from '@/config';
 import { seedFirstRun } from '@/data/firstRun';
 import { deviceStore, statusStore } from '@/data/local';
 import * as M from '@/data/model';
-import { ensureRegistry, FIRST_NOTEBOOK_ID, hasNotebook, listNotebooks, notebookName, NOTEBOOKS, renameNotebook, setNotebookStorage, uniqueNotebookName } from '@/data/notebooks';
+import { ensureRegistry, FIRST_NOTEBOOK_ID, hasNotebook, listNotebooks, notebookName, NOTEBOOKS, removeNotebook, renameNotebook, setNotebookStorage, uniqueNotebookName } from '@/data/notebooks';
 import { store } from '@/data/store';
 import * as S from '@/data/sync';
 import * as Z from '@/data/syncSettings';
@@ -279,6 +279,22 @@ try {
   eq('renamed on another device: this device takes the name', await until(() => notebookName(nb.id) === 'Journal'), true);
   eq('rename of a notebook that doesn’t sync: nothing to do', await S.renameOnServer(FIRST_NOTEBOOK_ID), null);
 
+  // The trash deletes only this device's copy (src/data/notebookActions.ts deleteNotebook takes it off the list
+  // before its data goes): the sync stops at once and nothing here makes it again; the server keeps it, the other
+  // device keeps syncing it, and it is offered to download – with what was written meanwhile.
+  removeNotebook(nb.id);
+  eq('deleted here: its sync stops at once', [status()[0], Z.isNotebookSynced(nb.id)], ['off', false]);
+  os.setCell('blocks', 'acct-b', 'text', 'written while it was away');
+  await sleep(300);
+  eq('deleted here: nothing more arrives here, it isn’t made again', [store.getCell('blocks', 'acct-b', 'text'), hasNotebook(nb.id)], ['edited here', false]);
+  eq('deleted here: still on the server', (await other.listNotebooks()).map((n) => n.id), [nb.id]);
+  eq('deleted here: offered to download', await S.notebooksToDownload(), [{ id: nb.id, name: 'Journal' }]);
+  eq('download it again', await S.downloadNotebook({ id: nb.id, name: 'Journal' }), { id: nb.id });
+  const back = createMergeableStore();
+  back.setMergeableContent(written.get(nb.id)!);
+  eq('back with what the other device wrote meanwhile', [back.getCell('blocks', 'acct-b', 'text'), Z.notebookSyncId(nb.id)], ['written while it was away', nb.id]);
+  eq('syncs again when open', await until(() => status()[0] === 'synced' && store.getCell('blocks', 'acct-b', 'text') === 'written while it was away'), true);
+
   // The sync switch for "My notes": made on the server, by its name.
   eq('sync “My notes”', await S.setNotebookSync(FIRST_NOTEBOOK_ID, true), null);
   const mainId = Z.notebookSyncId(FIRST_NOTEBOOK_ID);
@@ -292,7 +308,7 @@ try {
   eq(
     'kept here, only on this device, its server id forgotten',
     [store.getCell('blocks', 'acct-b', 'text'), Z.isNotebookSynced(nb.id), deviceStore.getCell(NOTEBOOKS, nb.id, 'syncId')],
-    ['edited here', false, undefined],
+    ['written while it was away', false, undefined],
   );
   eq('off again: nothing to do', await S.setNotebookSync(nb.id, false), null);
   eq('on again', await S.setNotebookSync(nb.id, true), null);

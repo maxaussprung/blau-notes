@@ -1,12 +1,15 @@
 /**
  * Settings → Notebooks (under the sync account, always shown): every notebook of this device – the open one ticked –
  * with its actions: Open in new window (desktop app, not the open one), Rename, Delete (never the last one; a backup
- * first; a synced one asks "Only on this device" or "Everywhere"). While sync is on, each row also says its sync
- * state and ends in its sync switch, and the account's notebooks that aren't on this device follow, greyed, with
- * Download and "Delete from the server". "New notebook…" under the list.
+ * first). While sync is on, each row also says its sync state and ends in its sync switch, and the account's
+ * notebooks that aren't on this device follow, greyed, with Download and "Delete from the server". "New notebook…"
+ * under the list.
  *
- * A notebook syncs on all devices or none: switching it off (after a question) removes it from the server, and every
- * device keeps its copy, only on that device (src/data/sync.ts setNotebookSync).
+ * Each button does one thing. The switch is the server: on, the notebook is on the server and syncs on all devices;
+ * off (after a question) removes it from the server, and every device keeps its copy, only on that device
+ * (src/data/sync.ts setNotebookSync). The trash is this device: it deletes only the copy here – a synced notebook
+ * stays on the server and shows as "Not on this device". On such a row, the only place it is left is the server, so
+ * there the trash deletes it from the server.
  *
  * The notebook switcher's "Manage notebooks…" opens Settings and brings this list into view (showNotebookList()).
  */
@@ -17,7 +20,7 @@ import { DEVICE, STATUS } from '@/data/local';
 import { deleteNotebook, deleteQuestion, notebookPageCount } from '@/data/notebookActions';
 import { currentNotebookId, listNotebooks, notebookName, NOTEBOOKS, renameNotebook, type Notebook } from '@/data/notebooks';
 import { deleteOnServer, downloadNotebook, notebooksToDownload, renameOnServer, setNotebookSync } from '@/data/sync';
-import { deviceSync, isNotebookSynced, notebookState, notebookSyncId, SYNC_STATE_LABEL } from '@/data/syncSettings';
+import { deviceSync, isNotebookSynced, notebookState, SYNC_STATE_LABEL } from '@/data/syncSettings';
 import { canOpenWindows, openNotebookWindow } from '@/lib/notebookWindows';
 import { ConfirmDialog, type Confirm } from './ConfirmDialog';
 import { CheckIcon, CloudDownloadIcon, NotebookIcon, RenameIcon, TrashIcon, useIconScale, WindowIcon } from './icons';
@@ -110,42 +113,37 @@ export function NotebookList() {
 
   // ---- actions ----
 
+  /**
+   * The trash: deletes this device's copy only (a backup first, never the last notebook). A synced notebook stays on
+   * the server and on the other devices; here it shows as "Not on this device" again, ready to download.
+   */
   const askDelete = async (nb: Notebook) => {
     setMessage(null);
     const pages = await notebookPageCount(nb.id);
-    const syncId = notebookSyncId(nb.id);
-    const remove = (everywhere: boolean) => {
+    const synced = isNotebookSynced(nb.id);
+    const remove = () => {
       setMessage({ text: `Saving a backup of “${nb.name}”…` });
       void deleteNotebook(nb.id).then(
-        async (res) => {
+        (res) => {
           if (!res.ok) return setMessage({ text: res.error, error: true });
-          const p = everywhere ? await deleteOnServer(syncId) : null;
-          setMessage(
-            p
-              ? { text: `“${nb.name}” was deleted from this device, but not from the server: ${p}`, error: true }
-              : { text: `“${nb.name}” was deleted${everywhere ? ' everywhere' : ''}. Its backup: ${res.backup}` },
-          );
-          if (syncId) askAgain();
+          setMessage({
+            text: synced
+              ? `“${nb.name}” was deleted from this device and is still on the server. Its backup: ${res.backup}`
+              : `“${nb.name}” was deleted. Its backup: ${res.backup}`,
+          });
+          if (synced) askAgain();
         },
         () => setMessage({ text: `“${nb.name}” couldn’t be deleted.`, error: true }),
       );
     };
-    setConfirm(
-      syncId
-        ? {
-            title: `Delete notebook “${nb.name}”?`,
-            message: `${deleteQuestion(nb.name, pages)} “Everywhere” also deletes it from the sync server; your other devices keep their copy, but it stops syncing.`,
-            confirmLabel: 'Only on this device',
-            onConfirm: () => remove(false),
-            also: { label: 'Everywhere', onConfirm: () => remove(true) },
-          }
-        : {
-            title: `Delete notebook “${nb.name}”?`,
-            message: deleteQuestion(nb.name, pages),
-            confirmLabel: 'Delete notebook',
-            onConfirm: () => remove(false),
-          },
-    );
+    setConfirm({
+      title: `Delete notebook “${nb.name}”?`,
+      message: synced
+        ? `${deleteQuestion(nb.name, pages)} It stays on the sync server and on your other devices, and you can download it here again.`
+        : deleteQuestion(nb.name, pages),
+      confirmLabel: 'Delete notebook',
+      onConfirm: remove,
+    });
   };
 
   /** Rename: done on this device; for a synced notebook, asks whether the server's name changes too. */
