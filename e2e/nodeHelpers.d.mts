@@ -4,6 +4,10 @@ export function startSyncServer(options?: { quotaMb?: number }): Promise<{
   key: string;
   imageCount(): number;
   storesPlain(sha: string): boolean;
+  /** Stops the server, keeping its data. */
+  pause(): Promise<void>;
+  /** Starts it again at the same address. */
+  resume(): Promise<void>;
   stop(): void;
 }>;
 export function shotsDir(): string;

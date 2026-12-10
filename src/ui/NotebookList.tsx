@@ -1,6 +1,6 @@
 /**
  * Settings → Notebooks (under the sync account, always shown): every notebook of this device – the open one ticked –
- * with its actions: Open in new window (desktop app, not the open one), Rename, Delete (never the last one; a backup
+ * with its actions: Open in new window (desktop app, not the open one), Rename (a synced one on all devices), Delete (never the last one; a backup
  * first). While sync is on, each row also says its sync state and ends in its sync switch, and the account's
  * notebooks that aren't on this device follow, greyed, with Download and "Delete from the server". "New notebook…"
  * under the list.
@@ -146,24 +146,15 @@ export function NotebookList() {
     });
   };
 
-  /** Rename: done on this device; for a synced notebook, asks whether the server's name changes too. */
+  /**
+   * Rename: a synced notebook is renamed on all devices – the new name goes to the server now, or when sync next
+   * connects if the server can't be reached (no error for that).
+   */
   const rename = async (nb: Notebook, value: string) => {
     const p = renameNotebook(nb.id, value);
     if (p) return p;
-    const renamed = notebookName(nb.id);
-    if (isNotebookSynced(nb.id) && renamed !== nb.name) {
-      setConfirm({
-        title: 'Rename it on the server too?',
-        message: `“${renamed}” is synced. Your other devices see the new name too if it is renamed everywhere.`,
-        confirmLabel: 'Only on this device',
-        kind: 'plain',
-        onConfirm: () => {},
-        also: {
-          label: 'Everywhere',
-          kind: 'primary',
-          onConfirm: () => void renameOnServer(nb.id).then((e) => e && setMessage({ text: e, error: true })),
-        },
-      });
+    if (isNotebookSynced(nb.id) && notebookName(nb.id) !== nb.name) {
+      void renameOnServer(nb.id).then((e) => e && setMessage({ text: e, error: true }));
     }
     return null;
   };

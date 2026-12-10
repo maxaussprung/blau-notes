@@ -31,12 +31,16 @@ export async function startSyncServer({ quotaMb } = {}) {
   mkdirSync(env.WEB_DIR, { recursive: true });
   writeFileSync(join(env.WEB_DIR, 'index.html'), '<!doctype html>');
   const port = await freePort();
-  const proc = spawn(process.execPath, ['server/index.mjs'], { env: { ...env, PORT: String(port) }, stdio: 'ignore' });
   const url = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) {
-    if (await fetch(`${url}/healthz`).then((r) => r.ok, () => false)) break;
-    await new Promise((r) => setTimeout(r, 100));
-  }
+  let proc;
+  const run = async () => {
+    proc = spawn(process.execPath, ['server/index.mjs'], { env: { ...env, PORT: String(port) }, stdio: 'ignore' });
+    for (let i = 0; i < 100; i++) {
+      if (await fetch(`${url}/healthz`).then((r) => r.ok, () => false)) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  await run();
   /** The stored image files (encrypted bytes) of every account. */
   const storedImages = () => {
     const db = new DatabaseSync(join(env.DATA_DIR, 'sync.db'), { readOnly: true });
@@ -53,6 +57,14 @@ export async function startSyncServer({ quotaMb } = {}) {
     imageCount: () => storedImages().length,
     /** Whether any stored file is the original file with this SHA-256 (it must not be: they are encrypted). */
     storesPlain: (sha) => storedImages().some((b) => createHash('sha256').update(b).digest('hex') === sha),
+    /** Stops the server but keeps its data: start it again with resume(). */
+    pause: () =>
+      new Promise((done) => {
+        proc.once('exit', done);
+        proc.kill();
+      }),
+    /** Starts the paused server again, at the same address, with its data. */
+    resume: run,
     stop() {
       proc.kill();
       rmSync(tmp, { recursive: true, force: true });

@@ -117,18 +117,21 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
 - **The app's side** (`src/data/syncSettings.ts`, `src/data/sync.ts`): one account per device – `deviceStore`
   values `syncServer` / `syncKey` – and per notebook the cells `sync` (on/off), `syncId` (its server id: a new one
   each time it starts syncing; for a notebook from sync, the server's id – usually its local id too; forgotten with
-  `markLocalOnly()`) and `syncName` (the server's name as last seen or set). `turnOnSync(server, words, create)` connects before anything
+  `markLocalOnly()`), `syncName` (the server's name as last seen or set) and `syncRename` (renamed here, the name not on the server yet). `turnOnSync(server, words, create)` connects before anything
   is saved (a key the server doesn't know: "This sync key isn't known on this server…"); `turnOffSync()` forgets
   the account and every notebook's sync cells; `deleteEverything()`, `syncUsage()`; `setNotebookSync(id, on)` – on:
   `createRemoteNotebook(name, syncId)`; off: `deleteRemoteNotebook()` (already gone counts as done), then local only
-  – a notebook syncs on all devices or none; `renameOnServer()`,
+  – a notebook syncs on all devices or none; `renameOnServer()` after every rename of a synced notebook (it is
+  renamed on all devices; offline it stays pending in `syncRename`, no error),
   `deleteOnServer()` (only for a server notebook that isn't on this device – the trash on a local row never touches
   the server); `notebooksToDownload()` / `downloadNotebook()` – syncs the remote notebook into a temporary
   store until its first pull is merged (`onProgress` from the cursor and head of each page), writes it into the new
   notebook's storage (`writeNotebookContent()`, persist*.ts), then adds it to the list (same id unless taken; a
   taken name gets a number). Each window keeps one account connection; `startSync()` (app/_layout.tsx) follows the
-  device store and syncs the open notebook when sync is on and the notebook syncs. `reconcileRemote()` runs on
-  start and on every `onNotebooksChanged()`: renamed on the server → renamed here; gone from the server → local
+  device store and syncs the open notebook when sync is on and the notebook syncs. `catchUp()` runs on
+  start, on every `onNotebooksChanged()`, when the open notebook is synced again while a rename is pending, and for
+  Settings' list: it sends pending renames (only of notebooks still on the server), then `reconcileRemote()`:
+  renamed on the server → renamed here (unless a newer rename here is pending); gone from the server → local
   only (the server id forgotten), quietly – the 'gone' answer of a live sync only triggers it, no error shows. Status in `statusStore` (`status`, `detail`, `kind`): connecting → syncing → synced, offline, refused, error
   (`kind` e.g. `full`); the switcher and Settings map it to a state (`notebookState()`); a synced notebook not open in this
   window is "waiting". The official server's address is `OFFICIAL_SYNC_SERVER` (`src/config`,

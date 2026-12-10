@@ -5,7 +5,8 @@
  *
  * - Settings → Sync account: turnOnSync() (a new key or one from another device), turnOffSync(), deleteEverything(),
  *   syncUsage().
- * - Per notebook: setNotebookSync() (on: the notebook is made on the server), renameOnServer(), deleteOnServer();
+ * - Per notebook: setNotebookSync() (on: the notebook is made on the server), renameOnServer() (after a rename
+ *   here: on all devices; offline, it goes up when sync next connects), deleteOnServer();
  *   "New notebook… → From sync": notebooksToDownload(), downloadNotebook().
  * - startSync(): the window's live sync of the notebook it shows, while sync is on and that notebook syncs. A
  *   window shows one notebook, so a notebook syncs whenever it is open somewhere.
@@ -21,8 +22,8 @@ import { currentNotebookId, hasNotebook, notebookName, notebookStorage, NOTEBOOK
 import { store } from './store';
 import { checkServer, connect, SyncError, type SyncAccount } from './syncClient';
 import {
-  addFromSync, clearDeviceSync, deviceSync, markLocalOnly, markRemoteName, markSynced, notebookSyncId, notOnDevice,
-  reconcileRemote, saveDeviceSync, serverIdFor, type DeviceSync,
+  addFromSync, clearDeviceSync, deviceSync, markLocalOnly, markRenamePending, markSynced, notebookSyncId, notOnDevice,
+  pendingRenames, reconcileRemote, renameSent, saveDeviceSync, serverIdFor, type DeviceSync,
 } from './syncSettings';
 
 /** Quiet time after the last merged change before the tree is checked (see liveRepair). */
@@ -186,18 +187,48 @@ export async function setNotebookSync(id: string, on: boolean): Promise<string |
   return null;
 }
 
-/** Gives a synced notebook its current name on the server too. Null when done. */
+/**
+ * After a rename here: a synced notebook gets its new name on the server too, so every device shows it. When the
+ * server can't be reached the name stays pending and goes up when sync next connects (catchUp) – no error for that.
+ * Null when done or pending, else what's wrong (it stays pending and is tried again).
+ */
 export async function renameOnServer(id: string): Promise<string | null> {
   const syncId = notebookSyncId(id);
   if (!syncId) return null;
+  markRenamePending(id);
   const name = notebookName(id);
   try {
     await (await openAccount()).renameRemoteNotebook(syncId, name);
   } catch (e) {
-    return messageOf(e);
+    return e instanceof SyncError && e.kind === 'offline' ? null : messageOf(e);
   }
-  markRemoteName(id, name);
+  renameSent(id, name);
   return null;
+}
+
+/**
+ * Once connected: sends the names of notebooks renamed here while the server couldn't be reached (only those still
+ * on the server – one deleted meanwhile isn't made again), then brings the account's list into this device's
+ * (reconcileRemote). Returns the account's notebooks, with the names just sent.
+ */
+async function catchUp(a: SyncAccount, live: () => boolean = () => true) {
+  const remote = await a.listNotebooks();
+  const sent = new Map<string, string>();
+  for (const id of pendingRenames()) {
+    const syncId = notebookSyncId(id);
+    if (!remote.some((r) => r.id === syncId)) continue;
+    const name = notebookName(id);
+    try {
+      await a.renameRemoteNotebook(syncId, name);
+      renameSent(id, name);
+      sent.set(syncId, name);
+    } catch {
+      // Stays pending: tried again next time.
+    }
+  }
+  const list = remote.map((r) => (sent.has(r.id) ? { ...r, name: sent.get(r.id)! } : r));
+  if (live()) reconcileRemote(list);
+  return list;
 }
 
 /** Deletes a notebook from the server, with its history and images (other devices keep their copy). Null when done. */
@@ -213,9 +244,7 @@ export async function deleteOnServer(syncId: string): Promise<string | null> {
 /** The account's notebooks that aren't on this device yet, by name; or what's wrong. */
 export async function notebooksToDownload(): Promise<{ id: string; name: string }[] | { error: string }> {
   try {
-    const remote = await (await openAccount()).listNotebooks();
-    reconcileRemote(remote);
-    return notOnDevice(remote);
+    return notOnDevice(await catchUp(await openAccount()));
   } catch (e) {
     return { error: messageOf(e) };
   }
@@ -314,14 +343,13 @@ function syncOpenNotebook(syncId: string, o: StartSyncOptions): () => void {
   const repair = liveRepair();
   setSyncStatus('connecting');
 
-  const reconcile = (a: SyncAccount) =>
-    a.listNotebooks().then((list) => !stopped && reconcileRemote(list), () => {});
+  const reconcile = (a: SyncAccount) => catchUp(a, () => !stopped).then(() => {}, () => {});
 
   async function begin() {
     try {
       const a = await openAccount();
       if (stopped) return;
-      // Renames and deletions made on other devices reach this device's list.
+      // Renames and deletions made on other devices reach this device's list; renames made here while offline go up.
       void reconcile(a);
       unlisten = a.onNotebooksChanged(() => void reconcile(a));
       const sync = a.syncNotebook(syncId, store, {
@@ -332,6 +360,8 @@ function syncOpenNotebook(syncId: string, o: StartSyncOptions): () => void {
           // Deleted on the server (from another device): this device keeps it, local only.
           if (kind === 'gone') return void reconcile(a);
           setSyncStatus(status, detail, kind);
+          // Back in touch with the server: a rename made here meanwhile goes up now.
+          if (status === 'synced' && pendingRenames().length) void reconcile(a);
         },
         onMerged: (first) => {
           if (stopped) return;

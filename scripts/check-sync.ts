@@ -163,15 +163,32 @@ try {
 }
 eq('from sync twice with one id: refused', threw, 'That notebook is already on this device.');
 
-// Another device renamed "Work" everywhere and deleted "My notes" from the server.
+// Another device renamed "Work" and deleted "My notes" from the server.
 const r1 = Z.reconcileRemote([{ id: remoteWork.id, name: 'Job' }]);
 eq('reconcile: renamed elsewhere → new name; deleted → local only', [r1, notebookName(local), Z.isNotebookSynced(FIRST_NOTEBOOK_ID)], [{ renamed: [local], gone: [FIRST_NOTEBOOK_ID] }, 'Job', false]);
 renameNotebook(local, 'Job here');
 eq('reconcile: a name changed only here stays', [Z.reconcileRemote([{ id: remoteWork.id, name: 'Job' }]), notebookName(local)], [{ renamed: [], gone: [] }, 'Job here']);
 eq('reconcile: unreadable name changes nothing', Z.reconcileRemote([{ id: remoteWork.id, name: null }]), { renamed: [], gone: [] });
 
+// Renamed here while the server can't be reached: pending until sent; the newer name here wins over the server's.
+eq('pending rename: none yet', Z.pendingRenames(), []);
+Z.markRenamePending(local);
+Z.markRenamePending(FIRST_NOTEBOOK_ID); // doesn't sync (any more): nothing to send
+eq('pending rename: only the synced one', Z.pendingRenames(), [local]);
+eq('pending rename: the server’s name doesn’t win', [Z.reconcileRemote([{ id: remoteWork.id, name: 'Job elsewhere' }]), notebookName(local)], [{ renamed: [], gone: [] }, 'Job here']);
+Z.renameSent(local, 'Job');
+eq('pending rename: an older name sent – still pending', Z.pendingRenames(), [local]);
+Z.renameSent(local, 'Job here');
+eq('pending rename: sent', [Z.pendingRenames(), deviceStore.getCell(NOTEBOOKS, local, 'syncName')], [[], 'Job here']);
+eq('pending rename: then a rename elsewhere wins again', [Z.reconcileRemote([{ id: remoteWork.id, name: 'Job elsewhere' }]).renamed, notebookName(local)], [[local], 'Job elsewhere']);
+Z.markRenamePending(local);
+
 Z.clearDeviceSync();
-eq('sync off: account and every notebook’s sync forgotten, notebooks stay', [Z.deviceSync(), Z.isNotebookSynced(local), deviceStore.getCell(NOTEBOOKS, local, 'syncId'), hasNotebook(local)], [null, false, undefined, true]);
+eq(
+  'sync off: account and every notebook’s sync forgotten, notebooks stay',
+  [Z.deviceSync(), Z.isNotebookSynced(local), deviceStore.getCell(NOTEBOOKS, local, 'syncId'), deviceStore.getCell(NOTEBOOKS, local, 'syncRename'), hasNotebook(local)],
+  [null, false, undefined, undefined, true],
+);
 
 // ---------- against the real server ----------
 
@@ -273,7 +290,7 @@ try {
 
   // Renames: here → everywhere; elsewhere → here.
   renameNotebook(nb.id, 'Notes 2026');
-  eq('rename everywhere', await S.renameOnServer(nb.id), null);
+  eq('rename here: on the server too', await S.renameOnServer(nb.id), null);
   eq('the server has the new name', (await other.listNotebooks()).map((n) => n.name), ['Notes 2026']);
   await other.renameRemoteNotebook(nb.id, 'Journal');
   eq('renamed on another device: this device takes the name', await until(() => notebookName(nb.id) === 'Journal'), true);
@@ -380,6 +397,40 @@ try {
   const closedUrl = `http://127.0.0.1:${await closed.listen(0)}`;
   eq('closed server: plain words', await S.turnOnSync(closedUrl, createSyncKey(), true), 'This sync server doesn’t take new sync keys.');
   await closed.close();
+
+  // Renamed while the server can't be reached: kept here, no error; sent once connected again – but a notebook
+  // deleted from the server meanwhile isn't made again by it.
+  let unreachable = false;
+  S.setSyncFetch((async (...a: Parameters<typeof fetch>) => {
+    if (unreachable) throw new TypeError('Failed to fetch');
+    return fetch(...a);
+  }) as typeof fetch);
+  eq('offline rename: sync on', await S.turnOnSync(base, createSyncKey(), true), null);
+  eq('offline rename: sync “My notes”', await S.setNotebookSync(FIRST_NOTEBOOK_ID, true), null);
+  const offId = Z.notebookSyncId(FIRST_NOTEBOOK_ID);
+  const firstName = notebookName(FIRST_NOTEBOOK_ID);
+  unreachable = true;
+  renameNotebook(FIRST_NOTEBOOK_ID, 'Renamed offline');
+  eq(
+    'offline rename: no error, kept here, pending',
+    [await S.renameOnServer(FIRST_NOTEBOOK_ID), notebookName(FIRST_NOTEBOOK_ID), Z.pendingRenames()],
+    [null, 'Renamed offline', [FIRST_NOTEBOOK_ID]],
+  );
+  unreachable = false;
+  eq('offline rename: connected again', await S.notebooksToDownload(), []);
+  const viaKey = await connect(base, String(deviceStore.getValue('syncKey')));
+  eq('offline rename: sent, the server has it', [Z.pendingRenames(), (await viaKey.listNotebooks()).find((n) => n.id === offId)?.name], [[], 'Renamed offline']);
+  unreachable = true;
+  renameNotebook(FIRST_NOTEBOOK_ID, 'Renamed again');
+  eq('offline rename again: pending', [await S.renameOnServer(FIRST_NOTEBOOK_ID), Z.pendingRenames()], [null, [FIRST_NOTEBOOK_ID]]);
+  await viaKey.deleteRemoteNotebook(offId);
+  unreachable = false;
+  await S.notebooksToDownload();
+  eq('deleted meanwhile: not made again, local only', [(await viaKey.listNotebooks()).length, Z.isNotebookSynced(FIRST_NOTEBOOK_ID), Z.pendingRenames()], [0, false, []]);
+  viaKey.close();
+  S.turnOffSync();
+  S.setSyncFetch(undefined);
+  renameNotebook(FIRST_NOTEBOOK_ID, firstName);
 
   // Checks can count the requests.
   let calls = 0;
