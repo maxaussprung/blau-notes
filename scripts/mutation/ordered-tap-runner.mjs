@@ -5,7 +5,7 @@ import { createTapTestRunnerFactory } from '@stryker-mutator/tap-runner';
 
 const createTapTestRunner = createTapTestRunnerFactory();
 
-const ORDER = ['data', 'primary', 'firstrun', 'preupdate', 'feedback', 'backup-folder', 'sync', 'e2ee', 'images', 'notebooks', 'undo', 'inlinerender', 'persist', 'olddata', 'model'];
+const ORDER = ['data', 'primary', 'firstrun', 'preupdate', 'feedback', 'backup-folder', 'sync', 'e2ee', 'images', 'profiles', 'undo', 'inlinerender', 'persist', 'olddata', 'model'];
 const rank = (file) => {
   const i = ORDER.findIndex((name) => file.endsWith(`/${name}.tap.mjs`));
   return i < 0 ? ORDER.length : i;

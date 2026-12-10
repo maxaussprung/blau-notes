@@ -1,7 +1,7 @@
 /**
- * Image files travel next to the notes, not inside them (src/data/imageRefs.ts). While a notebook syncs
- * (src/data/notebookSync.ts), each image its notes refer to is checked once per session through an image
- * transport – the sync server's encrypted image files of that notebook (src/data/syncClient.ts): a file this device
+ * Image files travel next to the notes, not inside them (src/data/imageRefs.ts). While a profile syncs
+ * (src/data/profileSync.ts), each image its notes refer to is checked once per session through an image
+ * transport – the sync server's encrypted image files of that profile (src/data/syncClient.ts): a file this device
  * has and the server lacks is uploaded; a file the server has and this device lacks is downloaded, and kept only if
  * its bytes match its name. What can't be done yet – the other device hasn't uploaded it, the device is offline,
  * the space on the server is full – is tried again later, quietly, waiting longer each time. Nothing here blocks
@@ -12,7 +12,7 @@ import type { ImageStore } from '@/lib/imageStore';
 import { sha256Hex } from '@/lib/sha256';
 import { parseImageRef, referencedImages } from './imageRefs';
 
-/** Where a notebook's image files are kept on the server. Throws a SyncError (src/data/syncClient.ts) on failure. */
+/** Where a profile's image files are kept on the server. Throws a SyncError (src/data/syncClient.ts) on failure. */
 export type ImageTransport = {
   has(name: string): Promise<boolean>;
   /** The file's bytes, decrypted; null when the server doesn't have it. */

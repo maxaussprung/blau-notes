@@ -9,20 +9,25 @@ import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-
 import { Provider } from 'tinybase/ui-react';
 import { seedFirstRun, watchFirstEdit } from '@/data/firstRun';
 import { addSubpage, ensureSpaceColors, isPageAlive, primarySpaceId, repairTree } from '@/data/model';
-import { readNotebookTables, removeNotebookStorage, saveNow, startDevicePersistence, startPersistence, writeNotebookContent } from '@/data/persist';
+import {
+  readProfileTables, removeProfileStorage, saveNow, setBeforeWindowClose, startDevicePersistence, startPersistence, writeProfileContent,
+} from '@/data/persist';
 import { indexes, store } from '@/data/store';
 import { DEVICE, deviceStore, LOCAL, localStore, STATUS, statusStore } from '@/data/local';
-import { setNotebookApp, watchOpenNotebookRemoved } from '@/data/notebookActions';
+import { setProfileApp } from '@/data/profileActions';
 import {
-  adoptDeviceValues, chooseNotebook, currentNotebookName, FIRST_NOTEBOOK_ID, lastOpenedNotebook, NOTEBOOKS, rememberOpened,
-  setCurrentNotebook, setNotebookStorage,
-} from '@/data/notebooks';
+  adoptDeviceValues, chooseProfile, clearProfileWindow, currentProfileId, currentProfileName, FIRST_PROFILE_ID, lastUsedProfile,
+  PROFILES, profileName, profileWindow, rememberUsed, setCurrentProfile, setProfileStorage, setProfileWindow, takeOpenAtQuit,
+} from '@/data/profiles';
 import * as sync from '@/data/sync';
 import * as backup from '@/data/backup';
 import { hasNativeMenu, installCursorStyles, installDesktopFeel, onMenuAction } from '@/lib/desktop';
 import { globalKeyAction } from '@/lib/globalKeys';
 import { isDesktopApp } from '@/lib/openUrl';
-import { onReloadInto, reloadInto, setWindowNotebook, setWindowTitle, wantedByWindow } from '@/lib/notebookWindows';
+import {
+  closeThisWindow, isAppStart, onReloadInto, onWindowFocus, openProfileWindow, reloadInto, setWindowProfile, setWindowTitle,
+  wantedByWindow, windowLabel,
+} from '@/lib/profileWindows';
 import { askPersistentStorage } from '@/lib/persistentStorage';
 import { isApple } from '@/lib/shortcuts';
 import { installErrorBuffer } from '@/lib/appInfo';
@@ -48,7 +53,7 @@ installErrorBuffer();
 
 type Load = 'loading' | 'ready' | 'failed';
 
-/** The device store (list of notebooks, device settings) is loaded once per page and kept saved. */
+/** The device store (list of profiles, device settings) is loaded once per page and kept saved. */
 let device: Promise<{ flush: () => Promise<void>; destroy: () => void }> | null = null;
 function startDevice() {
   device ??= startDevicePersistence().catch((e) => {
@@ -58,31 +63,58 @@ function startDevice() {
   return device;
 }
 
+/** Desktop app: the other profiles that were open in a window when the app last quit (reopened once this one shows). */
+let reopenAtStart: string[] = [];
+
 /**
- * Opens this window's notebook (src/data/notebooks.ts): the one asked for in the address or shown before a reload,
- * else the one opened last on this device, else the first. Then loads and keeps saving its notes.
+ * Opens this window's profile (src/data/profiles.ts): the one asked for in the address or shown before a reload,
+ * else – the desktop app starting – the ones that were open when it last quit (this window takes the one used last,
+ * the others get their windows back), else the one used last on this device, else the first. Then loads and keeps
+ * saving its notes.
  */
-async function openNotebook() {
+async function openProfile() {
   const d = await startDevice();
-  const id = chooseNotebook([...wantedByWindow(), lastOpenedNotebook()]);
-  setCurrentNotebook(id);
-  setWindowNotebook(id);
-  rememberOpened(id);
-  setNotebookStorage({ read: readNotebookTables, remove: removeNotebookStorage, write: writeNotebookContent });
-  setNotebookApp({ saveDevice: d.flush });
+  const openAtQuit = isAppStart() ? takeOpenAtQuit() : [];
+  const id = chooseProfile([...wantedByWindow(), ...openAtQuit, lastUsedProfile()]);
+  reopenAtStart = openAtQuit.filter((other) => other !== id);
+  setCurrentProfile(id);
+  setWindowProfile(id);
+  rememberUsed(id);
+  // Desktop app: the profile is open in this window now (Open finds it; the next start reopens it).
+  if (windowLabel()) setProfileWindow(id, windowLabel());
+  setProfileStorage({ read: readProfileTables, remove: removeProfileStorage, write: writeProfileContent });
+  setProfileApp({
+    saveDevice: d.flush,
+    openWindow: (other) => openProfileWindow(other, profileName(other), profileWindow(other)),
+    closeWindow: closeThisWindow,
+  });
+  // Closing the window: its profile isn't open any more (saved with the last save before it closes).
+  setBeforeWindowClose(() => windowLabel() && clearProfileWindow(id, windowLabel()));
   const p = await startPersistence(id);
-  // The first start with notebooks: the device settings kept with "My notes" until now become the device's.
-  if (id === FIRST_NOTEBOOK_ID) adoptDeviceValues(localStore);
+  // The first start with profiles: the device settings kept with "My notes" until now become the device's.
+  if (id === FIRST_PROFILE_ID) adoptDeviceValues(localStore);
   return p;
 }
 
-/** The window's title (desktop) follows the open notebook's name. */
-function useNotebookTitle(ready: boolean) {
+/**
+ * The window's title (desktop) follows the open profile's name; coming to the front makes it the profile used last
+ * (the next start opens it). At the app's start, the other windows open last time open again.
+ */
+function useProfileWindow(ready: boolean) {
   useEffect(() => {
     if (!ready) return;
-    setWindowTitle(currentNotebookName());
-    const id = deviceStore.addRowListener(NOTEBOOKS, null, () => setWindowTitle(currentNotebookName()));
-    return () => void deviceStore.delListener(id);
+    setWindowTitle(currentProfileName());
+    const id = deviceStore.addRowListener(PROFILES, currentProfileId(), () => setWindowTitle(currentProfileName()));
+    const stopFocus = onWindowFocus(() => rememberUsed(currentProfileId()));
+    const others = reopenAtStart;
+    reopenAtStart = [];
+    void (async () => {
+      for (const other of others) await openProfileWindow(other, profileName(other)).catch(() => {});
+    })();
+    return () => {
+      deviceStore.delListener(id);
+      stopFocus();
+    };
   }, [ready]);
 }
 
@@ -96,30 +128,24 @@ export default function RootLayout() {
     let cancelled = false;
     let persister: { destroy: () => unknown } | undefined;
     let stopWatching: (() => void) | undefined;
-    let stopGone: (() => void) | undefined;
-    openNotebook()
+    openProfile()
       .then((p) => {
         if (cancelled) return void p.destroy();
         persister = p;
-        // Switching notebooks loads the app again in that notebook (src/lib/notebookWindows.ts); deleting the open
-        // one stops saving it first, so nothing is written after its data is gone.
-        setNotebookApp({
-          open: async (id) => {
+        // Loading a profile into this window (after deleting the open one, or with the synced profile in place of
+        // its pages) loads the app again (src/lib/profileWindows.ts); leaving stops saving first, so nothing is
+        // written after its data is gone or replaced.
+        setProfileApp({
+          open: async (id, path) => {
             await saveNow().catch(() => {});
             persister?.destroy();
             persister = undefined;
-            reloadInto(id);
+            reloadInto(id, path);
           },
           leave: () => {
             persister?.destroy();
             persister = undefined;
           },
-        });
-        // Another window deleted this notebook: stop saving it and open another one.
-        stopGone = watchOpenNotebookRemoved(() => {
-          persister?.destroy();
-          persister = undefined;
-          reloadInto(chooseNotebook([lastOpenedNotebook()]));
         });
         // Web: ask the browser not to clear the notes when the disk runs low.
         void askPersistentStorage();
@@ -142,12 +168,11 @@ export default function RootLayout() {
     return () => {
       cancelled = true;
       stopWatching?.();
-      stopGone?.();
       persister?.destroy();
     };
   }, [attempt]);
 
-  // Native: switching notebooks loads again in place (web and desktop reload the page instead).
+  // Native: loading the profile again happens in place (web and desktop reload the page instead).
   useEffect(() => {
     onReloadInto(() => {
       store.setMergeableContent([[{}, '', 0] as any, [{}, '', 0] as any]);
@@ -158,7 +183,7 @@ export default function RootLayout() {
   }, []);
 
   useDailyBackups(load === 'ready');
-  useNotebookTitle(load === 'ready');
+  useProfileWindow(load === 'ready');
 
   return (
     <SafeAreaProvider>
@@ -240,7 +265,7 @@ function useDailyBackups(ready: boolean) {
   }, [ready]);
 }
 
-/** Syncs the open notebook while sync is on and the notebook syncs (src/data/sync.ts follows the settings). */
+/** Syncs the open profile while it has a sync key (src/data/sync.ts follows its settings). */
 function SyncManager() {
   useEffect(() => sync.startSync(), []);
   return null;

@@ -35,10 +35,13 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Not tested
 
-- **2026-12-10 – A window per notebook has never opened in the real desktop app.** "Open in new window", the
-  window title, the menu going to the window in front and "Show in Finder / Explorer" are checked against a stubbed
-  Tauri API in Chromium and with `cargo check`, not in a running Tauri build (WebKit / WebView2). *Changes when:*
-  Max tries it in a build, or the desktop window joins the automatic tests.
+- **2026-12-10 – A window per profile has never opened in the real desktop app.** Open, Add profile…, Delete this
+  profile… closing its window, the window title, reopening the windows open at quit, the menu going to the window
+  in front and "Show in Finder / Explorer" are checked against a stubbed Tauri API in Chromium (a page per window)
+  and with `cargo check`, not in a running Tauri build (WebKit / WebView2). Whether quitting the app leaves each
+  window's record in place – so the next start reopens it – depends on Tauri not sending a close request per window
+  on quit; that is untested. *Changes when:* Max tries it in a build, or the desktop window joins the automatic
+  tests.
 
 - **2026-12-07 – Image files in the desktop window's storage are only tested in Chromium.** The new image store
   keeps Blobs in IndexedDB; the browser tests prove it in Chromium, but the installed desktop app uses the system
@@ -90,9 +93,9 @@ true, strike it through and say what replaced it – don't delete it.
   `startAutoLoad()` of the IndexedDB persister reads the saved notes once a second and, when they changed (also by
   this window's own save), puts them in place of the store's content (`setMergeableContent`), even on a mergeable
   store. The copy it read is a moment old, so keys typed in that moment were lost – seen as cut text while a
-  notebook synced. Its save likewise writes the store as it is, so with two windows of one notebook the one that was
+  profile synced. Its save likewise writes the store as it is, so with two windows of one profile the one that was
   behind put older text back on disk. `persist.web.ts` loads once, then merges only newer cells itself, and saves by
-  merging with what is saved in one transaction (same format, so older versions still read it). The notebook's device-local
+  merging with what is saved in one transaction (same format, so older versions still read it). The profile's device-local
   values (a plain store, written a few times per session) still go through it, so one of those can in theory step
   back to its saved value. *Changes when:* TinyBase merges on auto-load for mergeable stores.
 
@@ -104,16 +107,20 @@ true, strike it through and say what replaced it – don't delete it.
 - **2026-12-10 – A lost sync key can't be recovered.** Sync is end-to-end encrypted with a key of 24 words and has no
   accounts, passwords or reset. Whoever loses every device and the words loses what was only on the server; whoever
   has the words has the notes. *Changes when:* never, by design – the app must make writing the words down easy.
-- **2026-12-10 – A synced notebook syncs only while it is open in a window.** A window holds one notebook, so the
-  others catch up the next time they are opened; the notebook menu shows them as "Syncs when open". *Changes when:*
-  notebooks sync in the background without being open.
+- **2026-12-10 – A synced profile syncs only while it is open in a window.** A window holds one profile, so a
+  profile without a window catches up the next time it is opened. *Changes when:* profiles sync in the background
+  without being open.
+- **2026-12-10 – A sync key from before profiles may hold several notebooks; the app uses only the first.** Sync
+  keys made while profiles were notebooks can have more than one on the server. "I have a sync key" takes the first
+  in the server's order and leaves the others there, unseen; they count towards the key's storage until "Delete
+  everything on the server". *Changes when:* someone needs one of the others back (Max's test data only so far).
 - **2026-12-10 – "Official Notit server" points at a placeholder.** `OFFICIAL_SYNC_SERVER` (`src/config`, set with
   `EXPO_PUBLIC_SYNC_SERVER` at build time) is `https://sync.notit.app` until the official server runs; choosing it
   before then says the server can't be reached. *Changes when:* the server is up and its address is set.
-- **2026-12-10 – Every app start fetches each synced notebook again from its latest snapshot.** The device doesn't
+- **2026-12-10 – Every app start fetches each synced profile again from its latest snapshot.** The device doesn't
   remember how far it got, so a start downloads the snapshot plus the changes after it (compressed; images are not
-  fetched again). Fine for notes; it shows on slow connections with big notebooks. *Changes when:* the cursor and
-  the server's state are kept with each notebook on the device.
+  fetched again). Fine for notes; it shows on slow connections with big profiles. *Changes when:* the cursor and
+  the server's state are kept with each profile on the device.
 - **2026-12-10 – The rename to Notit moved the storage: the first start after it is empty on every device.** Max
   wanted every name and identifier to be Notit and explicitly no data migration. The desktop app's data folder
   (`com.maxaussprung.notit`), the IndexedDB databases (`notit`, `notit-local`, `notit-handles`, `notit-images`) and
@@ -125,8 +132,8 @@ true, strike it through and say what replaced it – don't delete it.
   rename should decide again whether to migrate.
 - **2026-12-07 – Image files are never deleted, so they accumulate.** Images are kept as separate files in their
   original quality (IndexedDB `notit-images` on each web/desktop device, encrypted in the sync
-  server's database). Nothing deletes them on their own: not the Trash, not "Delete forever" (on the server only deleting the
-  notebook or the whole sync key does) – the simplest behaviour
+  server's database). Nothing deletes them on their own: not the Trash, not "Delete forever" (on the server only deleting
+  everything stored for the sync key does) – the simplest behaviour
   that can never lose a picture that some block, backup or other device still needs. Big photos add up on every
   device and on the server. *Changes when:* someone writes a clean-up that is provably safe across devices and
   backups (e.g. only files no block anywhere refers to, long after their last use), or space becomes a problem.

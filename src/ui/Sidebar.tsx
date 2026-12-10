@@ -12,7 +12,7 @@ import { focusLater, IconButton, radioKeys, Row, rowButtonWidth, SectionLabel, s
 import { useOffersKeyboardShortcuts, useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
 import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, LEAD_WIDTH, LeadSlot, PageIcon, PlusIcon, SettingsIcon, StarIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
-import { NotebookSwitcher } from './NotebookSwitcher';
+import { SyncStateIcon, useSyncState } from './SyncStatus';
 import { WebStorageHint } from './WebStorageNotice';
 import { useTheme } from './theme';
 import { movedMessage, parentOf, TreeDragOverlay, usePageTreeDrag, useTreeDrag } from './pageTreeDrag';
@@ -424,8 +424,6 @@ export function Sidebar() {
     <View role="navigation" aria-label="Sidebar" style={{ flex: 1, backgroundColor: t.sidebar }} {...webData(chrome)}>
       {/* macOS desktop app: room for the traffic lights, and a handle to drag the window. */}
       {isMacDesktopApp && <View style={{ height: TITLE_BAR_HEIGHT }} {...webData(dragRegion)} />}
-      {/* Above the spaces: which notebook this is; its dropdown floats over the list below. */}
-      <NotebookSwitcher />
       <ScrollView {...treeDrag.scrollProps} contentContainerStyle={{ padding: 8, paddingBottom: 24 }}>
         <SpaceSwitcher close={close} />
 
@@ -492,14 +490,16 @@ function BackupDueBadge() {
   return due ? <Text style={{ color: t.warning, fontSize: 12 }}>Backup due</Text> : null;
 }
 
-/** Settings (the open notebook's sync state shows at the notebook switcher). */
+/** Settings, followed by the open profile's sync state (a small cloud) while it syncs. */
 function SettingsRow({ active, onPress }: { active: boolean; onPress: () => void }) {
   const t = useTheme();
   const icon = Math.round(16 * useIconScale());
+  const { state, label } = useSyncState();
   return (
-    <Row active={active} aria-current={active ? 'page' : undefined} accessibilityLabel="Settings" onPress={onPress}>
+    <Row active={active} aria-current={active ? 'page' : undefined} accessibilityLabel={state === 'off' ? 'Settings' : `Settings. ${label}`} onPress={onPress}>
       <SettingsIcon size={icon} color={t.muted} />
       <Text style={{ color: t.text, fontSize: 14 }}>Settings</Text>
+      {state !== 'off' && <SyncStateIcon state={state} size={14} />}
       <View style={{ flex: 1 }} />
       <BackupDueBadge />
     </Row>

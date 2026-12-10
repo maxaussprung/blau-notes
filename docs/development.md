@@ -47,10 +47,10 @@ pull request to main; the nightly release gate in `desktop.yml` runs the same):
 The logic checks run in Node: `npm run test:model`, `test:undo`, `test:keys`, `test:links`, `test:markdown`,
 `test:linkcolors`, `test:paste`, `test:tables`, `test:backup`, `test:code`, `test:firstrun`, `test:primary`,
 `test:preupdate`, `test:feedback` (issue links, app info never leaking note text), `test:sync` (server address,
-the device's sync account and notebooks, From sync, status), `test:e2ee` (sync key, encryption, devices converging through the real server), `test:persist` (web saving), `test:desktop` (links, desktop menu,
+each profile's sync settings, Create sync key, I have a sync key and the replace question, status), `test:e2ee` (sync key, encryption, devices converging through the real server), `test:persist` (web saving), `test:desktop` (links, desktop menu,
 updater), `test:inlinerender` (how block text and links are drawn), `test:nativefiles` (phone images and backup
-files), `test:images` (image files: original bytes, backups, sync), `test:notebooks` (the list of notebooks, each
-notebook's storage, backups per notebook, deleting, desktop windows) (`npm run test:unit` runs all of them but `test:model`, whose assertions and a short fuzz run as
+files), `test:images` (image files: original bytes, backups, sync), `test:profiles` (the list of profiles, each
+profile's storage, backups per profile, Open / Add / Delete, desktop windows) (`npm run test:unit` runs all of them but `test:model`, whose assertions and a short fuzz run as
 `test:modelquick`). `npm run test:server` starts the sync
 server (`server/`, no packages needed) on free ports with temporary data folders and checks accounts, the rate
 limit, the quota, segments and compaction, images, the long-poll and deleting.

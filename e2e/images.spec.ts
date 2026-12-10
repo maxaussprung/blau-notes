@@ -200,23 +200,25 @@ test.describe('sync', () => {
 
   test.afterAll(() => server?.stop());
 
-  /** Turns sync on (Settings → Sync account, through the development handle) and syncs the open notebook ("My notes"). */
-  const connect = (page: Page, create: boolean) =>
-    page.evaluate(
-      async ([url, key, create]) => {
-        const dev = (globalThis as any).__notesDev;
-        const problem = await dev.sync.turnOnSync(url, key, create);
-        if (problem) throw new Error(problem);
-        if (create) return dev.sync.setNotebookSync('main', true);
-        // The other device syncs its "My notes" as the first device's (its untouched welcome space makes way).
-        const syncId = await new Promise<string>((done) => {
-          const tick = () => dev.sync.notebooksToDownload().then((l: { id: string }[]) => (l.length ? done(l[0].id) : setTimeout(tick, 200)));
-          tick();
-        });
-        dev.deviceStore.setPartialRow('notebooks', 'main', { sync: true, syncId, syncName: 'My notes' });
-      },
-      [server!.url, server!.key, create] as const,
-    );
+  /**
+   * Turns sync on for the open profile (Settings → Sync, through the development handle): a new key uploads it; the
+   * key on the other device, whose profile is untouched, takes the synced profile (the window loads again).
+   */
+  const connect = async (page: Page, create: boolean) => {
+    const loaded = create ? null : page.waitForEvent('load');
+    await page
+      .evaluate(
+        async ([url, key, create]) => {
+          const res = await (globalThis as any).__notesDev.sync.turnOnSync(url, key, create);
+          if ('error' in res) throw new Error(res.error);
+        },
+        [server!.url, server!.key, create] as const,
+      )
+      .catch((e) => {
+        if (create || !/context was destroyed|navigat/i.test(String(e))) throw e;
+      });
+    await loaded;
+  };
 
   test("two devices syncing see each other's images, byte-identical", async ({ page, browser }) => {
     test.setTimeout(240_000);

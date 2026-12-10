@@ -8,7 +8,7 @@
 - `src/data/store.ts` – one TinyBase **MergeableStore** (CRDT) + indexes. Tables: `spaces`, `pages`, `blocks`,
   `tableRows` / `tableCols` / `tableCells` (table blocks' content, merged per cell – `src/data/tables.ts`) (plus
   legacy `feedback` rows from older versions, listed in the Feedback dialog until sent to GitHub or removed).
-- `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web; one set of databases per notebook
+- `src/data/persist.ts` / `persist.web.ts` – SQLite on native, IndexedDB on web; one set of databases per profile
   (below).
 - `src/data/model.ts` – all data operations (create, move, trash, restore, …). `repairTree()` restores the tree
   invariants after merges (sync, backup import): orphaned sub-pages get a new owner block, nothing is dropped.
@@ -43,72 +43,85 @@
   language label and dropdown). Unfocused code is coloured on every platform; while editing on web a coloured mirror
   sits under the field's transparent text (native edits plain) – `npm run test:code`.
 
-## Notebooks
+## Profiles
 
-- A notebook is one MergeableStore's worth of notes (everything above) with its own storage inside the app. A page
-  (window, tab) shows exactly one: `store`, `localStore`, the undo history and the persister belong to it.
-  Switching saves and loads the page again (`reloadInto()` in `src/lib/notebookWindows.ts`; native: the
-  layout resets the stores and loads again in place).
-- `src/data/notebooks.ts` – the list (`notebooks` table of `deviceStore`: `{ name, createdAt, order }`), names
-  (checked: needed, ≤ 60 characters, unique ignoring case), which one a window opens (`chooseNotebook()`: the one in
-  the address `/?notebook=<id>`, the one this window showed before a reload – sessionStorage – the one opened last
-  on this device, the first) and `storageNames()`: "My notes" (id `main`) keeps IndexedDB `notit` / `notit-local`,
-  the journal prefix `notit-unsaved:` and SQLite `notit.db`, so nothing moved; another notebook gets
-  `notit-nb-<id>` / `notit-nb-<id>-local` / `notit-nb-<id>-unsaved:` / `notit-nb-<id>.db`. The prefixes never
-  overlap, so a journal is only replayed into its own notebook.
+Profiles were called notebooks before; storage names (IndexedDB `notit-nb-<id>`, `notit-notebooks`, the device
+store's `notebooks` table, the `lastNotebook` value, sessionStorage `notit-window-notebook`) and the sync protocol
+(`/notebooks/…`, `notebook <id> …` contexts) keep the old word, so nothing moved.
+
+- A profile is one MergeableStore's worth of notes (everything above) with its own storage inside the app. A page
+  (window, tab) shows exactly one: `store`, `localStore`, the undo history, the persister and the sync connection
+  belong to it. Loading another into a window saves and loads the page again (`reloadInto()` in
+  `src/lib/profileWindows.ts`; native: the layout resets the stores and loads again in place).
+- `src/data/profiles.ts` – the list (`notebooks` table of `deviceStore`: `{ name, color, createdAt, order }`, plus
+  per profile its sync settings and the label of the window showing it), names (checked: needed, ≤ 60 characters,
+  unique ignoring case), colours (the space palette; a new profile gets the first one no profile has), which one a
+  window opens (`chooseProfile()`: the one in the address `/?profile=<id>`, the one this window showed before a
+  reload – sessionStorage – at app start the windows open at quit, the one used last on this device, the first) and
+  `storageNames()`: "My notes" (id `main`) keeps IndexedDB `notit` / `notit-local`, the journal prefix
+  `notit-unsaved:` and SQLite `notit.db`, so nothing moved; another profile gets `notit-nb-<id>` /
+  `notit-nb-<id>-local` / `notit-nb-<id>-unsaved:` / `notit-nb-<id>.db`. The prefixes never overlap, so a journal
+  is only replayed into its own profile.
 - `deviceStore` (`src/data/local.ts`, IndexedDB `notit-notebooks`; native: table `device` in `notit.db`) holds the
-  list and what belongs to the device: the notebook opened last, the sidebar width, backup on/off, the backup folder,
+  list and what belongs to the device: the profile used last, the sidebar width, backup on/off, the backup folder,
   the last backup, "backup due", the dismissed web hint. It is loaded first (`startDevicePersistence()`), then the
-  notebook. The first start with notebooks makes the existing notes "My notes" (`ensureRegistry()`) and copies the
-  device values that used to live in `notit-local` over once (`adoptDeviceValues()`; values the device already has
-  win). `localStore` stays per notebook: `pristine` / `seedSpaceId`, `lastVersion`, the pre-update copy. The sync
-  account and which notebooks sync are the device's (see Sync).
+  profile. The first start makes the existing notes "My notes" (`ensureRegistry()`) and copies the device values
+  that used to live in `notit-local` over once (`adoptDeviceValues()`; values the device already has win).
+  `localStore` stays per profile: `pristine` / `seedSpaceId`, `lastVersion`, the pre-update copy.
   Several windows share `deviceStore`, so it is a MergeableStore and each window merges what the others saved
   (once a second and right before each of its own saves) – TinyBase's own loading would replace the store, and a
-  window saving just before it saw another's new notebook would drop it.
-- Image files stay in one store for all notebooks (`notit-images`): they are named by their content, so a file is
-  the same whichever notebook refers to it, and nothing is ever deleted (see Images).
-- `src/data/notebookActions.ts` – switch, "New notebook…" (adds it and opens it; `seedFirstRun()` gives a new
-  notebook one empty space named after it instead of the welcome space), delete: a backup of the notebook first
-  (`saveSafetyBackup`, `notit-<name>-before-delete-….zip`) – nothing is deleted if it fails – then off the list,
-  other windows get `LEAVE_WAIT_MS` to notice (`watchOpenNotebookRemoved()`: they stop saving and open another),
-  then its databases and journals go (`removeNotebookStorage()`). Never the last one. Only this device's copy goes:
-  taking it off the list stops its sync in every window (`startSync()` follows the list) before its data is
-  removed; a synced notebook stays on the server, so `notOnDevice()` offers it again ("Not on this device").
-- Backups of every notebook: `backUpNow()` (daily and "Back up now") writes the open notebook from memory and reads
-  each other one once from its storage (`readNotebookTables()`), one file per notebook named after it.
-- Desktop windows (`src/lib/notebookWindows.ts`): "Open in new window" makes a `WebviewWindow` labelled `nb-<id>`
-  at `/?notebook=<id>`, titled with the notebook's name (or focuses it); every window sets its title to its
-  notebook. `src-tauri/capabilities/default.json` allows windows `main` and `nb-*`; the native menu is sent to the
+  window saving just before it saw another's new profile would drop it.
+- Image files stay in one store for all profiles (`notit-images`): they are named by their content, so a file is
+  the same whichever profile refers to it, and nothing is ever deleted (see Images).
+- `src/data/profileActions.ts` – Open (`openProfile()`: its window), Add (`createProfile()`: adds it, saves the list,
+  opens it in a new window; `seedFirstRun()` gives a new profile one empty space named after it instead of the
+  welcome space), delete (`deleteProfile()`: a backup first, `backupProfile()` – the same file name and place as
+  "Back up now", `notit-<name>-auto-….zip` – nothing is deleted if it fails; then off the list, its databases and
+  journals go (`removeProfileStorage()`); the open one stops saving first and its window closes when another stays
+  open, else another profile opens in it; never the last one; a synced profile stays on the server), and
+  `replaceOpenProfile()` for "I have a sync key" (stop saving, write the synced content into the profile's storage
+  with `writeProfileContent()`, which also drops its journals, save its sync settings, load the window again at
+  Settings).
+- Backups of every profile: `backUpNow()` (daily and "Back up now") writes the open profile from memory and reads
+  each other one once from its storage (`readProfileTables()`), one file per profile named after it.
+- Desktop windows (`src/lib/profileWindows.ts`): a window is one profile. Open makes a `WebviewWindow` labelled
+  `profile-<id>` at `/?profile=<id>`, titled with the profile's name – or brings the window showing it to the front
+  (by the label kept in the profile's row, else `profile-<id>`). Every window sets its title to its profile and
+  follows a rename; coming to the front makes it the one used last. Each window records its label in its profile's
+  row and clears it when it is closed (`setBeforeWindowClose()` in `persist.web.ts`); quitting doesn't close them,
+  so at the next start the first window (`main`) opens the profile used last of those and reopens the others
+  (`takeOpenAtQuit()`). `closeThisWindow()` closes a window only while another stays open.
+  `src-tauri/capabilities/default.json` allows windows `main` and `profile-*`; the native menu is sent to the
   focused window only (`src-tauri/src/lib.rs`), and `onMenuAction()` listens to its own window.
-- UI: `src/ui/NotebookSwitcher.tsx` (top of the sidebar: switch, "New notebook…", "Manage notebooks…"),
-  `src/ui/NotebookList.tsx` (Settings → Notebooks: rename, delete, open in a new window, the sync switch, the
-  server's notebooks with Download / delete from the server; `showNotebookList()` scrolls it into view and focuses
-  its heading), `src/ui/PromptDialog.tsx` (name), `src/ui/StorageSection.tsx`
-  (Settings → Danger zone), `src/ui/WebStorageNotice.tsx` (web app only). Checks: `npm run test:notebooks`
-  (`scripts/check-notebooks.ts`, on the real IndexedDB persister over a fake IndexedDB) and `e2e/notebooks.spec.ts`.
+- UI: `src/ui/ProfileSection.tsx` (Settings → Profile, the first section: this profile's name and colour; desktop
+  app only: the other profiles with Open, Add profile…, Delete this profile…), `src/ui/PromptDialog.tsx` (rename),
+  `src/ui/StorageSection.tsx` (Settings → Danger zone), `src/ui/WebStorageNotice.tsx` (web app only). Nothing about
+  profiles is in the sidebar. Checks: `npm run test:profiles` (`scripts/check-profiles.ts`, on the real IndexedDB
+  persister over a fake IndexedDB) and `e2e/profiles.spec.ts` (web at phone and desktop width; the desktop app with
+  Tauri stubbed, a page per window).
 
 ## Sync
 
 Sync is end-to-end encrypted and needs no account: a **sync key** of 24 words is all a device needs (like Brave
-Sync). The server stores encrypted blobs it can't read or merge; devices do the merging.
+Sync). The server stores encrypted blobs it can't read or merge; devices do the merging. One sync key = one profile.
 
 - **The key** (`src/lib/syncKey.ts`): 256 random bits written as 24 BIP39 words (English list, the last word holds a
   checksum; also the text of a QR code). Typing is forgiving: any case, line breaks, numbering, or just the first
   four letters of each word. HKDF-SHA256 derives an **auth token** (the server stores only its SHA-256, the account
-  id), a **content key** (XChaCha20-Poly1305: notes, notebook names, image files) and an **image-name key**.
+  id), a **content key** (XChaCha20-Poly1305: notes, profile names, image files) and an **image-name key**.
   Each sealed blob is `1 · 24-byte nonce · ciphertext+tag` and is bound to its place (`notebook <id> segment`,
-  `… name`, `… image <name>`) as associated data, so the server can't move blobs between notebooks or kinds.
+  `… name`, `… image <name>`) as associated data, so the server can't move blobs between profiles or kinds.
   Libraries: `@noble/ciphers`, `@noble/hashes`, `@scure/bip39` (audited, pure JS, MIT; the BIP39 word list is
   MIT too) – the same code in browsers, the Tauri web view and Hermes; random numbers come from
   `crypto.getRandomValues` (Hermes has none: `src/lib/cryptoPolyfill.ts`, imported first by `app/_layout.tsx`, takes it from `expo-crypto`).
-- **Account → notebooks** (`src/data/syncClient.ts`): `connect(server, key, { create })` opens (or makes) the
-  account; `listNotebooks()`, `createRemoteNotebook(name, id?)`, `renameRemoteNotebook()`,
-  `deleteRemoteNotebook()`, `usage()`, `deleteAccount()`, `onNotebooksChanged()`, `close()`, and
-  `syncNotebook(id, store, { onStatus, onMerged, images })` → `{ kick, stop }`. A notebook has a random id (32 hex)
-  and an encrypted name. Failures are `SyncError`s with a `kind` and a message the app can show as it is
-  ("Your 1 GB on this sync server is full. …").
-- **Syncing a notebook** (`src/data/notebookSync.ts`): the server keeps numbered **segments** per notebook. *Pull*:
+- **Account → profiles** (`src/data/syncClient.ts`): `connect(server, key, { create })` opens (or makes) the
+  account; `listProfiles()`, `createRemoteProfile(name, id?)`, `renameRemoteProfile()`, `deleteRemoteProfile()`,
+  `usage()`, `deleteAccount()`, `onProfilesChanged()`, `close()`, and
+  `syncProfile(id, store, { onStatus, onMerged, images })` → `{ kick, stop }`. The protocol calls a profile a
+  notebook; an account can hold several (from before profiles), the app uses one. A profile on the server has a
+  random id (32 hex) and an encrypted name. Failures are `SyncError`s with a `kind` and a message the app can show
+  as it is ("Your 1 GB on this sync server is full. …").
+- **Syncing a profile** (`src/data/profileSync.ts`): the server keeps numbered **segments** per profile. *Pull*:
   everything after the device's cursor is fetched, decrypted and merged into the store (TinyBase cell stamps decide);
   a device behind the latest snapshot gets the snapshot first. *Push*: a shadow store holds what the server has
   (everything pulled and pushed this session); cells whose stamp is newer locally go up as one changes segment, a
@@ -116,48 +129,35 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   *Compact*: after 50 uncovered segments (or more bytes than the snapshot), a device whose cursor is the head
   uploads the shadow as a snapshot covering its cursor; the server stores it and deletes what it covers in one
   transaction and refuses a snapshot older than the stored one, so a device that is behind always finds either the
-  segments or a snapshot holding them. One long-poll per account (`GET /v1/live`) tells every open notebook when its
+  segments or a snapshot holding them. One long-poll per account (`GET /v1/live`) tells the open profile when its
   head moves, so changes show on other open devices within a second or two; failures are retried quietly, waiting
   longer each time. The cursor isn't kept: each session starts from the latest snapshot.
-- **The app's side** (`src/data/syncSettings.ts`, `src/data/sync.ts`): one account per device – `deviceStore`
-  values `syncServer` / `syncKey` – and per notebook the cells `sync` (on/off), `syncId` (its server id: a new one
-  each time it starts syncing; for a notebook from sync, the server's id – usually its local id too; forgotten with
-  `markLocalOnly()`), `syncName` (the server's name as last seen or set) and `syncRename` (renamed here, the name not on the server yet). `turnOnSync(server, words, create)` connects before anything
-  is saved (a key the server doesn't know: "This sync key isn't known on this server…"); `turnOffSync()` forgets
-  the account and every notebook's sync cells; `deleteEverything()`, `syncUsage()`; `setNotebookSync(id, on)` – on:
-  `createRemoteNotebook(name, syncId)` under `accountFreeName()` (a name the account has → the next free "Name 2",
-  renamed here too); off: `deleteRemoteNotebook()` (already gone counts as done), then local only
-  – a notebook syncs on all devices or none; `renameEverywhere()` for every rename in Settings (a synced one: a name
-  the account has is refused, `accountNameTaken()`; offline it isn't checked) and then `renameOnServer()` (it is
-  renamed on all devices; offline it stays pending in `syncRename`, no error),
-  `deleteOnServer()` (only for a server notebook that isn't on this device – the trash on a local row never touches
-  the server); `notebooksToDownload()` / `downloadNotebook()` – syncs the remote notebook into a temporary
-  store until its first pull is merged (`onProgress` from the cursor and head of each page), writes it into the new
-  notebook's storage (`writeNotebookContent()`, persist*.ts), then adds it to the list (same id unless taken; a
-  name taken here gets the next free number, here only). Each window keeps one account connection; `startSync()` (app/_layout.tsx) follows the
-  device store and syncs the open notebook when sync is on and the notebook syncs. `catchUp()` runs on
-  start, on every `onNotebooksChanged()`, when the open notebook is synced again while a rename is pending, and for
-  Settings' list: it sends pending renames (only of notebooks still on the server), then makes the account's names
-  unique (`dedupeAccountNames()`: in the server's list order – the order made – the first keeps a name, later ones
-  get the next name nobody in the list has; it reads only that list, so every device sends the same renames, and a
-  list without duplicates sends none – no back and forth; a rename that fails is worked out again next time), then
-  `reconcileRemote()`: a synced notebook takes the server's name (unless a newer rename here is pending; a name a
-  local-only notebook here has gets the next free number, here only); gone from the server → local
-  only (the server id forgotten), quietly – the 'gone' answer of a live sync only triggers it, no error shows. Status in `statusStore` (`status`, `detail`, `kind`): connecting → syncing → synced, offline, refused, error
-  (`kind` e.g. `full`); the switcher and Settings map it to a state (`notebookState()`); a synced notebook not open in this
-  window is "waiting". The official server's address is `OFFICIAL_SYNC_SERVER` (`src/config`,
-  `EXPO_PUBLIC_SYNC_SERVER` at build time). UI: `src/ui/SyncSection.tsx` (Settings → Sync account, with
-  `src/ui/NotebookList.tsx` under it), `src/ui/SyncKeyCard.tsx`
-  (words + QR code via `qr`, MIT), `src/ui/NewNotebookDialog.tsx`, `src/ui/SyncStatus.tsx`, the switcher.
+- **The app's side** (`src/data/syncSettings.ts`, `src/data/sync.ts`): per profile, the cells `syncServer`,
+  `syncKey` and `syncId` (its server id) in its row of the device store – `profileSync(id)`, `saveProfileSync()`,
+  `clearProfileSync()`; no key, no sync and no request. `turnOnSync(server, words, create)` connects before anything
+  is saved (a key the server doesn't know: "This sync key isn't known on this server…"; a key another profile here
+  uses is refused, `profileWithKey()`). A new key – or an account without a profile – takes this profile up
+  (`createRemoteProfile(name)`). Otherwise the account's first profile in the server's order becomes this one: when
+  this profile is untouched (`pristine`, or no pages) at once, else it answers `askReplace` and Settings asks;
+  `replace()` saves a backup (`backupProfile()`), fetches the remote profile into a scratch store until its first
+  pull is merged, then `replaceOpenProfile()` – the old pages never go up; `cancel()` changes nothing.
+  `turnOffSync()` forgets this profile's settings; `deleteEverything()`, `syncUsage()`, `checkSyncServer()`.
+  `startSync()` (app/_layout.tsx) follows the open profile's row and syncs it while it has a key; each window has
+  its own connection, so two profiles in two windows sync independently. Status in `statusStore` (`status`,
+  `detail`, `kind`): connecting → syncing → synced, offline, refused, error (`kind` e.g. `full`; a profile deleted
+  from the server elsewhere: "This profile isn't on the sync server any more."); `syncState()` maps it to the
+  words in Settings and the sidebar's Settings row. The official server's address is `OFFICIAL_SYNC_SERVER`
+  (`src/config`, `EXPO_PUBLIC_SYNC_SERVER` at build time). UI: `src/ui/SyncSection.tsx` (Settings → Sync, with the
+  replace question), `src/ui/SyncKeyCard.tsx` (words + QR code via `qr`, MIT), `src/ui/SyncStatus.tsx`.
 - `server/` – the sync server (Node's own `http` and `sqlite`, no packages): `app.mjs` (the protocol, described at
   its top), `index.mjs` (env, start). One SQLite file `DATA_DIR/sync.db`; 1 GB per sync key (`QUOTA_MB`), counting
   segments and images; new sync keys rate-limited per IP and day (`NEW_ACCOUNTS_PER_DAY`, 0 = closed). It also
   serves the web build. Per sync key it keeps one date, `last_seen` (the day, UTC, written at most once a day), and
   no other date or time; older databases are migrated at start (`created_at` → `last_seen`, then dropped). Deploy and security notes: [deploy.md](deploy.md); details: [server/README.md](../server/README.md).
 - Checks: `npm run test:e2ee` (key, vectors, encryption, two devices converging online / offline / across a
-  compaction, images, against the real server in-process), `npm run test:sync` (the device's account and notebooks,
-  turning on/off, From sync, renames and deletions both ways, full server, deleting everything – against the real
-  server in-process), `e2e/sync.spec.ts` (the screens on two browser contexts, phone and desktop width),
+  compaction, images, against the real server in-process), `npm run test:sync` (each profile's sync settings,
+  Create sync key, I have a sync key with and without the replace question, another profile staying silent, full
+  server, deleting everything – against the real server in-process), `e2e/sync.spec.ts` (the screens on two browser contexts, phone and desktop width),
   `npm run test:server` (the endpoints, quota, rate limit, compaction safety, the day last seen, the migration,
   error logs without ids).
 - First run (`src/data/firstRun.ts`, `npm run test:firstrun`): a new device seeds a welcome space and is `pristine`
@@ -190,9 +190,9 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   file never counts as there. Blocks show the file's `file://` URI.
 - Files are never deleted automatically – not on the device, not on the server, not when the block goes to the
   Trash or is deleted forever. They can accumulate; see [hard-truths.md](hard-truths.md).
-- Sync (`src/data/imageSync.ts`, started by each notebook's sync): after every pull that brought changes, and shortly
+- Sync (`src/data/imageSync.ts`, started by each profile's sync): after every pull that brought changes, and shortly
   after any image reference changes, each image the notes refer to (also in the Trash) is checked once per session
-  with the notebook's encrypted image files on the server (`HEAD / GET / PUT /v1/notebooks/<id>/images/<n>`, where
+  with the profile's encrypted image files on the server (`HEAD / GET / PUT /v1/notebooks/<id>/images/<n>`, where
   `<n>` is an HMAC of the image's name under the image-name key – a plain hash could be matched against known
   pictures; the bytes are sealed with the content key). Here but not on the server → upload; on the server but not
   here → download, decrypt, kept only if its bytes match its name. What can't be done yet (the other device hasn't
@@ -218,19 +218,19 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
 - Unsaved-edits journal (web and desktop, `persist.web.ts`, `npm run test:persist`): a save to IndexedDB is
   asynchronous and edits made during it wait for the next one, which can't start once the page is going away
   (reload, tab closed, phone killing the page). So every edit made in this session is also written synchronously
-  to localStorage (`notit-unsaved:<session>`; another notebook: `notit-nb-<id>-unsaved:<session>`) and dropped once
-  a finished save includes it. The next start of that notebook merges any journal left behind into the loaded notes (by each cell's stamp, so it never overrides anything newer),
+  to localStorage (`notit-unsaved:<session>`; another profile: `notit-nb-<id>-unsaved:<session>`) and dropped once
+  a finished save includes it. The next start of that profile merges any journal left behind into the loaded notes (by each cell's stamp, so it never overrides anything newer),
   saves, and removes it. The native SQLite persister has no journal yet.
 
 - Other windows' saves (web and desktop, `persist.web.ts`, `npm run test:persist`, `e2e/sync-typing.spec.ts`): the
-  open notebook is loaded once; after that, once a second the window reads what is saved and merges in only the
-  cells that are newer there (by stamp, `newerChanges()`), so other windows and tabs of the same notebook show up.
+  open profile is loaded once; after that, once a second the window reads what is saved and merges in only the
+  cells that are newer there (by stamp, `newerChanges()`), so other windows and tabs of the same profile show up.
   TinyBase's auto-load is not used for the notes: it puts the saved copy in place of the notes in memory, and that
   copy is always a moment old (often this window's own last save), so keys typed meanwhile were lost. Saving merges
-  too (`saveMerged()`, `npm run test:notebooks`): in one IndexedDB transaction it reads what is saved, merges what is
+  too (`saveMerged()`, `npm run test:profiles`): in one IndexedDB transaction it reads what is saved, merges what is
   newer there into the notes and writes the result, so a window that hasn't seen another's newest keys yet can't put
   older text back on disk (TinyBase's own save, which writes the store as it is, only creates a brand-new database).
-  The notebook's device-local values (`localStore`, a plain store, written rarely) still use TinyBase's auto-load and
+  The profile's device-local values (`localStore`, a plain store, written rarely) still use TinyBase's auto-load and
   save.
 
 - Backup before an update (`startPreUpdateBackup()` in `src/data/backup.ts`, `npm run test:preupdate`): right after
@@ -239,8 +239,8 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   nothing is recorded but there are notes: installs from before this existed), it snapshots the tables at once and
   zips/writes them a second later, so the app shows without waiting. Folder ready → a file in the backup folder;
   otherwise `keepPreUpdateCopy()` puts the zip into IndexedDB (`notit-handles`, key `preUpdateCopy` – another
-  notebook: `preUpdateCopy:<id>` – replacing the previous one; `preUpdateCopyAt` / `preUpdateCopyVersion` in the
-  notebook's local store drive the Settings row). Each notebook does this when it is first opened in a new version.
+  profile: `preUpdateCopy:<id>` – replacing the previous one; `preUpdateCopyAt` / `preUpdateCopyVersion` in the
+  profile's local store drive the Settings row). Each profile does this when it is first opened in a new version.
   `lastVersion` is written only after that succeeded; a failure is logged and the next start tries again.
 
 ## Old data

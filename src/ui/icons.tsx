@@ -61,15 +61,10 @@ const L = {
     ['path', { d: 'M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z' }],
     ['path', { d: 'M14 2v5a1 1 0 0 0 1 1h5' }],
   ],
-  notebook: [
-    ['path', { d: 'M2 6h4' }], ['path', { d: 'M2 10h4' }], ['path', { d: 'M2 14h4' }], ['path', { d: 'M2 18h4' }],
-    ['rect', { width: '16', height: '20', x: '4', y: '2', rx: '2' }], ['path', { d: 'M16 2v20' }],
-  ],
   pencil: [
     ['path', { d: 'M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z' }],
     ['path', { d: 'm15 5 4 4' }],
   ],
-  appWindow: [['rect', { x: '2', y: '4', width: '20', height: '16', rx: '2' }], ['path', { d: 'M10 4v4' }], ['path', { d: 'M2 8h20' }], ['path', { d: 'M6 4v4' }]],
   house: [
     ['path', { d: 'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8' }],
     ['path', { d: 'M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z' }],
@@ -111,7 +106,6 @@ const L = {
   messageSquare: [
     ['path', { d: 'M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z' }],
   ],
-  cloud: [['path', { d: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9' }]],
   cloudCheck: [['path', { d: 'm17 15-5.5 5.5L9 18' }], ['path', { d: 'M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327' }]],
   cloudSync: [
     ['path', { d: 'm17 18-1.535 1.605a5 5 0 0 1-8-1.5' }], ['path', { d: 'M17 22v-4h-4' }],
@@ -125,9 +119,6 @@ const L = {
   cloudExclamationPoint: [
     ['path', { d: 'M12 12v4' }], ['path', { d: 'M12 20h.01' }],
     ['path', { d: 'M8.128 16.949A7 7 0 1 1 15.71 8h1.79a1 1 0 0 1 0 9h-1.642' }],
-  ],
-  cloudDownload: [
-    ['path', { d: 'M12 21v-8' }], ['path', { d: 'M5 16.748A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742' }], ['path', { d: 'm9 18 3 3 3-3' }],
   ],
 } satisfies Record<string, IconNode>;
 
@@ -152,7 +143,7 @@ export function useIconScale(max = Infinity, min = 0): number {
 export const LEAD_WIDTH = 22;
 
 /**
- * Holds the leading icon of a top sidebar row (notebook, space, To-dos) in the space badge's width, centred, so
+ * Holds the leading icon of a top sidebar row (space, To-dos) in the space badge's width, centred, so
  * their icons and labels line up.
  */
 export function LeadSlot({ children }: { children: React.ReactNode }) {
@@ -232,20 +223,13 @@ export const ReorderIcon = icon(L.arrowUpDown, 'ReorderIcon');
 export const PageIcon = icon(L.file, 'PageIcon');
 /** A house: the space's root page. */
 export const HomeIcon = icon(L.house, 'HomeIcon');
-/** A notebook: a whole set of spaces (the switcher at the top of the sidebar). */
-export const NotebookIcon = icon(L.notebook, 'NotebookIcon');
 /** A pencil: rename. */
 export const RenameIcon = icon(L.pencil, 'RenameIcon');
-/** A window: open in a new window (desktop app). */
-export const WindowIcon = icon(L.appWindow, 'WindowIcon');
-/** Sync: a notebook that syncs (not open here) · synced · syncing · local only / offline · full or not syncing. */
-export const CloudIcon = icon(L.cloud, 'CloudIcon');
+/** Sync of the open profile: synced · syncing · off / offline · full or not syncing. */
 export const CloudCheckIcon = icon(L.cloudCheck, 'CloudCheckIcon');
 export const CloudSyncIcon = icon(L.cloudSync, 'CloudSyncIcon');
 export const CloudOffIcon = icon(L.cloudOff, 'CloudOffIcon');
 export const CloudAlertIcon = icon(L.cloudExclamationPoint, 'CloudAlertIcon');
-/** "New notebook… → From sync". */
-export const CloudDownloadIcon = icon(L.cloudDownload, 'CloudDownloadIcon');
 
 /**
  * A star: the primary space (space switcher). Outline in `color`; `fill` fills the same shape (the primary one),

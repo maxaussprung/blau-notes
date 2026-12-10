@@ -3,11 +3,11 @@ import { createSyncKey } from '../src/lib/syncKey';
 import { addBlock, blockTexts, openWelcomePage } from './helpers';
 import { startSyncServer } from './nodeHelpers.mjs';
 
-// Typing key by key keeps every key. The open notebook looks at what other windows saved once a second; that look
+// Typing key by key keeps every key. The open profile looks at what other windows saved once a second; that look
 // used to put the saved copy in place of the notes in memory, so keys typed while it read the copy were lost (the
-// text cut, letters gone – and then saved like that). Seen first on notebooks that sync. Opening the notes database
+// text cut, letters gone – and then saved like that). Seen first on profiles that sync. Opening the notes database
 // is slowed down here (as with a few MB of notes on a slow disk), so that each look takes long enough for keys to
-// land in it. Two windows of the same notebook (the desktop app opens notebooks in windows, the web app in tabs)
+// land in it. Two windows of the same profile (the desktop app opens profiles in windows, the web app in tabs)
 // still see each other's edits, and neither loses keys.
 
 const sizes = [
@@ -19,7 +19,7 @@ const SLOW_OPEN_MS = 150;
 const TEXT = 'the quick brown fox jumps over the lazy dog ';
 
 for (const [name, size] of sizes) {
-  test(`${name}: typing key by key keeps every key while the notebook syncs`, async ({ page }) => {
+  test(`${name}: typing key by key keeps every key while the profile syncs`, async ({ page }) => {
     test.setTimeout(180_000);
     const server = await startSyncServer();
     try {
@@ -29,9 +29,8 @@ for (const [name, size] of sizes) {
       await page.evaluate(
         async ([url, key]) => {
           const dev = (globalThis as any).__notesDev;
-          const problem = await dev.sync.turnOnSync(url, key, true);
-          if (problem) throw new Error(problem);
-          return dev.sync.setNotebookSync('main', true);
+          const res = await dev.sync.turnOnSync(url, key, true);
+          if ('error' in res) throw new Error(res.error);
         },
         [server.url, createSyncKey()] as const,
       );
@@ -60,7 +59,7 @@ for (const [name, size] of sizes) {
   });
 }
 
-test('two windows of the same notebook see each other’s typing and lose no keys', async ({ page, context }) => {
+test('two windows of the same profile see each other’s typing and lose no keys', async ({ page, context }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await slowNotesDatabase(page);
@@ -94,10 +93,10 @@ test('two windows of the same notebook see each other’s typing and lose no key
   expect(await shrunk(other)).toEqual([]);
 });
 
-/** Waits until the notebook says it is synced (phone: looks in the sidebar drawer and closes it again). */
+/** Waits until the profile says it is synced (phone: looks in the sidebar drawer and closes it again). */
 async function waitUntilSynced(page: Page, phone: boolean) {
   if (phone) await page.getByLabel('Open sidebar').click();
-  await expect(page.getByRole('button', { name: /^Notebook: My notes\. Synced\. Switch notebook$/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Settings. Synced' })).toBeVisible({ timeout: 20_000 });
   if (phone) await page.getByLabel('Close sidebar').click();
 }
 

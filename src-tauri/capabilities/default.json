@@ -1,10 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "the app windows: the first one (\"main\") and one per notebook opened in its own window (\"nb-<id>\", src/lib/notebookWindows.ts)",
+  "description": "the app windows: the first one (\"main\") and one per profile opened in its own window (\"profile-<id>\", src/lib/profileWindows.ts)",
   "windows": [
     "main",
-    "nb-*"
+    "profile-*"
   ],
   "permissions": [
     "core:default",

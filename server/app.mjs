@@ -258,7 +258,7 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
 
   const used = (account) => Number(stmt.usedSegments.get(account).n) + Number(stmt.usedImages.get(account).n);
   const full = () =>
-    new Refusal(507, `Your ${sizeLabel(quotaBytes)} on this sync server is full. Delete notebooks or images you no longer need.`, {
+    new Refusal(507, `Your ${sizeLabel(quotaBytes)} on this sync server is full. Delete images or profiles you no longer need.`, {
       code: 'full',
     });
   /** Refuses when adding `bytes` (after freeing `freed`) would go over the quota. */
@@ -354,7 +354,7 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
   const notebookOf = (account, id) => {
     if (!NOTEBOOK_ID.test(id)) throw new Refusal(404, 'Not found');
     const nb = stmt.notebook.get(account, id);
-    if (!nb) throw new Refusal(404, 'This notebook isn’t on the sync server any more.', { code: 'gone' });
+    if (!nb) throw new Refusal(404, 'This profile isn’t on the sync server any more.', { code: 'gone' });
     return nb;
   };
 

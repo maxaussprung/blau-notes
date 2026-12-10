@@ -12,7 +12,7 @@ import { readBackupFile, zipBackup } from '@/lib/backupZip';
 import { isDateKey } from '@/lib/dueDate';
 import { deviceStore, localStore } from './local';
 import { BlockType, MAX_INDENT, repairTree } from './model';
-import { currentNotebookId, currentNotebookName, fileLabel, listNotebooks, notebookStorage, storageNames } from './notebooks';
+import { currentProfileId, currentProfileName, fileLabel, listProfiles, profileStorage, storageNames } from './profiles';
 import { store } from './store';
 
 const BACKUP_FORMAT = 1;
@@ -53,12 +53,12 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const dayKey = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /**
- * `notit-<notebook>-<kind>-<date>-<time>.zip`, e.g. `notit-My-notes-auto-2026-12-07-081500.zip`.
+ * `notit-<profile>-<kind>-<date>-<time>.zip`, e.g. `notit-My-notes-auto-2026-12-07-081500.zip`.
  * `before-<version>`: the copy made before a new app version's first start (see startPreUpdateBackup);
- * `before-delete`: the copy made before a notebook is deleted (src/data/notebookActions.ts).
+ * `before-import`: the copy made before an import replaces the notes.
  */
-export function backupFileName(kind: 'auto' | 'manual' | 'before-import' | 'before-delete' | `before-${string}`, d = new Date(), notebook = currentNotebookName()) {
-  return `notit-${fileLabel(notebook)}-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
+export function backupFileName(kind: 'auto' | 'manual' | 'before-import' | `before-${string}`, d = new Date(), profile = currentProfileName()) {
+  return `notit-${fileLabel(profile)}-${kind}-${dayKey(d)}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.zip`;
 }
 
 /** A copy of the notes as they are right now (synchronous: nothing can change them in between). */
@@ -66,7 +66,7 @@ function snapshotTables(): Backup['tables'] {
   return pickTables(store.getTables() as Record<string, Rows>);
 }
 
-/** The backed-up tables out of a notebook's tables. */
+/** The backed-up tables out of a profile's tables. */
 export function pickTables(all: Record<string, Rows>): Backup['tables'] {
   const tables: Backup['tables'] = {};
   for (const t of TABLES) tables[t] = all[t] ?? {};
@@ -273,16 +273,16 @@ function recordBackup(location: string) {
 }
 
 /**
- * Write a backup of every notebook into the backup folder now, one file each, named after the notebook. Automatic
- * backups are all kept: the app never deletes one. The open notebook is always written; another one is left out
+ * Write a backup of every profile into the backup folder now, one file each, named after the profile. Automatic
+ * backups are all kept: the app never deletes one. The open profile is always written; another one is left out
  * when it holds no blocks or can't be read.
  */
 export async function backUpNow(): Promise<{ ok: true; location: string } | { ok: false; reason: string }> {
   const d = new Date();
   let res: { ok: true; location: string } | { ok: false; reason: string } = { ok: false, reason: 'nothing to back up' };
-  for (const nb of listNotebooks().length ? listNotebooks() : [{ id: currentNotebookId(), name: currentNotebookName() }]) {
-    const open = nb.id === currentNotebookId();
-    const saved = open ? null : await notebookStorage().read(nb.id).catch(() => null);
+  for (const nb of listProfiles().length ? listProfiles() : [{ id: currentProfileId(), name: currentProfileName() }]) {
+    const open = nb.id === currentProfileId();
+    const saved = open ? null : await profileStorage().read(nb.id).catch(() => null);
     const tables = open ? snapshotTables() : saved && pickTables(saved);
     if (!tables || (!open && !Object.keys(tables.blocks ?? {}).length)) continue;
     const b = await createBackup(tables);
@@ -373,7 +373,7 @@ export function startPreUpdateBackup(version: string, delayMs = 1000): Promise<v
       localStore.setValue('lastVersion', version);
       return;
     }
-    const kept = await io.keepPreUpdateCopy(data, storageNames(currentNotebookId()).preUpdateKey);
+    const kept = await io.keepPreUpdateCopy(data, storageNames(currentProfileId()).preUpdateKey);
     if (!kept.ok) throw new Error(`Could not keep a copy of the notes before version ${version}: ${inFolder?.reason ?? kept.reason}`);
     localStore.setValues({ ...localStore.getValues(), preUpdateCopyAt: Date.now(), preUpdateCopyVersion: version, lastVersion: version });
   })().finally(() => {
@@ -384,7 +384,7 @@ export function startPreUpdateBackup(version: string, delayMs = 1000): Promise<v
 
 /** The copy kept in the app's own storage before the last update, as backup JSON text; null if there is none. */
 export async function readPreUpdateCopy(): Promise<string | null> {
-  const bytes = await io.readPreUpdateCopy(storageNames(currentNotebookId()).preUpdateKey);
+  const bytes = await io.readPreUpdateCopy(storageNames(currentProfileId()).preUpdateKey);
   return bytes ? readBackupFile(bytes) : null;
 }
 

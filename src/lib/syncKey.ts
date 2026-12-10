@@ -7,7 +7,7 @@
  *
  * From the 256 bits, HKDF-SHA256 derives three independent secrets:
  *   - the auth token, sent to the sync server; the server stores only its SHA-256 (the account id),
- *   - the content key: XChaCha20-Poly1305 for notes, notebook names and image files,
+ *   - the content key: XChaCha20-Poly1305 for notes, profile names and image files,
  *   - the image-name key: an HMAC turning an image's name into the name it has on the server.
  * The server never sees the key itself or anything decrypted. Losing the key means the synced data can't be read
  * by anyone – the notes on each device stay, of course.
@@ -102,8 +102,8 @@ const VERSION = 1;
 const NONCE = 24;
 
 /**
- * Encrypts `plain` (XChaCha20-Poly1305, random nonce). `context` (e.g. "notebook <id> segment") is authenticated
- * but not stored: sealed bytes only open in the same context, so the server can't swap them between notebooks or
+ * Encrypts `plain` (XChaCha20-Poly1305, random nonce). `context` (e.g. "notebook <id> segment" – the protocol's name for a profile) is authenticated
+ * but not stored: sealed bytes only open in the same context, so the server can't swap them between profiles or
  * kinds of data.
  */
 export function seal(key: Uint8Array, plain: Uint8Array, context: string): Uint8Array {
@@ -135,5 +135,5 @@ export function serverImageName(imageNameKey: Uint8Array, name: string): string 
   return hex(hmac(sha256, imageNameKey, enc.encode(`image ${name}`)));
 }
 
-/** A new random notebook id (32 hex digits). */
-export const newNotebookId = () => hex(randomBytes(16));
+/** A new random profile id (32 hex digits). */
+export const newProfileId = () => hex(randomBytes(16));

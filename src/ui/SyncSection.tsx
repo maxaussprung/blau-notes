@@ -1,29 +1,25 @@
 /**
- * Settings → Sync account: one sync account per device (src/data/sync.ts, src/data/syncSettings.ts), and under it
- * the list of notebooks (src/ui/NotebookList.tsx, shown also while sync is off).
+ * Settings → Sync: the open profile's sync – one sync key = one profile (src/data/sync.ts, src/data/syncSettings.ts).
  *
  * Off: "Turn on sync" → the server (the official one, or "My own server…" with its address) → "Create sync key" (the
- * 24 words and their QR code, "I saved my sync key" needed to go on) or "I have a sync key" (the words typed or
- * pasted; mistakes are said under the field). On: the server, the space used, the notebooks (each with its sync
- * switch), "Show sync key" (after a question), "Turn off sync on this device" and "Delete everything on the server"
+ * 24 words and their QR code, "I saved my sync key" needed to go on; this profile goes up) or "I have a sync key" (the
+ * words typed or pasted; mistakes are said under the field; the synced profile comes here – when this profile has
+ * pages of its own, only after "Replace" in a question, and after a backup). On: the server, the state, the space
+ * used, "Show sync key" (after a question), "Turn off sync for this profile" and "Delete everything on the server"
  * (typing "delete" first).
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
-import { useValue } from 'tinybase/ui-react';
 import { OFFICIAL_SYNC_SERVER } from '@/config';
-import { DEVICE } from '@/data/local';
-import { currentNotebookId } from '@/data/notebooks';
 import { checkSyncServer, deleteEverything, syncUsage, turnOffSync, turnOnSync } from '@/data/sync';
-import { chosenServer, deleteWordTyped, DELETE_WORD, deviceSync, formatUsage, serverLabel, type ServerChoice } from '@/data/syncSettings';
+import { chosenServer, deleteWordTyped, DELETE_WORD, formatUsage, serverLabel, type ServerChoice } from '@/data/syncSettings';
 import { createSyncKey, parseSyncKey } from '@/lib/syncKey';
 import { CheckBox } from './CheckBox';
 import { ConfirmDialog, type Confirm } from './ConfirmDialog';
 import { Button, inputText, radioKeys, spaceKey } from './primitives';
 import { PromptDialog } from './PromptDialog';
-import { NotebookList } from './NotebookList';
 import { SyncKeyCard } from './SyncKeyCard';
-import { useNotebookSyncState } from './SyncStatus';
+import { SyncStateIcon, useSyncState } from './SyncStatus';
 import { useTheme } from './theme';
 
 type Step = 'off' | 'server' | 'create' | 'enter';
@@ -38,23 +34,14 @@ function servedFrom(): string {
 
 export function SyncSection() {
   const t = useTheme();
-  // Re-render when the account changes (also from another window).
-  useValue('syncServer', DEVICE);
-  useValue('syncKey', DEVICE);
-  const account = deviceSync();
+  // Re-renders when this profile's sync settings change.
+  const { sync } = useSyncState();
   return (
     <View>
-      <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 24 }} role="heading" aria-level={2}>
-        Sync account
+      <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 32 }} role="heading" aria-level={2}>
+        Sync
       </Text>
-      {account ? (
-        <SyncOn server={account.server} words={account.key} />
-      ) : (
-        <>
-          <SyncSetup />
-          <NotebookList />
-        </>
-      )}
+      {sync ? <SyncOn server={sync.server} words={sync.key} /> : <SyncSetup />}
     </View>
   );
 }
@@ -74,6 +61,7 @@ function SyncSetup() {
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
   const addressRef = useRef<any>(null);
   const typedRef = useRef<any>(null);
 
@@ -109,15 +97,36 @@ function SyncSetup() {
     if (busy) return;
     setBusy(true);
     setProblem('');
-    const p = await turnOnSync(server, key, create);
-    setBusy(false);
-    if (p) setProblem(p);
-    // Done: the section shows sync as on (the settings changed).
+    const res = await turnOnSync(server, key, create);
+    if ('error' in res) setProblem(res.error);
+    if (!('askReplace' in res)) return setBusy(false);
+    // A key from another device while this profile has pages of its own: replace them only when asked to.
+    let replacing = false;
+    setConfirm({
+      title: 'Use the synced profile?',
+      message: 'This profile already has pages. Replace them with the synced profile? A backup is saved first.',
+      confirmLabel: 'Replace',
+      onConfirm: () => {
+        replacing = true;
+        void res.replace().then((p) => {
+          setBusy(false);
+          if (p) setProblem(p);
+          // Done: the window loads this profile again, synced.
+        });
+      },
+    });
+    closeConfirm.current = () => {
+      setConfirm(null);
+      if (replacing) return;
+      res.cancel();
+      setBusy(false);
+    };
   };
+  const closeConfirm = useRef(() => setConfirm(null));
 
   const intro = (
     <Text style={{ color: t.muted, fontSize: 14, marginTop: 4, lineHeight: 20 }}>
-      Keep your notebooks in sync across your devices. Everything is encrypted on this device before it leaves – the
+      Keep this profile in sync across your devices. Everything is encrypted on this device before it leaves – the
       server can’t read your notes. Notit works fully without it.
     </Text>
   );
@@ -277,6 +286,7 @@ function SyncSetup() {
         <Button label="Back" onPress={() => go('server')} />
         {busy && <ActivityIndicator color={t.muted} />}
       </View>
+      <ConfirmDialog confirm={confirm} onClose={() => closeConfirm.current()} />
     </View>
   );
 }
@@ -324,8 +334,8 @@ function SyncOn({ server, words }: { server: string; words: string }) {
   const [showKey, setShowKey] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [deleting, setDeleting] = useState(false);
-  // The open notebook's state: the space used is asked again whenever it settles.
-  const { state } = useNotebookSyncState(currentNotebookId());
+  // The profile's state: the space used is asked again whenever it settles.
+  const { state, label: stateLabel, detail } = useSyncState();
   useEffect(() => {
     let live = true;
     if (state === 'syncing') return;
@@ -338,19 +348,18 @@ function SyncOn({ server, words }: { server: string; words: string }) {
   return (
     <View style={{ gap: 4 }}>
       <Text style={{ color: t.muted, fontSize: 14, marginTop: 4, lineHeight: 20 }}>
-        Sync is on for this device. Choose below which notebooks sync.
+        Sync is on for this profile.
       </Text>
 
       <View style={{ borderWidth: 1, borderColor: t.border, borderRadius: 10, marginTop: 10 }}>
         <Line label="Server" value={serverLabel(server)} />
+        <Line label="State" value={stateLabel} icon={<SyncStateIcon state={state} size={14} />} detail={detail} />
         <Line
           label="Storage"
           value={!usage ? 'Checking…' : 'error' in usage ? usage.error : formatUsage(usage.used, usage.quota)}
           last
         />
       </View>
-
-      <NotebookList />
 
       {showKey ? (
         <View style={{ gap: 10, marginTop: 14 }}>
@@ -380,12 +389,12 @@ function SyncOn({ server, words }: { server: string; words: string }) {
           />
         )}
         <Button
-          label="Turn off sync on this device"
+          label="Turn off sync for this profile"
           onPress={() =>
             setConfirm({
-              title: 'Turn off sync on this device?',
+              title: 'Turn off sync for this profile?',
               message:
-                'All notebooks stay on this device as they are; they just stop syncing. Your other devices and the server keep their copy. To turn it on again you need your sync key.',
+                'This profile stays on this device as it is; it just stops syncing. Your other devices and the server keep their copy. To turn it on again you need your sync key.',
               confirmLabel: 'Turn off sync',
               onConfirm: turnOffSync,
             })
@@ -395,7 +404,7 @@ function SyncOn({ server, words }: { server: string; words: string }) {
 
       <Text style={{ color: t.text, fontSize: 15, fontWeight: '600', marginTop: 24 }}>Delete from the server</Text>
       <Text style={{ color: t.muted, fontSize: 13, marginTop: 2, lineHeight: 19 }}>
-        Deletes every synced notebook and image of this sync key from the server, for good. The notes on your devices stay.
+        Deletes this sync key’s synced profile and its images from the server, for good. The notes on your devices stay.
       </Text>
       <View style={{ flexDirection: 'row', marginTop: 8 }}>
         <Button label="Delete everything on the server…" kind="danger" onPress={() => setDeleting(true)} />
@@ -405,7 +414,7 @@ function SyncOn({ server, words }: { server: string; words: string }) {
       <PromptDialog
         visible={deleting}
         title="Delete everything on the server?"
-        hint={`All synced notebooks and images of this sync key are deleted from ${serverLabel(server)} for good, and sync turns off here. The notes on your devices stay.`}
+        hint={`The synced profile and the images of this sync key are deleted from ${serverLabel(server)} for good, and sync turns off here. The notes on your devices stay.`}
         label={`Type “${DELETE_WORD}” to confirm`}
         confirmLabel="Delete everything"
         danger
@@ -416,7 +425,7 @@ function SyncOn({ server, words }: { server: string; words: string }) {
   );
 }
 
-function Line({ label: name, value, last }: { label: string; value: string; last?: boolean }) {
+function Line({ label: name, value, icon, detail, last }: { label: string; value: string; icon?: React.ReactNode; detail?: string; last?: boolean }) {
   const t = useTheme();
   return (
     <View
@@ -430,7 +439,17 @@ function Line({ label: name, value, last }: { label: string; value: string; last
       }}
     >
       <Text style={{ color: t.muted, fontSize: 14, width: 70 }}>{name}</Text>
-      <Text style={{ color: t.text, fontSize: 14, flex: 1 }}>{value}</Text>
+      <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {icon}
+          <Text style={{ color: t.text, fontSize: 14, flexShrink: 1 }}>{value}</Text>
+        </View>
+        {!!detail && (
+          <Text role="alert" style={{ color: t.muted, fontSize: 13 }}>
+            {detail}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }

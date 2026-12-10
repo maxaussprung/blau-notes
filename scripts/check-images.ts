@@ -371,7 +371,7 @@ const block = (id: string, image: string, extra: Record<string, number> = {}) =>
 // ---------- sync of the files ----------
 
 type Req = [string, string];
-/** A notebook's image files on the server, as src/data/syncClient.ts hands them to imageSync (decrypted). */
+/** A profile's image files on the server, as src/data/syncClient.ts hands them to imageSync (decrypted). */
 function fakeServer() {
   const files = new Map<string, Uint8Array>();
   const log: Req[] = [];

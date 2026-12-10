@@ -2,37 +2,33 @@
 
 How Notit is organised and what each feature does. Keys are listed in full in [shortcuts.md](shortcuts.md).
 
-## Notebooks
+## Profiles
 
-- **Notebook** – a whole set of spaces: what the app held before there were notebooks. A device can have several
-  (e.g. personal and work); each keeps its own spaces, pages, Trash and primary space, and syncs or not. Nothing is
-  shared between them, and a link only points into the notebook it is in.
-- **Switcher** – at the top of the sidebar, above the spaces: the open notebook's name. It opens a dropdown that
-  hangs from it (over the sidebar, nothing below moves) and only switches: the notebooks of this device (the open
-  one ticked, a small cloud for each that syncs, showing its state), "New notebook…" and "Manage notebooks…", which
-  opens Settings at the notebook list. Esc or a press outside closes it.
-- **Settings → Notebooks** – under the sync account, always shown: one row per notebook of this device (the open
-  one ticked) with its actions – "Open in new window" (desktop app, not the open one), Rename, Delete – and, while
-  sync is on, its sync state and switch at the end of the row (see Sync). "New notebook…" under the list. On a phone
-  the state wraps under the name and the buttons keep their full touch height.
-- **Switching** – picking another notebook loads the app again in it, in the same window or tab; a reload stays
-  in it, and the next start opens the one opened last on this device.
-- **New notebook…** offers **Empty notebook** – a name (needed, at most 60 characters, not one that's already taken),
-  then it opens with one empty space named after it, no welcome tour – and **From sync** (see Sync).
-- **Desktop app: a window per notebook** – "Open in new window" opens the notebook in its own window titled with its
-  name (or brings that window to the front). Every window has its own notes in memory, undo and saving; the menu acts
-  on the window in front.
-- **Delete** – asks first, naming how many pages go ("“Work” and all its 12 pages will be deleted from this
-  device…"), then saves a backup of that notebook (into the backup folder, else as a download / a file you pick on
-  the desktop) and only then deletes it from the device. If the backup can't be saved, nothing is deleted. The last
-  notebook can't be deleted. Another window showing it opens another notebook.
+- **Profile** – a whole set of spaces, like a Chrome profile: its own spaces, pages, Trash, primary space, backups
+  and sync. Nothing is shared between profiles, and a link only points into the profile it is in. Nothing about
+  profiles is in the sidebar: it starts with the space switcher, then To-dos and the page tree.
+- **Settings → Profile** – at the top of Settings. **This profile**: its name (the pencil renames it; the desktop
+  window's title follows) and its colour, one of the space colours, shown as a small circle with the name's first
+  letter (only that circle is coloured).
+- **Desktop app: a window is one profile** – titled with the profile's name. Under "Other profiles" Settings lists
+  the device's other profiles (circle, name, **Open** – a new window, or the one that already shows it comes to the
+  front), then **Add profile…** (a name – needed, at most 60 characters, not one that's already taken – and a
+  colour; it opens in a new window with one empty space named after it, no welcome tour) and **Delete this
+  profile…**. Every window has its own notes in memory, undo, saving and sync; the menu acts on the window in front.
+  At start the app reopens the windows that were open when it last quit, else the profile used last.
+- **Delete this profile…** – asks first, naming how many pages go ("“Work” and all its 12 pages will be deleted from
+  this device…"), then saves a backup of it the way "Back up now" does (into the backup folder, else as a file you
+  pick) and only then deletes it from the device; its window closes (another one stays open, or another profile
+  opens in it). If the backup can't be saved, nothing is deleted. The last profile can't be deleted. A synced
+  profile stays on the sync server (the question says so).
+- **Phone and web: one profile** – Settings → Profile shows only its name and colour, also at desktop width.
 - **Storage stays inside the app** – no folder to choose: the browser's / desktop app's IndexedDB, SQLite on the
-  phone. The first notebook, "My notes", is the storage the app always had (nothing moved); every other notebook has
-  its own databases (`notit-nb-<id>`). Settings → Danger zone → "Where your notes are stored" shows the open
-  notebook's location (desktop: the app's data folder with "Show in Finder / Explorer"), only for developers.
-- **Per notebook:** notes, whether it syncs, the primary space, the sidebar's tree, the copy kept before an update.
-  **Per device:** the list of notebooks, the sync key and server, the theme, the sidebar width, backup on/off and the
-  backup folder.
+  phone. The first profile, "My notes", is the storage the app always had (nothing moved); every other profile has
+  its own databases (`notit-nb-<id>` – profiles were called notebooks once). Settings → Danger zone → "Where your
+  notes are stored" shows the open profile's location (desktop: the app's data folder with "Show in Finder /
+  Explorer"), only for developers.
+- **Per profile:** notes, its sync key and server, the primary space, the sidebar's tree, the copy kept before an
+  update. **Per device:** the list of profiles, the theme, the sidebar width, backup on/off and the backup folder.
 - **Web app warning** – the web app (not the desktop or phone app) says calmly in Settings, and once in the sidebar
   until dismissed: "Your notes are only stored in this browser. Clearing browser data – or, in Safari, not opening
   Notit for 7 days – deletes them. Turn on sync or make backups."
@@ -40,53 +36,31 @@ How Notit is organised and what each feature does. Keys are listed in full in [s
 ## Sync
 
 Optional: the app works fully without it. Everything is encrypted on the device before it leaves; the server can't
-read notes, notebook names or pictures.
+read notes, profile names or pictures. Sync belongs to a profile: **one sync key = one profile**. Two profiles in two
+windows sync independently; a profile without a key never talks to a sync server.
 
-- **Sync key** – 24 words, the only thing a device needs: no account, email or password. One per device, in
-  **Settings → Sync account → Turn on sync**: first the server – "Official Notit server (1 GB free)" or "My own server…"
-  with its address – then **Create sync key** (on the first device: the 24 words, numbered, with Copy and a QR
-  code; "Save these 24 words. They are the only way to your synced notes on a new device – nobody can reset them.";
-  Continue only after ticking "I saved my sync key") or **I have a sync key** (the words from another device; any
-  case, spaces, line breaks or numbering, the first four letters of each word are enough; a wrong word or count is
-  said under the field). Scanning a QR code is not built yet; on the phone the key is typed.
-- **When on**, Settings shows the server, the space used ("312 MB of 1 GB used"), the notebook list with a sync
-  switch per notebook, **Show sync key** (after a question – whoever sees the words can read the notes), **Turn off sync on
-  this device** (every notebook stays here; the server and other devices keep their copy) and **Delete everything
-  on the server** (every synced notebook and image of the key, for good, after typing "delete"; the notes on the
-  devices stay, sync turns off here).
-- **Per notebook** – a notebook syncs on all devices or none. Its switch in Settings → Notebooks puts it on the
-  server; switching it off asks first ("Stop syncing “Work”? It is removed from the sync server. This device and
-  your other devices keep their copy, but those copies stop syncing.") and removes it from the server – every
-  device keeps its copy, "Only on this device", without an error. Switching it on again uploads it as a new server
-  notebook. A notebook syncs while it is open in a window.
-- **States in the list** – the open notebook: Synced, Syncing…, Offline (with the plain message when something
-  fails, e.g. "Your 1 GB on this sync server is full. …"); another that syncs: Syncs when open; one that doesn't:
-  Only on this device. The server's notebooks that aren't on this device follow, greyed, "Not on this device", with
-  **Download** (progress shown; it stays in Settings, ready to open) and **Delete from the server** (asked first;
-  other devices keep their copy, which stops syncing).
-- **From sync** – also **New notebook… → From sync** lists the key's notebooks that aren't on this device; picking one
-  downloads it ("Downloading “Work”… 40 %") and opens it, syncing from then on. A name a notebook here that doesn't
-  sync already uses gets the next free number, on this device only ("Work 2"); it goes back to the server's name
-  once that is free here. With sync off, it says in one line how to turn it on.
-- **Names are unique in the sync account** – compared without outer spaces and in any case; no merging of
-  notebooks. Turning sync on for a notebook whose name the account has already gives it the next free name, here
-  and on all devices ("My notes" → "My notes 2"), and says so under the list: "“My notes” is called “My notes 2” now
-  – that name was already taken in your sync account." Renaming a synced notebook to a name another notebook of the
-  account has (synced or only on the server) is refused in the dialog: "There’s already a notebook called “X”."
-  Notebooks that don't sync follow the same rule against the other notebooks of the device (it always did). When
-  the account has a name twice anyway (two devices turned sync on at once), every device that sees it renames the
-  later ones the same way – the first made keeps its name, the later get the next free one – so all agree at once.
-  A synced notebook's name here is the server's name.
-- **Each button does one thing** – the switch is the server (on: on the server, syncing on all devices; off: removed
-  from the server, every device keeps its copy); the trash is this device. Deleting a notebook deletes only the copy
-  here, after one plain question and a backup (never the last notebook). A synced one stays on the server and on the
-  other devices – the question says so – and shows here as "Not on this device", with Download and Delete from the
-  server. On such a row the server is the only place it is left, so its trash deletes it from the server.
-- **Rename a synced notebook** – renames it on all devices, without a question (a name the account has is refused,
-  see above). When the server can't be reached, the new name stays here and goes to the server when sync next
-  connects; no error shows for that (a clash found then is fixed like any other).
-- **State** – the switcher shows the open notebook's state next to its name and a small cloud on each notebook that
-  syncs; when storage is full or something fails, the plain message shows under the switcher too.
+- **Sync key** – 24 words, the only thing a device needs: no account, email or password. In **Settings → Sync →
+  Turn on sync**: first the server – "Official Notit server (1 GB free)" or "My own server…" with its address (it is
+  checked before any words show) – then **Create sync key** (on the first device: the 24 words, numbered, with Copy
+  and a QR code; "Save these 24 words. They are the only way to your synced notes on a new device – nobody can reset
+  them."; Continue only after ticking "I saved my sync key"; this profile goes up to the server) or **I have a sync
+  key** (the words from another device; any case, spaces, line breaks or numbering, the first four letters of each
+  word are enough; a wrong word or count is said under the field). Scanning a QR code is not built yet; on the phone
+  the key is typed.
+- **I have a sync key** – this profile becomes the synced profile. When it still holds only its untouched first
+  content, that is replaced without a question. When it has pages of its own, it asks first: "This profile already
+  has pages. Replace them with the synced profile? A backup is saved first." – **Replace** (a backup like "Back up
+  now", then the synced profile in place of this one's pages; they never reach the server) or **Cancel** (nothing
+  changes, sync stays off). A key whose account has no profile yet takes this one up; one with several (from before
+  profiles) uses the first and leaves the others on the server. A key another profile on this device already uses
+  is refused: one sync key is for one profile.
+- **When on**, Settings → Sync shows the server, the state (Synced, Syncing…, Offline, Sync storage is full, Not
+  syncing – with the plain message when something fails, e.g. "Your 1 GB on this sync server is full. …") and the
+  space used ("312 MB of 1 GB used"), **Show sync key** (after a question – whoever sees the words can read the
+  notes), **Turn off sync for this profile** (it stays here as it is; the server and other devices keep their copy;
+  turning it on again needs the key) and **Delete everything on the server** (everything stored for the key, for
+  good, after typing "delete"; the notes on the devices stay, sync turns off here).
+- **State** – the sidebar's Settings row shows a small cloud with the profile's sync state while it syncs.
 
 ## Spaces and pages
 
@@ -210,23 +184,23 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
 - Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder (iOS: Files app →
   Notit → Backups, on by default; desktop/Chromium: switch it on, then choose a folder). The setting reads "Back
   up automatically every morning (keeps all backups)".
-- Backup file names carry the notebook's name (`notit-<notebook>-auto-<date>-<time>.zip`, e.g.
-  `notit-My-notes-auto-…`). The daily backup and "Back up now" save every notebook of the device, one file each
-  (another notebook without blocks, or one that can't be read, is left out); Export and Import are for the open
-  notebook. Backup on/off and the folder are per device.
-- Automatic backups are never deleted by the app: one file per day and notebook, all kept.
+- Backup file names carry the profile's name (`notit-<profile>-auto-<date>-<time>.zip`, e.g.
+  `notit-My-notes-auto-…`). The daily backup and "Back up now" save every profile of the device, one file each
+  (another profile without blocks, or one that can't be read, is left out); Export and Import are for the open
+  profile. Backup on/off and the folder are per device.
+- Automatic backups are never deleted by the app: one file per day and profile, all kept.
   Clearing out old ones is up to the user (see [hard-truths.md](hard-truths.md)).
 - The first backup of a day is made at the first check on a new calendar day (local time, from midnight): a few
   seconds after start, whenever the window or tab is shown again and once an hour, so an app left open for days
   still backs up once a day.
 - Before a new app version first starts, the app backs up the notes as they were – always, no setting. Into the
-  backup folder when there is one (`notit-<notebook>-before-<version>-<date>-<time>.zip`; iOS always), otherwise
+  backup folder when there is one (`notit-<profile>-before-<version>-<date>-<time>.zip`; iOS always), otherwise
   (desktop/browser without a folder, or the browser hasn't given its OK yet) as a copy in the app's own storage:
   only the newest such copy is kept, and Settings → Backups shows "Restore the copy from before the update…"
   (opens the normal Merge / Replace choice) while there is one. A first install makes none.
 - "Backup due" (Settings row in the sidebar) only shows while daily backups are switched on.
-- Each notebook makes this copy the first time it is opened in the new version (the others aren't touched until
-  then); the copy kept in the app is per notebook.
+- Each profile makes this copy the first time it is opened in the new version (the others aren't touched until
+  then); the copy kept in the app is per profile.
 - A backup is a `.zip` holding one `notit-backup.json` (the same JSON format as before); older plain `.json`
   backups still import.
 - A backup carries the image files the notes use (the original bytes), and importing it brings them back – only

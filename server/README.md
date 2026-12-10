@@ -10,7 +10,7 @@ npm run test:server                # from the repo root
 
 Deploying with Docker and Caddy, the settings (`QUOTA_MB`, `NEW_ACCOUNTS_PER_DAY`, `MAX_SEGMENT_MB`, `TRUST_PROXY`),
 the API table and the security notes: [docs/deploy.md](../docs/deploy.md). The client: `src/data/syncClient.ts`,
-`src/data/notebookSync.ts`, `src/lib/syncKey.ts` ([docs/architecture.md](../docs/architecture.md) → Sync).
+`src/data/profileSync.ts`, `src/lib/syncKey.ts` ([docs/architecture.md](../docs/architecture.md) → Sync).
 
 ## Model
 
@@ -20,7 +20,8 @@ the API table and the security notes: [docs/deploy.md](../docs/deploy.md). The c
   (rate-limited per IP and day: `new_accounts` keeps a SHA-256 of the IP and when, pruned after a day – at start,
   hourly and before each new key. The hash has no secret in it, so an IPv4 address can be found again by trying
   all of them; it is not anonymous – parked, see docs/hard-truths.md).
-- **Notebook**: a random id (32 hex), an encrypted name, and `head` – the last segment number given out.
+- **Notebook** (what the app calls a profile; it uses one per sync key): a random id (32 hex), an encrypted name,
+  and `head` – the last segment number given out.
 - **Segment**: numbered per notebook, encrypted. `changes` – what one device uploaded; `snapshot` – a device's full
   copy of the notebook that *covers* every segment up to a number.
 - **Image**: encrypted bytes under a 64-hex name (an HMAC the server can't reverse), per notebook.

@@ -1,10 +1,10 @@
 /**
- * End-to-end encrypted sync (src/lib/syncKey.ts, src/data/syncClient.ts, src/data/notebookSync.ts) against the real
+ * End-to-end encrypted sync (src/lib/syncKey.ts, src/data/syncClient.ts, src/data/profileSync.ts) against the real
  * sync server (server/app.mjs, started in this process):
  *  - the sync key: words ↔ bytes, BIP39 test vectors, forgiving input, plain-language errors;
  *  - derivation: fixed test vectors, the same as Node's own HKDF; encryption: round trip, wrong key / context /
  *    damaged bytes fail cleanly;
- *  - accounts and notebooks: create, list (names encrypted), rename, usage, delete, the server sees no plain text;
+ *  - accounts and profiles: create, list (names encrypted), rename, usage, delete, the server sees no plain text;
  *  - two devices converging – both online (live, within a second or two), one offline then catching up, compaction
  *    while one device is behind – and images, encrypted on the server, byte-identical on the other device.
  *
@@ -15,13 +15,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMergeableStore, type MergeableStore } from 'tinybase';
-import { decodeContent, encodeContent, newerChanges } from '@/data/notebookSync';
+import { decodeContent, encodeContent, newerChanges } from '@/data/profileSync';
 import { checkServer, connect, SyncError, type SyncAccount } from '@/data/syncClient';
 import type { ImageStore } from '@/lib/imageStore';
 import {
   createSyncKey,
   deriveSyncSecrets,
-  newNotebookId,
+  newProfileId,
   open,
   parseSyncKey,
   seal,
@@ -118,12 +118,12 @@ const fill = (n: number) => new Uint8Array(32).fill(n);
   eq('open: round trip', new TextDecoder().decode(open(s0.contentKey, box, 'notebook x segment')!), 'Einkaufsliste: Milch, Brot');
   eq('the same text seals differently each time (random nonce)', hex(seal(s0.contentKey, plain, 'c')) === hex(seal(s0.contentKey, plain, 'c')), false);
   eq('open with the wrong key: null', open(s7.contentKey, box, 'notebook x segment'), null);
-  eq('open in another context (another notebook): null', open(s0.contentKey, box, 'notebook y segment'), null);
+  eq('open in another context (another profile): null', open(s0.contentKey, box, 'notebook y segment'), null);
   const bad = box.slice();
   bad[30] ^= 1;
   eq('open damaged bytes: null', open(s0.contentKey, bad, 'notebook x segment'), null);
   eq('open garbage / too short / other version: null', [open(s0.contentKey, new Uint8Array(10), 'c'), open(s0.contentKey, Uint8Array.of(2, ...box.subarray(1)), 'notebook x segment')], [null, null]);
-  eq('notebook ids: 32 hex digits, random', [/^[0-9a-f]{32}$/.test(newNotebookId()), newNotebookId() === newNotebookId()], [true, false]);
+  eq('profile ids: 32 hex digits, random', [/^[0-9a-f]{32}$/.test(newProfileId()), newProfileId() === newProfileId()], [true, false]);
 }
 
 // ---------- changes between stores ----------
@@ -208,17 +208,17 @@ try {
   accounts.push(A, B);
   eq('connect: the same account on both devices', [A.accountId === B.accountId, A.accountId], [true, deriveSyncSecrets((parseSyncKey(key) as { key: Uint8Array }).key).accountId]);
 
-  // ---------- notebooks ----------
+  // ---------- profiles ----------
   let listChanged = 0;
-  B.onNotebooksChanged(() => listChanged++);
+  B.onProfilesChanged(() => listChanged++);
   await sleep(100); // B's long-poll is waiting
-  const work = await A.createRemoteNotebook('Arbeit – geheim');
-  const listed = await B.listNotebooks();
-  eq('notebooks: B lists A’s new notebook with its name', listed.map((n) => [n.id, n.name]), [[work.id, 'Arbeit – geheim']]);
-  eq('notebooks: B is told the list changed', await until(() => listChanged > 0, 3000), true);
-  await A.renameRemoteNotebook(work.id, 'Arbeit (privat)');
-  eq('notebooks: renamed', (await B.listNotebooks())[0].name, 'Arbeit (privat)');
-  eq('notebooks: the server never saw a name', [dbBytes().includes(Buffer.from('Arbeit')), dbBytes().includes(Buffer.from('privat'))], [false, false]);
+  const work = await A.createRemoteProfile('Arbeit – geheim');
+  const listed = await B.listProfiles();
+  eq('profiles: B lists A’s new profile with its name', listed.map((n) => [n.id, n.name]), [[work.id, 'Arbeit – geheim']]);
+  eq('profiles: B is told the list changed', await until(() => listChanged > 0, 3000), true);
+  await A.renameRemoteProfile(work.id, 'Arbeit (privat)');
+  eq('profiles: renamed', (await B.listProfiles())[0].name, 'Arbeit (privat)');
+  eq('profiles: the server never saw a name', [dbBytes().includes(Buffer.from('Arbeit')), dbBytes().includes(Buffer.from('privat'))], [false, false]);
 
   // ---------- two devices online ----------
   const sa = createMergeableStore('deviceA');
@@ -229,10 +229,10 @@ try {
   const statusB: [string, string][] = [];
   const imgA = memoryImages();
   const imgB = memoryImages();
-  const syncA = A.syncNotebook(work.id, sa, opts({ onStatus: (s: string) => statusA.push(s), images: { local: imgA.local, minRetryMs: 20, maxRetryMs: 100, debounceMs: 10 } }));
+  const syncA = A.syncProfile(work.id, sa, opts({ onStatus: (s: string) => statusA.push(s), images: { local: imgA.local, minRetryMs: 20, maxRetryMs: 100, debounceMs: 10 } }));
   let mergedB = 0;
   let firstB = 0;
-  const syncB = B.syncNotebook(work.id, sb, opts({ onStatus: (s: string, d: string) => statusB.push([s, d]), onMerged: (first: boolean) => (first ? firstB++ : mergedB++), images: { local: imgB.local, minRetryMs: 20, maxRetryMs: 100, debounceMs: 10 } }));
+  const syncB = B.syncProfile(work.id, sb, opts({ onStatus: (s: string, d: string) => statusB.push([s, d]), onMerged: (first: boolean) => (first ? firstB++ : mergedB++), images: { local: imgB.local, minRetryMs: 20, maxRetryMs: 100, debounceMs: 10 } }));
   eq('both: what each wrote before syncing reaches the other', await until(() => text(sb, 'a1') === 'Rezept: Pflaumenkuchen' && text(sa, 'b1') === 'von B, offline geschrieben'), true);
   eq('status: connecting → syncing → synced', statusA.slice(0, 3), ['connecting', 'syncing', 'synced']);
   eq('onMerged: once with first = true', firstB, 1);
@@ -271,7 +271,7 @@ try {
 
   // ---------- compaction while a device is behind ----------
   syncA.stop();
-  const syncA2 = A.syncNotebook(work.id, sa, opts({ compactCount: 3 }));
+  const syncA2 = A.syncProfile(work.id, sa, opts({ compactCount: 3 }));
   await until(() => same(sa, sb));
   netB.offline = true;
   sb.setRow('blocks', 'b-behind', { text: 'written on B while it was behind', order: 99 });
@@ -292,8 +292,8 @@ try {
   const C = await connect(url, key);
   accounts.push(C);
   const sc = createMergeableStore('deviceC');
-  const syncC = C.syncNotebook(work.id, sc, opts());
-  eq('a new device gets the whole notebook', await until(() => same(sa, sc)), true);
+  const syncC = C.syncProfile(work.id, sc, opts());
+  eq('a new device gets the whole profile', await until(() => same(sa, sc)), true);
 
   // ---------- data it can't read ----------
   const token = deriveSyncSecrets((parseSyncKey(key) as { key: Uint8Array }).key).authToken;
@@ -301,11 +301,11 @@ try {
   await fetch(`${url}/v1/notebooks/${work.id}/segments`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
-    body: seal(other.contentKey, encodeContent([[{ blocks: [{ evil: [{ text: ['x', 'Z'] }, 'Z'] }, 'Z'] }, 'Z'], [{}, ''], 1] as never), `notebook ${work.id} segment`) as BodyInit,
+    body: seal(other.contentKey, encodeContent([[{ blocks: [{ evil: [{ text: ['x', 'Z'] }, 'Z'] }, 'Z'] }, 'Z'], [{}, ''], 1] as never), `profile ${work.id} segment`) as BodyInit,
   });
   const statusC: [string, string][] = [];
   syncC.stop();
-  const syncC2 = C.syncNotebook(work.id, sc, opts({ onStatus: (s: string, d: string) => statusC.push([s, d]) }));
+  const syncC2 = C.syncProfile(work.id, sc, opts({ onStatus: (s: string, d: string) => statusC.push([s, d]) }));
   eq('another key’s segment: skipped, said in plain words, sync goes on', await until(() => statusC.at(-1)?.[0] === 'synced'), true);
   eq('… the message', statusC.at(-1)?.[1], 'Some synced changes can’t be read with this sync key. They were skipped.');
   eq('… nothing of it got in', sc.getRow('blocks', 'evil'), {});
@@ -313,7 +313,7 @@ try {
 
   // ---------- full ----------
   const statusFull: [string, string][] = [];
-  const syncFull = B.syncNotebook(work.id, sb, opts({ onStatus: (s: string, d: string) => statusFull.push([s, d]) }));
+  const syncFull = B.syncProfile(work.id, sb, opts({ onStatus: (s: string, d: string) => statusFull.push([s, d]) }));
   syncB.stop();
   await until(() => statusFull.at(-1)?.[0] === 'synced');
   sb.setRow('blocks', 'huge', { text: Array.from(randomBytes(3_000_000), (b) => String.fromCharCode(33 + (b % 90))).join(''), order: 1 });
@@ -323,15 +323,15 @@ try {
   sb.delRow('blocks', 'huge');
 
   // ---------- deleting ----------
-  const extra = await A.createRemoteNotebook('Temp');
-  eq('two notebooks', (await A.listNotebooks()).length, 2);
+  const extra = await A.createRemoteProfile('Temp');
+  eq('two profiles', (await A.listProfiles()).length, 2);
   const statusGone: string[] = [];
   const goneStore = createMergeableStore();
-  const syncGone = B.syncNotebook(extra.id, goneStore, opts({ onStatus: (s: string, d: string) => statusGone.push(`${s}: ${d}`) }));
+  const syncGone = B.syncProfile(extra.id, goneStore, opts({ onStatus: (s: string, d: string) => statusGone.push(`${s}: ${d}`) }));
   await until(() => statusGone.at(-1)?.startsWith('synced') ?? false);
-  await A.deleteRemoteNotebook(extra.id);
+  await A.deleteRemoteProfile(extra.id);
   goneStore.setCell('t', 'r', 'c', 1);
-  eq('a deleted notebook: its sync says so', await until(() => statusGone.at(-1) === 'error: This notebook isn’t on the sync server any more.'), true);
+  eq('a deleted profile: its sync says so', await until(() => statusGone.at(-1) === 'error: This profile isn’t on the sync server any more.'), true);
   syncGone.stop();
   syncA2.stop();
   await A.deleteAccount();

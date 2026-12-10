@@ -1,7 +1,7 @@
 /**
- * Live sync of one notebook (a MergeableStore) through the end-to-end encrypted sync server (src/data/syncClient.ts).
+ * Live sync of one profile (a MergeableStore) through the end-to-end encrypted sync server (src/data/syncClient.ts).
  *
- * The server can't merge encrypted data, so it keeps each notebook as numbered segments, and devices do the
+ * The server can't merge encrypted data, so it keeps each profile as numbered segments, and devices do the
  * merging (by each cell's stamp, as TinyBase always does):
  *
  * - Pull: fetch every segment after this device's cursor, decrypt, merge into the store. A device that is behind
@@ -15,7 +15,7 @@
  *   ever covers segments this device has merged, so nothing another device uploaded is lost, and a device that is
  *   behind gets the snapshot instead of what was deleted.
  *
- * Changes from other open devices arrive within a second or two: the account's long-poll says when a notebook's
+ * Changes from other open devices arrive within a second or two: the account's long-poll says when a profile's
  * head moved. Failures are retried in the background, waiting longer each time.
  */
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
@@ -23,7 +23,7 @@ import { createMergeableStore, type MergeableChanges, type MergeableContent, typ
 import type { ImageStore } from '@/lib/imageStore';
 import { startImageSync, type ImageTransport } from './imageSync';
 
-/** One segment as the notebook API returns it: decrypted (null when it doesn't open with this key). */
+/** One segment as the profile API returns it: decrypted (null when it doesn't open with this key). */
 type PulledSegment = { seq: number; kind: 'changes' | 'snapshot'; plain: Uint8Array | null };
 export type PullResult = {
   segments: PulledSegment[];
@@ -34,24 +34,24 @@ export type PullResult = {
   snapshotBytes: number;
 };
 
-/** What notebookSync needs from the server for one notebook (src/data/syncClient.ts makes it; encrypts and decrypts). */
-export type NotebookApi = {
+/** What profileSync needs from the server for one profile (src/data/syncClient.ts makes it; encrypts and decrypts). */
+export type ProfileApi = {
   pull(after: number): Promise<PullResult>;
   pushChanges(plain: Uint8Array): Promise<number>;
   pushSnapshot(plain: Uint8Array, covers: number): Promise<number>;
   images: ImageTransport;
-  /** Calls `listener` with the notebook's head whenever the server says it moved. Returns the unsubscribe. */
+  /** Calls `listener` with the profile's head whenever the server says it moved. Returns the unsubscribe. */
   onHead(listener: (head: number) => void): () => void;
 };
 
-type NotebookSyncStatus = 'connecting' | 'syncing' | 'synced' | 'offline' | 'refused' | 'error';
+type ProfileSyncStatus = 'connecting' | 'syncing' | 'synced' | 'offline' | 'refused' | 'error';
 
-export type NotebookSyncOptions = {
+export type ProfileSyncOptions = {
   /**
    * Status for the UI: connecting → syncing → synced; offline / refused / error with a plain-language detail and the
    * kind of failure (SyncErrorKind, e.g. 'full'; '' otherwise).
    */
-  onStatus?: (status: NotebookSyncStatus, detail: string, kind: string) => void;
+  onStatus?: (status: ProfileSyncStatus, detail: string, kind: string) => void;
   /** During the first pull of the session: how far it got (segment number `done` of the head `total`). */
   onProgress?: (done: number, total: number) => void;
   /** After other devices' changes were merged in; `first` for the first pull of the session (also when it brought nothing). */
@@ -67,7 +67,7 @@ export type NotebookSyncOptions = {
   compactBytes?: number;
 };
 
-export type NotebookSync = {
+export type ProfileSync = {
   /** Sync now (e.g. when the app comes back to the foreground). */
   kick(): void;
   stop(): void;
@@ -136,13 +136,13 @@ export function decodeContent(bytes: Uint8Array): MergeableChanges | MergeableCo
 
 const UNREADABLE = 'Some synced changes can’t be read with this sync key. They were skipped.';
 
-export function startNotebookSync(api: NotebookApi, store: MergeableStore, o: NotebookSyncOptions = {}): NotebookSync {
+export function startProfileSync(api: ProfileApi, store: MergeableStore, o: ProfileSyncOptions = {}): ProfileSync {
   const debounce = o.debounceMs ?? 300;
   const minRetry = o.minRetryMs ?? 1000;
   const maxRetry = o.maxRetryMs ?? 30_000;
   const compactCount = o.compactCount ?? 50;
   const compactBytes = o.compactBytes ?? 256 * 1024;
-  const status = (s: NotebookSyncStatus, detail = '', kind = '') => o.onStatus?.(s, detail, kind);
+  const status = (s: ProfileSyncStatus, detail = '', kind = '') => o.onStatus?.(s, detail, kind);
 
   /** What the server has, as far as this session knows (see the top of this file). */
   const shadow = createMergeableStore();
@@ -261,7 +261,7 @@ export function startNotebookSync(api: NotebookApi, store: MergeableStore, o: No
     if (kind === 'offline') status('offline', msg, kind);
     else if (kind === 'unknown-key') status('refused', msg, kind);
     else status('error', msg || 'Sync failed. It is tried again in the background.', kind);
-    // A notebook deleted on the server isn't tried again; a full server only now and then.
+    // A profile deleted on the server isn't tried again; a full server only now and then.
     if (e?.kind === 'gone') return;
     const wait = e?.kind === 'full' || e?.kind === 'unknown-key' ? maxRetry : retryMs;
     retryMs = Math.min(retryMs * 2, maxRetry);

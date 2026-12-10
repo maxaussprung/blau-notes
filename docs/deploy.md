@@ -1,7 +1,7 @@
 # Deploying the Notit server
 
 One server hosts the **web app** and the **sync service**. Every device keeps a full local copy
-of its notes and works offline; the server keeps each notebook's **end-to-end encrypted** changes so
+of its notes and works offline; the server keeps each profile's **end-to-end encrypted** changes so
 devices catch up whenever they reconnect. There are no user accounts on the server: a device syncs
 with a **sync key** of 24 words, and the server sees neither the key nor any note, name or picture.
 
@@ -115,19 +115,19 @@ connects, the server makes an account for it. Every other device of that person 
 who can reach the server can make a key – that is what `NEW_ACCOUNTS_PER_DAY` limits. On a server just for you:
 connect your devices, then set `NEW_ACCOUNTS_PER_DAY=0` and `docker compose up -d`.
 
-Deleting: the app can delete a notebook from the server, or the whole sync key with everything stored for it.
+Deleting: the app can delete the whole sync key with everything stored for it.
 The server has no list of people to manage; it only knows account ids (hashes) and how much each stores.
 
 ## Connect a device
 
-**Settings → Sync account → Turn on sync** → **My own server…** with `notes.example.com` (on the web app served by
-your server it is filled in) → **Create sync key** on the first device (save the 24 words), **I have a sync key** on
-every other one. Then choose which notebooks sync with the switch of each in **Settings → Notebooks**; on another
-device the same list shows the server's notebooks with **Download** (or **New notebook… → From sync**).
+**Settings → Sync → Turn on sync** → **My own server…** with `notes.example.com` (on the web app served by
+your server it is filled in) → **Create sync key** on the first device (save the 24 words; this profile goes up),
+**I have a sync key** on every other one (that device's profile becomes the synced one – after a question and a
+backup when it already has pages of its own).
 
-- A notebook that syncs **merges** what each device has (nothing is lost).
-- A notebook syncs on all devices or none: switching it off removes it from the server; every device keeps its copy.
-- **Turn off sync on this device** keeps every notebook on that device.
+- Sync belongs to a profile: one sync key = one profile. On the desktop, each profile (window) has its own key or none.
+- While syncing, every device's edits **merge** (nothing is lost).
+- **Turn off sync for this profile** keeps it on that device as it is.
 
 ## Updating manually
 
@@ -153,7 +153,7 @@ docker compose exec notit node -e "const {DatabaseSync}=require('node:sqlite');n
 cp data/backup.db ~/backups/sync-$(date +%F).db
 ```
 
-Even without backups, every synced device holds a full copy of its notebooks and uploads it again when it connects
+Even without backups, every synced device holds a full copy of its profile and uploads it again when it connects
 to an empty server – the notes, and the image files that device has. (The account is made again from the key.)
 
 ## API
@@ -161,6 +161,9 @@ to an empty server – the notes, and the image files that device has. (The acco
 All under `/v1`, every request with `Authorization: Bearer <auth token>` (derived from the sync key; the server
 stores only its SHA-256). Answers are JSON (errors: `{ error, code }`, the error in plain language) and carry
 `X-Notit-Sync: 1`; any origin may call them (CORS) since nothing rides on cookies.
+
+The protocol calls a profile a **notebook**; an account can hold several (keys from before profiles), the app
+uses one.
 
 | Request | Answer |
 | --- | --- |
@@ -191,7 +194,7 @@ Notebook ids are 32 hex digits, image names 64; anything else is refused. The de
   the method and a path with its ids left out.
 - **What it sees while it runs:** the IP addresses requests come from, and when uploads happen – sizes and timing
   say roughly how much and when someone writes. It doesn't keep them.
-- **What it doesn't see:** the sync key, note text, notebook names, pictures, which picture is which (image names are
+- **What it doesn't see:** the sync key, note text, profile names, pictures, which picture is which (image names are
   keyed HMACs, not hashes anyone could compare with known pictures). Everything is encrypted on the device with
   XChaCha20-Poly1305 under a key derived from the sync key and bound to its notebook and kind, so the server can't
   swap or replay blobs into another notebook unnoticed.
@@ -208,7 +211,7 @@ Notebook ids are 32 hex digits, image names 64; anything else is refused. The de
 
 - Images added on web and desktop sync as separate files (up to 50 MB each). Images added on iOS/Android are
   stored on that device only for now, and the phone app shows web/desktop images as "not on this device yet".
-- Image files are never deleted automatically, on devices or on the server; on the server they go with their
-  notebook or the whole sync key.
-- Each app start fetches the notebook again from its latest snapshot (the device doesn't remember how far it got).
+- Image files are never deleted automatically, on devices or on the server; on the server they go with the
+  whole sync key.
+- Each app start fetches the profile again from its latest snapshot (the device doesn't remember how far it got).
 - Editing the same block's text on two devices while both are offline: the later edit wins.

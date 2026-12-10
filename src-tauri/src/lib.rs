@@ -189,7 +189,7 @@ pub fn run() {
     .on_menu_event(|app, event| {
       let id = event.id().as_ref();
       if APP_ACTIONS.contains(&id) {
-        // Each notebook can have its own window: only the one in front acts on the menu (src/lib/desktop.ts
+        // Each profile can have its own window: only the one in front acts on the menu (src/lib/desktop.ts
         // listens to its own window's events). No window in front (macOS, all minimised): the first one.
         let front = app
           .webview_windows()

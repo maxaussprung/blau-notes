@@ -206,8 +206,8 @@ export async function saveSafetyBackup(data: Uint8Array, name: string): Promise<
 
 /**
  * No backup folder (or it can't be written): keep the copy made before a new version's first start in the app's
- * own storage (IndexedDB). Only the newest such copy is kept – it replaces the previous one; one per notebook (`key`:
- * storageNames().preUpdateKey in src/data/notebooks.ts).
+ * own storage (IndexedDB). Only the newest such copy is kept – it replaces the previous one; one per profile (`key`:
+ * storageNames().preUpdateKey in src/data/profiles.ts).
  */
 export async function keepPreUpdateCopy(data: Uint8Array, key = 'preUpdateCopy'): Promise<Result> {
   try {

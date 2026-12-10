@@ -105,8 +105,8 @@ notes from before the rename come back. Sync changed at the same time to sync ke
 the old server storage (`data/notes.db`, `users.json`, `images/`) isn't read either; notes reach the new server from
 the devices that have them.
 
-Where the desktop app keeps its notes (the web view's IndexedDB – one set of databases per notebook, see
-[architecture.md](architecture.md#notebooks); Settings → Danger zone shows the folder) and settings:
+Where the desktop app keeps its notes (the web view's IndexedDB – one set of databases per profile, see
+[architecture.md](architecture.md#profiles); Settings → Danger zone shows the folder) and settings:
 
 - **macOS:** `~/Library/WebKit/com.maxaussprung.notit/` (notes) and
   `~/Library/Application Support/com.maxaussprung.notit/` (remembered backup folder access).
@@ -121,7 +121,7 @@ untouched until you delete them yourself.
 The first start of Notit is **empty** (the welcome space only): it can't see what the old version saved. To get the
 notes back, either
 
-- **Sync:** Settings → Sync account → I have a sync key, then Download in Settings → Notebooks (or New notebook… → From sync) → the notes come from the server, or
+- **Sync:** Settings → Sync → I have a sync key → the notes come from the server, or
 - **Backup:** Settings → Backups → import a backup (`blau-notes-auto-….zip` from the backup folder, or one exported
   before the update) with **Replace everything**.
 

@@ -109,7 +109,7 @@ export const Row = React.forwardRef<any, A11yProps & {
 const HOVER_BOX = 26;
 
 /**
- * Width of the buttons at the end of a list row (space star and trash, notebook rename, trash…): narrow so they sit
+ * Width of the buttons at the end of a list row (space star and trash, profile rename, trash…): narrow so they sit
  * close together; their height stays the row's full touch target.
  */
 export const rowButtonWidth = (wide: boolean) => (wide ? 28 : 36);

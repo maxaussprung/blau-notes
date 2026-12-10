@@ -3,6 +3,7 @@ import React from 'react';
 import { Platform, ScrollView, Text, View } from 'react-native';
 import { APP_NAME } from '@/config';
 import { BackupSection } from '@/ui/BackupSection';
+import { ProfileSection } from '@/ui/ProfileSection';
 import { StorageSection } from '@/ui/StorageSection';
 import { WebStorageNotice } from '@/ui/WebStorageNotice';
 import { Header } from '@/ui/Header';
@@ -27,6 +28,7 @@ export default function SettingsScreen() {
         <Text style={{ color: t.text, fontSize: 30, fontWeight: '700' }}>Settings</Text>
         <WebStorageNotice />
 
+        <ProfileSection />
         <SyncSection />
         <BackupSection />
 

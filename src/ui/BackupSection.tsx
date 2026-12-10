@@ -7,8 +7,8 @@ import {
   autoBackupOn, exportBackup, importBackup, parseBackup, pickBackupText, readPreUpdateCopy,
 } from '@/data/backup';
 import { DEVICE, deviceStore, LOCAL } from '@/data/local';
-import { currentNotebookId, currentNotebookName } from '@/data/notebooks';
-import { isNotebookSynced } from '@/data/syncSettings';
+import { currentProfileId, currentProfileName } from '@/data/profiles';
+import { profileSync } from '@/data/syncSettings';
 import { Button } from './primitives';
 import { useTheme } from './theme';
 
@@ -111,8 +111,8 @@ export function BackupSection() {
     <View>
       <Text style={{ color: t.text, fontSize: 18, fontWeight: '600', marginTop: 32 }}>Backups</Text>
       <Text style={p}>
-        {PROTECTS[backupFolderKind]} Automatic backups and “Back up now” save every notebook, one file each; Export and Import are for this
-        notebook, “{currentNotebookName()}”.
+        {PROTECTS[backupFolderKind]} Automatic backups and “Back up now” save every profile, one file each; Export and Import are for this
+        profile, “{currentProfileName()}”.
       </Text>
 
       <Text style={{ color: t.text, fontSize: 14, marginTop: 12 }}>
@@ -216,7 +216,7 @@ export function BackupSection() {
           ) : (
             <View style={{ gap: 8, marginTop: 4 }}>
               <Text style={{ color: t.danger, fontSize: 13 }}>
-                This replaces ALL notes in this notebook{isNotebookSynced(currentNotebookId()) ? ' and on your synced devices' : ''}{' '}
+                This replaces ALL notes in this profile{profileSync(currentProfileId()) ? ' and on your synced devices' : ''}{' '}
                 with the backup. Your current notes are saved as a backup first.
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>

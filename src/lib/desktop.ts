@@ -97,7 +97,7 @@ export function setHistoryMenuHandler(handler: (dir: 'undo' | 'redo') => void): 
 export type MenuAction = 'new-page' | 'feedback' | 'settings' | 'shortcuts' | 'undo' | 'redo' | 'check-updates';
 
 /**
- * Calls `handler` for the app items of the native menu (built in src-tauri/src/lib.rs). Each notebook can have its
+ * Calls `handler` for the app items of the native menu (built in src-tauri/src/lib.rs). Each profile can have its
  * own window: the menu's events go to the window in front only, so this listens to this window's events.
  */
 export function onMenuAction(handler: (action: MenuAction) => void): () => void {

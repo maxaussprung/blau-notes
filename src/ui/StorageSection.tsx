@@ -1,12 +1,12 @@
 /**
- * Settings → Danger zone → "Where your notes are stored": the open notebook's storage inside the app. Desktop: the
+ * Settings → Danger zone → "Where your notes are stored": the open profile's storage inside the app. Desktop: the
  * web view's data folder and the database names, with a button to show the folder; web: the browser's storage;
  * phone: the app's SQLite file. Only for developers – nobody needs it to use the app.
  */
 import React, { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
-import { currentNotebookId, currentNotebookName, DEVICE_DB, storageNames } from '@/data/notebooks';
-import { revealFolder, storageFolder } from '@/lib/notebookWindows';
+import { currentProfileId, currentProfileName, DEVICE_DB, storageNames } from '@/data/profiles';
+import { revealFolder, storageFolder } from '@/lib/profileWindows';
 import { isDesktopApp } from '@/lib/openUrl';
 import { Button } from './primitives';
 import { useTheme } from './theme';
@@ -20,14 +20,14 @@ const revealLabel = () => {
 
 export function StorageSection() {
   const t = useTheme();
-  const names = storageNames(currentNotebookId());
+  const names = storageNames(currentProfileId());
   const [folder, setFolder] = useState<string | null>(null);
   const [problem, setProblem] = useState('');
   useEffect(() => {
     if (isDesktopApp) void storageFolder().then(setFolder);
   }, []);
   const mono = { fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, Menlo, Consolas, monospace' }), fontSize: 13, color: t.text } as const;
-  const dbs = `${names.notes}, ${names.local} · shared by all notebooks: ${IMAGES_DB} (images), ${DEVICE_DB} (the list of notebooks)`;
+  const dbs = `${names.notes}, ${names.local} · shared by all profiles: ${IMAGES_DB} (images), ${DEVICE_DB} (the list of profiles)`;
 
   return (
     <View style={{ marginTop: 40, borderWidth: 1, borderColor: t.danger, borderRadius: 10, padding: 14, gap: 6 }}>
@@ -36,11 +36,11 @@ export function StorageSection() {
       </Text>
       <Text style={{ color: t.text, fontSize: 15, fontWeight: '600', marginTop: 4 }}>Where your notes are stored</Text>
       <Text style={{ color: t.muted, fontSize: 13 }}>
-        Notebook “{currentNotebookName()}”. Only for developers – changing these files can break your notes.
+        Profile “{currentProfileName()}”. Only for developers – changing these files can break your notes.
       </Text>
       {Platform.OS !== 'web' ? (
         <Text style={{ color: t.text, fontSize: 14 }}>
-          Inside the app (SQLite: <Text style={mono}>{names.sqliteFile}</Text> · images, shared by all notebooks: the folder{' '}
+          Inside the app (SQLite: <Text style={mono}>{names.sqliteFile}</Text> · images, shared by all profiles: the folder{' '}
           <Text style={mono}>{IMAGES_DB}</Text> in the app’s Documents)
         </Text>
       ) : isDesktopApp ? (

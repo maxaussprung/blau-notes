@@ -131,7 +131,7 @@ delete g.indexedDB;
 eq('no IndexedDB: the start fails', await startFails(), 'IndexedDB is not available');
 eq('no IndexedDB: both persisters released', persisters.map((p) => p.destroyed), [true, true]);
 // An IndexedDB with nothing in it: saves of the notes go through the fake persister above (TinyBase's own save
-// creates the database); merging saves on a real one are checked in check-notebooks.ts.
+// creates the database); merging saves on a real one are checked in check-profiles.ts.
 const [win, doc] = [g.window, g.document];
 g.indexedDB = idb ?? installBrowserGlobals().indexedDB;
 [g.window, g.document] = [win, doc];
@@ -327,7 +327,7 @@ setup.stored = notes().written[1];
 await sleep(30);
 eq('an older saved copy: the newer text stays', store.getCell('blocks', 'b', 'text'), typed);
 
-// Another window of the same notebook saved an edit: it is merged in, this window's text stays.
+// Another window of the same profile saved an edit: it is merged in, this window's text stays.
 const otherWindow = createMergeableStore('other-window');
 otherWindow.setMergeableContent(notes().written.at(-1) as any);
 otherWindow.setRow('blocks', 'x', { text: 'from the other window' });

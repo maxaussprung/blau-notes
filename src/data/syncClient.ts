@@ -1,20 +1,20 @@
 /**
- * Client of the end-to-end encrypted sync server (server/app.mjs): a sync key's account and its notebooks.
+ * Client of the end-to-end encrypted sync server (server/app.mjs): a sync key's account and its profiles.
  *
  *   const key = createSyncKey();                                  // src/lib/syncKey.ts – 24 words, shown to the user
  *   const account = await connect('https://notes.example.com', key, { create: true });
- *   const nb = await account.createRemoteNotebook('Work');        // or (await account.listNotebooks())[0]
- *   const sync = account.syncNotebook(nb.id, store, { onStatus });  // live until sync.stop()
- *   await account.usage();                                        // { used, quota, notebooks }
+ *   const nb = await account.createRemoteProfile('Work');        // or (await account.listProfiles())[0]
+ *   const sync = account.syncProfile(nb.id, store, { onStatus });  // live until sync.stop()
+ *   await account.usage();                                        // { used, quota, profiles }
  *   account.close();
  *
  * Everything that leaves the device is encrypted with a key derived from the sync key; the server sees an account
- * id, notebook ids, sizes and times. Failures are thrown as SyncError with a message the app can show as it is.
+ * id, profile ids, sizes and times. Failures are thrown as SyncError with a message the app can show as it is.
  */
 import type { MergeableStore } from 'tinybase';
 import { base64ToBytes } from '@/lib/base64';
-import { deriveSyncSecrets, newNotebookId, open, parseSyncKey, seal, serverImageName, type SyncSecrets } from '@/lib/syncKey';
-import { type NotebookApi, type NotebookSync, type NotebookSyncOptions, type PullResult, startNotebookSync } from './notebookSync';
+import { deriveSyncSecrets, newProfileId, open, parseSyncKey, seal, serverImageName, type SyncSecrets } from '@/lib/syncKey';
+import { type ProfileApi, type ProfileSync, type ProfileSyncOptions, type PullResult, startProfileSync } from './profileSync';
 
 export type SyncErrorKind =
   | 'invalid-key'
@@ -78,7 +78,7 @@ export function normalizeServer(input: string): { url: string } | { error: strin
   return { url: `${httpScheme}://${host.toLowerCase()}${port ? `:${port}` : ''}${path}` };
 }
 
-type RemoteNotebook = {
+type RemoteProfile = {
   id: string;
   /** Decrypted; null when it can't be read with this key. */
   name: string | null;
@@ -93,20 +93,20 @@ export type SyncAccount = {
   server: string;
   /** The account's id on the server (SHA-256 of the auth token): the same on every device with this key. */
   accountId: string;
-  listNotebooks(): Promise<RemoteNotebook[]>;
-  /** Creates a notebook on the server (its name encrypted). With `id`: the id of a local notebook to sync there. */
-  createRemoteNotebook(name: string, id?: string): Promise<RemoteNotebook>;
-  renameRemoteNotebook(id: string, name: string): Promise<void>;
-  /** Deletes the notebook from the server with its history and images (each device keeps its own copy). */
-  deleteRemoteNotebook(id: string): Promise<void>;
+  listProfiles(): Promise<RemoteProfile[]>;
+  /** Creates a profile on the server (its name encrypted). With `id`: the id of a local profile to sync there. */
+  createRemoteProfile(name: string, id?: string): Promise<RemoteProfile>;
+  renameRemoteProfile(id: string, name: string): Promise<void>;
+  /** Deletes the profile from the server with its history and images (each device keeps its own copy). */
+  deleteRemoteProfile(id: string): Promise<void>;
   usage(): Promise<Usage>;
   /** Deletes the account and everything stored for it; the key no longer works on this server. */
   deleteAccount(): Promise<void>;
-  /** Syncs `store` with the notebook, live, until stop(). See src/data/notebookSync.ts. */
-  syncNotebook(id: string, store: MergeableStore, options?: NotebookSyncOptions): NotebookSync;
-  /** Calls `listener` when notebooks were added, renamed or deleted (on any device). Returns the unsubscribe. */
-  onNotebooksChanged(listener: () => void): () => void;
-  /** Stops every notebook sync and the live connection. */
+  /** Syncs `store` with the profile, live, until stop(). See src/data/profileSync.ts. */
+  syncProfile(id: string, store: MergeableStore, options?: ProfileSyncOptions): ProfileSync;
+  /** Calls `listener` when profiles were added, renamed or deleted (on any device). Returns the unsubscribe. */
+  onProfilesChanged(listener: () => void): () => void;
+  /** Stops every profile sync and the live connection. */
   close(): void;
 };
 
@@ -183,6 +183,8 @@ function httpApi(server: string, secrets: SyncSecrets, o: ConnectOptions) {
   }
 
   const json = async <T>(res: Response) => (await res.json()) as T;
+  // The protocol (server/app.mjs) calls a profile a "notebook": its paths (/notebooks/<id>), its JSON fields and these
+  // encryption contexts keep that name – changing them would break every synced profile.
   const nameContext = (id: string) => `notebook ${id} name`;
   const sealName = (id: string, name: string) => seal(secrets.contentKey, enc.encode(JSON.stringify({ name })), nameContext(id));
   const openName = (id: string, b64: string): string | null => {
@@ -201,7 +203,7 @@ function httpApi(server: string, secrets: SyncSecrets, o: ConnectOptions) {
     json,
     sealName,
     openName,
-    notebook(id: string): Omit<NotebookApi, 'onHead'> {
+    profile(id: string): Omit<ProfileApi, 'onHead'> {
       const segContext = `notebook ${id} segment`;
       const imgContext = (name: string) => `notebook ${id} image ${name}`;
       const imgPath = (name: string) => `/notebooks/${id}/images/${serverImageName(secrets.imageNameKey, name)}`;
@@ -294,10 +296,10 @@ export async function connect(server: string, syncKey: string, o: ConnectOptions
   if (o.create) await http.call('POST', '/accounts');
   else await http.call('GET', '/account'); // unknown-key when the server doesn't know it
 
-  // ---------- live: one long-poll per account tells every notebook when its head moved ----------
+  // ---------- live: one long-poll per account tells every profile when its head moved ----------
   const headListeners = new Map<string, Set<(head: number) => void>>();
   const listListeners = new Set<() => void>();
-  const syncs = new Set<NotebookSync>();
+  const syncs = new Set<ProfileSync>();
   const [liveMin, liveMax] = o.liveRetryMs ?? [1000, 30_000];
   let live = false;
   let closed = false;
@@ -321,7 +323,7 @@ export async function connect(server: string, syncKey: string, o: ConnectOptions
         if (listVersion !== undefined && r.listVersion !== listVersion) for (const l of listListeners) l();
         listVersion = r.listVersion;
       } catch {
-        // Offline or refused: the notebook syncs say so themselves. Try again, waiting longer each time.
+        // Offline or refused: the profile syncs say so themselves. Try again, waiting longer each time.
         version = undefined;
         if (!wanted()) break;
         await new Promise<void>((done) => (liveTimer = setTimeout(done, wait)));
@@ -336,34 +338,34 @@ export async function connect(server: string, syncKey: string, o: ConnectOptions
     void liveLoop();
   };
 
-  const notebookResult = (n: { id: string; name: string; head: number }): RemoteNotebook => ({
+  const profileResult = (n: { id: string; name: string; head: number }): RemoteProfile => ({
     id: n.id,
     name: http.openName(n.id, n.name),
     head: n.head,
   });
   const checkId = (id: string) => {
-    if (!/^[0-9a-f]{32}$/.test(id)) throw new SyncError('gone', 'This notebook id isn’t valid.');
+    if (!/^[0-9a-f]{32}$/.test(id)) throw new SyncError('gone', 'This profile id isn’t valid.');
   };
 
   return {
     server: address.url,
     accountId: secrets.accountId,
-    async listNotebooks() {
+    async listProfiles() {
       const r = await http.json<{ notebooks: { id: string; name: string; head: number }[] }>(
         await http.call('GET', '/notebooks'),
       );
-      return r.notebooks.map(notebookResult);
+      return r.notebooks.map(profileResult);
     },
-    async createRemoteNotebook(name, id = newNotebookId()) {
+    async createRemoteProfile(name, id = newProfileId()) {
       checkId(id);
       await http.call('PUT', `/notebooks/${id}`, { body: http.sealName(id, name) });
       return { id, name, head: 0 };
     },
-    async renameRemoteNotebook(id, name) {
+    async renameRemoteProfile(id, name) {
       checkId(id);
       await http.call('PUT', `/notebooks/${id}`, { body: http.sealName(id, name) });
     },
-    async deleteRemoteNotebook(id) {
+    async deleteRemoteProfile(id) {
       checkId(id);
       await http.call('DELETE', `/notebooks/${id}`);
     },
@@ -373,10 +375,10 @@ export async function connect(server: string, syncKey: string, o: ConnectOptions
     async deleteAccount() {
       await http.call('DELETE', '/account');
     },
-    syncNotebook(id, store, options) {
+    syncProfile(id, store, options) {
       checkId(id);
-      const api: NotebookApi = {
-        ...http.notebook(id),
+      const api: ProfileApi = {
+        ...http.profile(id),
         onHead(listener) {
           if (!headListeners.has(id)) headListeners.set(id, new Set());
           headListeners.get(id)!.add(listener);
@@ -388,8 +390,8 @@ export async function connect(server: string, syncKey: string, o: ConnectOptions
           };
         },
       };
-      const s = startNotebookSync(api, store, options);
-      const handle: NotebookSync = {
+      const s = startProfileSync(api, store, options);
+      const handle: ProfileSync = {
         kick: s.kick,
         stop() {
           syncs.delete(handle);
@@ -399,7 +401,7 @@ export async function connect(server: string, syncKey: string, o: ConnectOptions
       syncs.add(handle);
       return handle;
     },
-    onNotebooksChanged(listener) {
+    onProfilesChanged(listener) {
       listListeners.add(listener);
       ensureLive();
       return () => listListeners.delete(listener);

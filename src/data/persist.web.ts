@@ -2,20 +2,20 @@
 import { createMergeableStore, getUniqueId, type MergeableChanges, type MergeableContent, type MergeableStore, type Store } from 'tinybase';
 import { createIndexedDbPersister } from 'tinybase/persisters/persister-indexed-db';
 import { deviceStore, localStore } from './local';
-import { currentNotebookId, DEVICE_DB, FIRST_NOTEBOOK_ID, storageNames, type NotebookTables } from './notebooks';
-import { newerChanges } from './notebookSync';
+import { currentProfileId, DEVICE_DB, FIRST_PROFILE_ID, storageNames, type ProfileTables } from './profiles';
+import { newerChanges } from './profileSync';
 import { ownTransactionChanges, store } from './store';
 
 const LOADING = 1; // Status.Loading
 
 /**
- * IndexedDB names of the notes and of the device-local store of the first notebook, "My notes" (the others':
- * storageNames() in src/data/notebooks.ts). Versions before the app was called Notit saved into `notes-app` /
+ * IndexedDB names of the notes and of the device-local store of the first profile, "My notes" (the others':
+ * storageNames() in src/data/profiles.ts). Versions before the app was called Notit saved into `notes-app` /
  * `notes-app-local`: those databases are never read, moved or deleted – notes from then come back through sync or
  * by importing a backup (no data migration, by decision).
  */
-export const NOTES_DB = storageNames(FIRST_NOTEBOOK_ID).notes;
-export const LOCAL_DB = storageNames(FIRST_NOTEBOOK_ID).local;
+export const NOTES_DB = storageNames(FIRST_PROFILE_ID).notes;
+export const LOCAL_DB = storageNames(FIRST_PROFILE_ID).local;
 
 function storage(): globalThis.Storage | null {
   try {
@@ -73,7 +73,7 @@ function replayJournals(prefix: string): string[] {
   const keys: string[] = [];
   for (let i = 0; i < ls.length; i++) {
     const key = ls.key(i);
-    // Only this notebook's: another notebook's journal waits for that notebook (prefixes never overlap).
+    // Only this profile's: another profile's journal waits for that profile (prefixes never overlap).
     if (key?.startsWith(prefix)) keys.push(key);
   }
   for (const key of keys) {
@@ -146,6 +146,12 @@ function coalescingSaver(s: Store, persister: { getStatus: () => number; save: (
 
 let flushAllNow: () => Promise<void> = async () => {};
 
+let beforeClose: () => void = () => {};
+/** Desktop app: `fn` runs when the window is about to close, right before the last save (app/_layout.tsx). */
+export function setBeforeWindowClose(fn: () => void) {
+  beforeClose = fn;
+}
+
 /** Writes pending changes now (e.g. before the desktop app installs an update and restarts). */
 export function saveNow(): Promise<void> {
   return flushAllNow();
@@ -155,11 +161,11 @@ export function saveNow(): Promise<void> {
 const DEVICE_PULL_MS = 1000;
 
 /**
- * Loads the device store (the list of notebooks, this device's settings) and keeps it saved. Called before the
- * notebook is opened: which one that is depends on it. Rejects when it can't be read.
+ * Loads the device store (the list of profiles, this device's settings) and keeps it saved. Called before the
+ * profile is opened: which one that is depends on it. Rejects when it can't be read.
  *
  * Several windows and tabs share it. TinyBase's own loading replaces the store with what was saved, so a window that
- * saved just before seeing another's new notebook would drop it. Here every look at the saved store (once a second,
+ * saved just before seeing another's new profile would drop it. Here every look at the saved store (once a second,
  * and right before each save) merges it in cell by cell instead, by the stamps of the mergeable store – nothing one
  * window wrote is lost to another's save.
  */
@@ -214,8 +220,8 @@ export async function startDevicePersistence(pullMs = DEVICE_PULL_MS) {
 let deviceFlush: () => Promise<void> = async () => {};
 let devicePending = () => false;
 
-/** A notebook's saved notes, read once (not the open one: that is `store`); null when they can't be read. */
-export async function readNotebookTables(id: string): Promise<NotebookTables | null> {
+/** A profile's saved notes, read once (not the open one: that is `store`); null when they can't be read. */
+export async function readProfileTables(id: string): Promise<ProfileTables | null> {
   if (typeof indexedDB === 'undefined') return null;
   let failed = false;
   const s = createMergeableStore();
@@ -224,14 +230,17 @@ export async function readNotebookTables(id: string): Promise<NotebookTables | n
   });
   try {
     await persister.load();
-    return failed ? null : (s.getTables() as NotebookTables);
+    return failed ? null : (s.getTables() as ProfileTables);
   } finally {
     persister.destroy();
   }
 }
 
-/** Saves `content` as notebook `id`'s notes (a notebook that came from sync, before it is first opened). */
-export async function writeNotebookContent(id: string, content: MergeableContent): Promise<void> {
+/**
+ * Saves `content` as profile `id`'s notes in place of what was saved, and drops its unsaved-edits journals (they
+ * belong to the notes replaced): the synced profile replacing this one's pages. Its window doesn't save meanwhile.
+ */
+export async function writeProfileContent(id: string, content: MergeableContent): Promise<void> {
   if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is not available');
   let failure: unknown;
   const s = createMergeableStore();
@@ -243,10 +252,23 @@ export async function writeNotebookContent(id: string, content: MergeableContent
   } finally {
     persister.destroy();
   }
+  dropJournals(storageNames(id).journalPrefix);
 }
 
-/** Deletes a notebook's databases and its unsaved-edits journals for good (never the open one). */
-export async function removeNotebookStorage(id: string): Promise<void> {
+/** Removes the unsaved-edits journals under `prefix` (one profile's). */
+function dropJournals(prefix: string) {
+  const ls = storage();
+  if (!ls) return;
+  const keys: string[] = [];
+  for (let i = 0; i < ls.length; i++) {
+    const key = ls.key(i);
+    if (key?.startsWith(prefix)) keys.push(key);
+  }
+  keys.forEach((k) => ls.removeItem(k));
+}
+
+/** Deletes a profile's databases and its unsaved-edits journals for good (never the open one). */
+export async function removeProfileStorage(id: string): Promise<void> {
   const names = storageNames(id);
   for (const db of [names.notes, names.local]) {
     await new Promise<void>((resolve, reject) => {
@@ -256,21 +278,14 @@ export async function removeNotebookStorage(id: string): Promise<void> {
       // Another window still has it open: it closes it on the "versionchange" (TinyBase does), then this succeeds.
     });
   }
-  const ls = storage();
-  if (!ls) return;
-  const keys: string[] = [];
-  for (let i = 0; i < ls.length; i++) {
-    const key = ls.key(i);
-    if (key?.startsWith(names.journalPrefix)) keys.push(key);
-  }
-  keys.forEach((k) => ls.removeItem(k));
+  dropJournals(names.journalPrefix);
 }
 
-/** How often a window looks at what other windows (of the same notebook) saved into its notes. */
+/** How often a window looks at what other windows (of the same profile) saved into its notes. */
 const NOTES_PULL_MS = 1000;
 
 /**
- * Keeps `target` (the open notebook) up to date with what other windows save into its database `dbName`: once every
+ * Keeps `target` (the open profile) up to date with what other windows save into its database `dbName`: once every
  * `pullMs`, the saved notes are read into a scratch store and only what is newer there – cell by cell, by stamp – is
  * merged in. Nothing is ever replaced: TinyBase's own auto-load puts the saved copy in place of the store's content,
  * and since that copy is a moment old (it was read while keys were typed, or it is this window's own last save),
@@ -308,8 +323,8 @@ function pullSavedNotes(target: MergeableStore, dbName: string, pullMs: number) 
 }
 
 /**
- * Saves the open notebook `target` into its database `dbName` without ever writing over what another window of the
- * same notebook saved meanwhile: in one IndexedDB transaction, it reads what is saved, merges what is newer there into
+ * Saves the open profile `target` into its database `dbName` without ever writing over what another window of the
+ * same profile saved meanwhile: in one IndexedDB transaction, it reads what is saved, merges what is newer there into
  * `target` (cell by cell, by stamp) and writes the result – the same format TinyBase's persister writes. A plain save
  * writes this window's copy as it is, so a window that hadn't seen another's newest keys yet would put the older text
  * back on disk. Returns false when the database has no notes yet (TinyBase's own save then creates it).
@@ -349,12 +364,12 @@ async function saveMerged(target: MergeableStore, dbName: string): Promise<boole
 }
 
 /**
- * Starts loading and saving the open notebook (src/data/notebooks.ts). Rejects when the saved notes can't be read
+ * Starts loading and saving the open profile (src/data/profiles.ts). Rejects when the saved notes can't be read
  * or nothing can be written (storage blocked, broken or full): the app must then not start as if it were empty, or
  * the welcome space would be saved over the notes.
  */
-export async function startPersistence(notebookId = currentNotebookId(), pullMs = NOTES_PULL_MS) {
-  const names = storageNames(notebookId);
+export async function startPersistence(profileId = currentProfileId(), pullMs = NOTES_PULL_MS) {
+  const names = storageNames(profileId);
   // TinyBase doesn't throw when a load fails: it reports the error here and carries on with an empty store.
   let starting = true;
   let failure: unknown;
@@ -423,11 +438,12 @@ export async function startPersistence(notebookId = currentNotebookId(), pullMs 
   window.addEventListener('pagehide', onLeave);
   window.addEventListener('beforeunload', onLeave);
 
-  // Desktop app: closing the window waits until the notes are written.
+  // Desktop app: closing the window waits until the notes are written (and what the app notes first – that this
+  // window's profile isn't open any more – is written with them).
   let unlistenClose: (() => void) | undefined;
   const tauriWindow = (window as any).__TAURI__?.window;
   if (tauriWindow?.getCurrentWindow) {
-    Promise.resolve(tauriWindow.getCurrentWindow().onCloseRequested(() => flushAll()))
+    Promise.resolve(tauriWindow.getCurrentWindow().onCloseRequested(() => (beforeClose(), flushAll())))
       .then((u: () => void) => (unlistenClose = u))
       .catch(() => {});
   }

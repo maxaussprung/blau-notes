@@ -4,7 +4,7 @@ import { Button, DialogFrame, inputText } from './primitives';
 import { useTheme } from './theme';
 
 /**
- * A small dialog asking for one name ("New notebook…", "Rename notebook"). `onSubmit` answers with a problem in plain
+ * A small dialog asking for one name ("Rename profile", typing "delete"). `onSubmit` answers with a problem in plain
  * words – shown under the field, the dialog stays – or null when done. Esc / backdrop / Cancel close it.
  */
 export function PromptDialog({

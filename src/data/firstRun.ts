@@ -9,16 +9,16 @@
  */
 import { createSpace, liveSpaceIds, seedIfEmpty, trashSpace } from './model';
 import { localStore } from './local';
-import { currentNotebookId, currentNotebookName, FIRST_NOTEBOOK_ID } from './notebooks';
+import { currentProfileId, currentProfileName, FIRST_PROFILE_ID } from './profiles';
 import { isHousekeeping, localCells, store } from './store';
 
 /**
- * Seeds a notebook that has no data yet and remembers the seed as untouched: "My notes" gets the welcome space; a
- * notebook made with "New notebook…" one empty space named after it (no welcome tour).
+ * Seeds a profile that has no data yet and remembers the seed as untouched: "My notes" gets the welcome space; a
+ * profile made with "Add profile…" one empty space named after it (no welcome tour).
  */
-export function seedFirstRun(notebookId = currentNotebookId(), name = currentNotebookName()): string | undefined {
+export function seedFirstRun(profileId = currentProfileId(), name = currentProfileName()): string | undefined {
   let seeded: string | undefined;
-  if (notebookId === FIRST_NOTEBOOK_ID) seeded = seedIfEmpty();
+  if (profileId === FIRST_PROFILE_ID) seeded = seedIfEmpty();
   else if (store.getRowCount('spaces') === 0) seeded = createSpace(name).spaceId;
   if (seeded) localStore.setValues({ ...localStore.getValues(), pristine: true, seedSpaceId: seeded });
   return seeded;
