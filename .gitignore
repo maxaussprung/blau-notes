@@ -26,6 +26,9 @@ test-results/
 playwright-report/
 blob-report/
 
+# Local sync server (mise run server)
+.sync-data/
+
 # Coverage (npm run coverage)
 coverage/
 

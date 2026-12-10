@@ -20,6 +20,11 @@ run = "npm ci"
 description = "Start the Expo dev server for web (:8081)"
 run = "npm run web"
 
+[tasks.server]
+description = "Start a local sync server (:8787, data in .sync-data/); in the app: Settings → Sync → My own server → http://localhost:8787"
+env = { PORT = "8787", DATA_DIR = ".sync-data", WEB_DIR = ".sync-data/web", NEW_ACCOUNTS_PER_DAY = "100" }
+run = "node server/index.mjs"
+
 [tasks.desktop]
 description = "Open the Tauri desktop window (run `mise run web` in another terminal first)"
 run = "npm run desktop"

@@ -15,6 +15,7 @@ Tools (Node, Rust) are pinned in `mise.toml`; set up with `mise trust && mise in
 ```bash
 mise run web                # start the dev server (web)
 mise run desktop            # Tauri desktop window (needs `mise run web` running)
+mise run server             # local sync server on :8787 (in the app: My own server → http://localhost:8787)
 mise run lint               # expo lint, warnings fail
 mise run typecheck          # tsc --noEmit
 mise run knip               # unused files, exports and dependencies (knip.jsonc)

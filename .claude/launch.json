@@ -4,8 +4,23 @@
     {
       "name": "notes-web",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["expo", "start", "--web", "--port", "8081"],
+      "runtimeArgs": [
+        "expo",
+        "start",
+        "--web",
+        "--port",
+        "8081"
+      ],
       "port": 8081
+    },
+    {
+      "name": "sync-server",
+      "runtimeExecutable": "mise",
+      "runtimeArgs": [
+        "run",
+        "server"
+      ],
+      "port": 8787
     }
   ]
 }
