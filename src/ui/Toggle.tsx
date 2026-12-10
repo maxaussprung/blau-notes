@@ -74,7 +74,8 @@ export function Toggle({
       onPress={() => onValueChange(!value)}
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
-      onFocus={() => setFocus(true)}
+      // The ring shows only for keyboard focus (Tab), not after a click or tap.
+      onFocus={(e: any) => setFocus(Platform.OS === 'web' ? !!e?.target?.matches?.(':focus-visible') : true)}
       onBlur={() => setFocus(false)}
       // react-native-web activates only buttons on Space; a switch should toggle on it too.
       {...(Platform.OS === 'web'
