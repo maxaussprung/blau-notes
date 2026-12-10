@@ -86,4 +86,8 @@ test('desktop: hovering a space’s star or trash lights a small square around t
   expect(lit).toHaveLength(1);
   expect(lit[0].h).toBeLessThanOrEqual(26);
   expect(lit[0].h).toBeLessThan(button.height);
+  // Star and trash sit close together: narrow buttons, side by side.
+  const trash = (await page.getByRole('button', { name: /^Move space .* to trash$/ }).last().boundingBox())!;
+  expect(button.width).toBeLessThanOrEqual(28);
+  expect(Math.abs(trash.x - (button.x + button.width))).toBeLessThanOrEqual(1);
 });

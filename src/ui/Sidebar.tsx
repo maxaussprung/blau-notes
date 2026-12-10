@@ -8,7 +8,7 @@ import { childPages, createSpace, isPageAlive, liveSpaceIds, movePage, pagePath,
 import { PAGE_LINKS, indexes, store } from '@/data/store';
 import { chrome, dragRegion, isMacDesktopApp, TITLE_BAR_HEIGHT, webData } from '@/lib/desktop';
 import { comboText } from '@/lib/shortcuts';
-import { focusLater, IconButton, radioKeys, Row, SectionLabel, spaceKey } from './primitives';
+import { focusLater, IconButton, radioKeys, Row, rowButtonWidth, SectionLabel, spaceKey } from './primitives';
 import { useShell } from './shell';
 import { SPACE_COLOR_IDS, SPACE_COLORS, SpaceColor, useSpaceColor } from './spaceColors';
 import { ChevronIcon, FeedbackIcon, HomeIcon, KeyboardIcon, LEAD_WIDTH, LeadSlot, PageIcon, PlusIcon, SettingsIcon, StarIcon, TaskIcon, TrashIcon, useIconScale } from './icons';
@@ -270,7 +270,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
                   aria-current={sid === currentSpaceId ? true : undefined}
                   // The star and delete buttons set the height; keep the row no taller than them (they sit on top,
                   // not inside: a button can't contain another button).
-                  style={{ paddingVertical: 0, paddingRight: (isWide ? 32 : 44) * (spaces.length > 1 ? 2 : 1), minHeight: isWide ? 32 : 44 }}
+                  style={{ paddingVertical: 0, paddingRight: rowButtonWidth(isWide) * (spaces.length > 1 ? 2 : 1) + 4, minHeight: isWide ? 32 : 44 }}
                   onPress={() => {
                     setCurrentSpaceId(sid);
                     setOpen(false);
@@ -291,6 +291,7 @@ function SpaceSwitcher({ close }: { close: () => void }) {
                       />
                     }
                     target={isWide ? 32 : 44}
+                    width={rowButtonWidth(isWide)}
                     pressed={sid === primary}
                     disabled={sid === primary}
                     title={
@@ -303,8 +304,9 @@ function SpaceSwitcher({ close }: { close: () => void }) {
                   {spaces.length > 1 && (
                     <IconButton
                       icon={<TrashIcon size={Math.round(16 * Math.min(k, 1.5))} color={t.muted} />}
-                      // Touch needs a full 44pt target; with a mouse 32px is plenty and keeps the row compact.
+                      // Touch needs a full 44pt height; with a mouse 32px is plenty and keeps the row compact.
                       target={isWide ? 32 : 44}
+                      width={rowButtonWidth(isWide)}
                       title={`Move space “${String(store.getCell('pages', rootPageOf(sid), 'title') || 'Untitled')}” to trash`}
                       onPress={() => {
                         trashSpace(sid);

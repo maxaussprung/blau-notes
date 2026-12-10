@@ -108,6 +108,12 @@ export const Row = React.forwardRef<any, A11yProps & {
 /** Size of an icon button's hover square (its pressable target may be bigger). */
 const HOVER_BOX = 26;
 
+/**
+ * Width of the buttons at the end of a list row (space star and trash, notebook rename, trash…): narrow so they sit
+ * close together; their height stays the row's full touch target.
+ */
+export const rowButtonWidth = (wide: boolean) => (wide ? 28 : 36);
+
 export function IconButton({
   label,
   icon,
@@ -116,6 +122,7 @@ export function IconButton({
   size = 16,
   color,
   target = 28,
+  width,
   tabIndex,
   pressableRef,
   pressed,
@@ -130,6 +137,8 @@ export function IconButton({
   color?: string;
   /** Width and height of the pressable square (use ≥44 for touch). */
   target?: number;
+  /** Narrower than `target` (the height stays `target`). */
+  width?: number;
   tabIndex?: 0 | -1;
   pressableRef?: React.Ref<any>;
   /** A toggle's state (aria-pressed). */
@@ -151,7 +160,7 @@ export function IconButton({
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
       hitSlop={6}
-      style={{ minWidth: target, height: target, alignItems: 'center', justifyContent: 'center' }}
+      style={{ minWidth: width ?? target, height: target, alignItems: 'center', justifyContent: 'center' }}
     >
       {/* The hover is a small square around the icon, not the whole (touch-sized) target. */}
       <View

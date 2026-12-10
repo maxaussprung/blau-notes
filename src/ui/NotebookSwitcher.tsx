@@ -18,7 +18,7 @@ import { canOpenWindows, openNotebookWindow } from '@/lib/notebookWindows';
 import { ConfirmDialog, type Confirm } from './ConfirmDialog';
 import { CheckIcon, ChevronIcon, LeadSlot, NotebookIcon, PlusIcon, RenameIcon, TrashIcon, useIconScale, WindowIcon } from './icons';
 import { NewNotebookDialog } from './NewNotebookDialog';
-import { focusLater, IconButton, Row } from './primitives';
+import { focusLater, IconButton, Row, rowButtonWidth } from './primitives';
 import { PromptDialog } from './PromptDialog';
 import { SyncStateIcon } from './SyncStatus';
 import { useShell } from './shell';
@@ -49,6 +49,7 @@ export function NotebookSwitcher() {
   const buttonRef = useRef<any>(null);
   const boxRef = useRef<any>(null);
   const target = isWide ? 32 : 44; // touch needs a full 44pt target
+  const buttonWidth = rowButtonWidth(isWide);
   const iconSize = Math.round(16 * Math.min(k, 1.5));
 
   // Web: a press outside the switcher closes the dropdown.
@@ -193,7 +194,7 @@ export function NotebookSwitcher() {
                 active={nb.id === current}
                 aria-current={nb.id === current ? true : undefined}
                 accessibilityLabel={nb.id === current ? `${nb.name}, open` : `Open notebook ${nb.name}`}
-                style={{ paddingVertical: 0, minHeight: target, paddingRight: target * buttons(nb) }}
+                style={{ paddingVertical: 0, minHeight: target, paddingRight: buttonWidth * buttons(nb) + 4 }}
                 onPress={() => {
                   if (nb.id === current) return closeMenu();
                   setOpen(false);
@@ -211,6 +212,7 @@ export function NotebookSwitcher() {
                   <IconButton
                     icon={<WindowIcon size={iconSize} color={t.muted} />}
                     target={target}
+                    width={buttonWidth}
                     title={`Open “${nb.name}” in a new window`}
                     onPress={() => {
                       setOpen(false);
@@ -222,6 +224,7 @@ export function NotebookSwitcher() {
                   <IconButton
                     icon={<SyncStateIcon state={stateOf(nb.id)} size={iconSize} />}
                     target={target}
+                    width={buttonWidth}
                     pressed={isNotebookSynced(nb.id)}
                     title={`Sync this notebook “${nb.name}” (${SYNC_STATE_LABEL[stateOf(nb.id)]})`}
                     onPress={() => toggleSync(nb)}
@@ -230,6 +233,7 @@ export function NotebookSwitcher() {
                 <IconButton
                   icon={<RenameIcon size={iconSize} color={t.muted} />}
                   target={target}
+                  width={buttonWidth}
                   title={`Rename notebook “${nb.name}”`}
                   onPress={() => {
                     setOpen(false);
@@ -240,6 +244,7 @@ export function NotebookSwitcher() {
                   <IconButton
                     icon={<TrashIcon size={iconSize} color={t.muted} />}
                     target={target}
+                    width={buttonWidth}
                     title={`Delete notebook “${nb.name}”`}
                     onPress={() => void askDelete(nb)}
                   />
