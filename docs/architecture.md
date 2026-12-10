@@ -202,6 +202,17 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   a finished save includes it. The next start of that notebook merges any journal left behind into the loaded notes (by each cell's stamp, so it never overrides anything newer),
   saves, and removes it. The native SQLite persister has no journal (phone app parked).
 
+- Other windows' saves (web and desktop, `persist.web.ts`, `npm run test:persist`, `e2e/sync-typing.spec.ts`): the
+  open notebook is loaded once; after that, once a second the window reads what is saved and merges in only the
+  cells that are newer there (by stamp, `newerChanges()`), so other windows and tabs of the same notebook show up.
+  TinyBase's auto-load is not used for the notes: it puts the saved copy in place of the notes in memory, and that
+  copy is always a moment old (often this window's own last save), so keys typed meanwhile were lost. Saving merges
+  too (`saveMerged()`, `npm run test:notebooks`): in one IndexedDB transaction it reads what is saved, merges what is
+  newer there into the notes and writes the result, so a window that hasn't seen another's newest keys yet can't put
+  older text back on disk (TinyBase's own save, which writes the store as it is, only creates a brand-new database).
+  The notebook's device-local values (`localStore`, a plain store, written rarely) still use TinyBase's auto-load and
+  save.
+
 - Backup before an update (`startPreUpdateBackup()` in `src/data/backup.ts`, `npm run test:preupdate`): right after
   the notes load – before the welcome space, `repairTree()` and sync – the app compares its version
   (`expo-constants`, set from the release tag) with `lastVersion` in the device-local store. If they differ (or

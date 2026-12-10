@@ -76,6 +76,16 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Known flaws we live with
 
+- **2026-12-10 – TinyBase's auto-load and save replace the notes instead of merging them; we don't use them for notes.**
+  `startAutoLoad()` of the IndexedDB persister reads the saved notes once a second and, when they changed (also by
+  this window's own save), puts them in place of the store's content (`setMergeableContent`), even on a mergeable
+  store. The copy it read is a moment old, so keys typed in that moment were lost – seen as cut text while a
+  notebook synced. Its save likewise writes the store as it is, so with two windows of one notebook the one that was
+  behind put older text back on disk. `persist.web.ts` loads once, then merges only newer cells itself, and saves by
+  merging with what is saved in one transaction (same format, so older versions still read it). The notebook's device-local
+  values (a plain store, written a few times per session) still go through it, so one of those can in theory step
+  back to its saved value. *Changes when:* TinyBase merges on auto-load for mergeable stores.
+
 - **2026-12-10 – With several windows open, a day's automatic backup can be written twice.** Each window checks
   whether today's backup is due; they share that answer only through the device's storage, which another window
   sees about a second later. Two windows checking at the same moment both write it – an extra file, never a missing
