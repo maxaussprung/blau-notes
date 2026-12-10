@@ -1,6 +1,6 @@
 # Hard truths
 
-What Blau Notes honestly is and isn't right now: what has been parked, what is not tested, and what the project
+What Notit honestly is and isn't right now: what has been parked, what is not tested, and what the project
 knowingly lives with. Product and taste rulings ("how should it look or behave") are in the Decisions list in
 [`AGENTS.md`](../AGENTS.md); this file is for scope and reality.
 
@@ -11,9 +11,9 @@ true, strike it through and say what replaced it – don't delete it.
 
 - **2026-12-06 – The native phone app is parked.** There is no App Store, Play Store, TestFlight or APK build and
   nobody is working on one. Max: "Ignore mobile for now". On a phone the app is the web app served by your own sync
-  server. *Changes when:* Max brings the phone version back up. What it would take is known: a final app id (still
-  the placeholder `com.notesapp.dev`), an Apple Developer membership for iPhone, and a build job next to the
-  desktop one.
+  server. *Changes when:* Max brings the phone version back up. What it would take is known: the app id is
+  `com.maxaussprung.notit` (no longer a placeholder), an Apple Developer membership for iPhone, and a build job
+  next to the desktop one.
 - **2026-12-06 – Changes are checked in the browser at phone width and desktop width, nowhere else.** Max: "Just
   check mobile and desktop layouts for now". No iOS simulator, no Android, no real devices. So "works on phone"
   means "the layout works at 375 px in Chromium", not "works in the native app". *Changes when:* the phone app is
@@ -66,8 +66,17 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Known flaws we live with
 
+- **2026-12-10 – The rename to Notit moved the storage: the first start after it is empty on every device.** Max
+  wanted every name and identifier to be Notit and explicitly no data migration. The desktop app's data folder
+  (`com.maxaussprung.notit`), the IndexedDB databases (`notit`, `notit-local`, `notit-handles`, `notit-images`) and
+  the browser's storage keys are new, so desktop apps and the web app open with the welcome space only, and the
+  per-device settings (backup folder, sync server, user name, key) are gone too. Nothing is deleted – the old
+  storage stays untouched where it was – but the app never reads it. The notes come back through sync (the sync
+  server's storage did not change) or by importing a backup (old backup files still import). `test:olddata` now
+  says the old databases are not read instead of opening them. *Changes when:* never for this rename; a future
+  rename should decide again whether to migrate.
 - **2026-12-07 – Image files are never deleted, so they accumulate.** Images are kept as separate files in their
-  original quality (IndexedDB `blau-notes-images` on each web/desktop device, `data/images/<user>/` on the sync
+  original quality (IndexedDB `notit-images` on each web/desktop device, `data/images/<user>/` on the sync
   server). Nothing deletes them: not the Trash, not "Delete forever", not removing a user – the simplest behaviour
   that can never lose a picture that some block, backup or other device still needs. Big photos add up on every
   device and on the server. *Changes when:* someone writes a clean-up that is provably safe across devices and

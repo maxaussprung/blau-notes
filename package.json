@@ -1,6 +1,6 @@
 {
-  "name": "blau-notes",
-  "description": "Blau Notes – a small, colourful, block-based notes app",
+  "name": "notit",
+  "description": "Notit – a small, colourful, block-based notes app",
   "version": "0.1.0",
   "main": "expo-router/entry",
   "dependencies": {

@@ -2,7 +2,7 @@
  * Copy/paste of whole blocks (web/desktop). The clipboard gets three flavours:
  * - text/plain: Markdown, for any other app
  * - text/html: formatted HTML for rich editors, carrying the blocks as JSON in a data attribute
- * - application/x-simple-notes-blocks: the same JSON (exact types, indent, checked, images)
+ * - application/x-notit-blocks: the same JSON (exact types, indent, checked, images)
  * Pasting reads the JSON first, so blocks come back exactly, in any page.
  */
 import { BlockType, ClipBlock } from '@/data/model';
@@ -14,9 +14,8 @@ import { tableToMarkdown } from '@/lib/markdownTable';
 import { choosePaste, htmlToBlocks } from '@/lib/pasteHtml';
 import { codeFence } from '@/lib/pasteMarkdown';
 
-// Kept from the old app name (Simple Notes) so copy/paste works between old and new versions.
-const BLOCKS_MIME = 'application/x-simple-notes-blocks';
-const ATTR = 'data-simple-notes-blocks';
+const BLOCKS_MIME = 'application/x-notit-blocks';
+const ATTR = 'data-notit-blocks';
 const TYPES: BlockType[] = ['text', 'h1', 'h2', 'h3', 'bullet', 'numbered', 'todo', 'task', 'quote', 'code', 'divider', 'image', 'table', 'page'];
 const MAX_TABLE_CELLS = 10000;
 
@@ -25,7 +24,7 @@ const httpImage = (src?: string) => !!src && /^https?:\/\//i.test(src);
 
 /**
  * Page links in copied HTML: the web app's URL for the page when running in a browser, else the
- * `notesapp://page/<id>` deep link (desktop app, native) – see pageShareUrl.
+ * `notit://page/<id>` deep link (desktop app, native) – see pageShareUrl.
  */
 const pageUrl = (id: string) =>
   pageShareUrl(id, !isDesktopApp && typeof location !== 'undefined' ? location.origin : null);

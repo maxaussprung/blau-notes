@@ -1,6 +1,6 @@
 # Concepts
 
-How Blau Notes is organised and what each feature does. Keys are listed in full in [shortcuts.md](shortcuts.md).
+How Notit is organised and what each feature does. Keys are listed in full in [shortcuts.md](shortcuts.md).
 
 ## Spaces and pages
 
@@ -122,20 +122,20 @@ auto-detection; copy and paste keep the language as a Markdown fence (```` ```ts
 ## Backups
 
 - Settings → Backups: export/import (merge or replace) and an automatic daily backup into a folder (iOS: Files app →
-  Blau Notes → Backups, on by default; desktop/Chromium: switch it on, then choose a folder). The setting reads "Back
+  Notit → Backups, on by default; desktop/Chromium: switch it on, then choose a folder). The setting reads "Back
   up automatically every morning (keeps all backups)".
-- Automatic backups are never deleted by the app: one file per day, all kept (`blau-notes-auto-<date>-<time>.zip`).
+- Automatic backups are never deleted by the app: one file per day, all kept (`notit-auto-<date>-<time>.zip`).
   Clearing out old ones is up to the user (see [hard-truths.md](hard-truths.md)).
 - The first backup of a day is made at the first check on a new calendar day (local time, from midnight): a few
   seconds after start, whenever the window or tab is shown again and once an hour, so an app left open for days
   still backs up once a day.
 - Before a new app version first starts, the app backs up the notes as they were – always, no setting. Into the
-  backup folder when there is one (`blau-notes-before-<version>-<date>-<time>.zip`; iOS always), otherwise
+  backup folder when there is one (`notit-before-<version>-<date>-<time>.zip`; iOS always), otherwise
   (desktop/browser without a folder, or the browser hasn't given its OK yet) as a copy in the app's own storage:
   only the newest such copy is kept, and Settings → Backups shows "Restore the copy from before the update…"
   (opens the normal Merge / Replace choice) while there is one. A first install makes none.
 - "Backup due" (Settings row in the sidebar) only shows while daily backups are switched on.
-- A backup is a `.zip` holding one `blau-notes-backup.json` (the same JSON format as before); older plain `.json`
+- A backup is a `.zip` holding one `notit-backup.json` (the same JSON format as before); older plain `.json`
   backups still import.
 - A backup carries the image files the notes use (the original bytes), and importing it brings them back – only
   those on the device when the backup was made (one that hasn't synced here yet can't be in it).

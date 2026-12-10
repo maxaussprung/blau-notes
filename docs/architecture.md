@@ -59,7 +59,7 @@
   name – a file is stored once and anyone holding it can check it.
 - Web and desktop: `src/lib/images.web.ts` hashes the picked file (Web Crypto; a pure-JS SHA-256 in
   `src/lib/sha256.ts` where it is missing, e.g. the web app over plain http on a home network) and puts it into
-  the IndexedDB database `blau-notes-images`, object store `images`, Blobs keyed by name
+  the IndexedDB database `notit-images`, object store `images`, Blobs keyed by name
   (`src/lib/imageStore.web.ts`). Blocks show it through object URLs (`src/lib/imageUrls.ts`): one per file while
   any block shows it, revoked a moment after the last one lets go. Resizing (drag the right edge) is unchanged.
 - At most 50 MB per image (`MAX_IMAGE_BYTES`); a bigger file isn't added and the editor says so in plain words.
@@ -78,7 +78,7 @@
   [deploy.md](deploy.md#images)). Here but not on the server → upload; on the server but not here → download, kept
   only if its bytes match its name. What can't be done yet (the other device hasn't uploaded it, offline, a server
   without image storage, refused) is retried quietly, waiting longer each time (5 s doubling up to 5 min), without
-  messages. Only answers carrying `X-Blau-Images` count – an older server answers these paths with its web app.
+  messages. Only answers carrying `X-Notit-Images` count – an older server answers these paths with its web app.
   It all runs in the background and never blocks typing.
 - Backups (`collectImages()` / `prepareImport()` in `src/lib/backupIO.web.ts`): the `img:` files the notes refer to
   go into the backup JSON's `images`, base64 of the original bytes, keyed by reference. Import (merge and replace)
@@ -100,7 +100,7 @@
 - Unsaved-edits journal (web and desktop, `persist.web.ts`, `npm run test:persist`): a save to IndexedDB is
   asynchronous and edits made during it wait for the next one, which can't start once the page is going away
   (reload, tab closed, phone killing the page). So every edit made in this session is also written synchronously
-  to localStorage (`notes-app-unsaved:<session>`) and dropped once a finished save includes it. The next start
+  to localStorage (`notit-unsaved:<session>`) and dropped once a finished save includes it. The next start
   merges any journal left behind into the loaded notes (by each cell's stamp, so it never overrides anything newer),
   saves, and removes it. The native SQLite persister has no journal (phone app parked).
 
@@ -109,7 +109,7 @@
   (`expo-constants`, set from the release tag) with `lastVersion` in the device-local store. If they differ (or
   nothing is recorded but there are notes: installs from before this existed), it snapshots the tables at once and
   zips/writes them a second later, so the app shows without waiting. Folder ready → a file in the backup folder;
-  otherwise `keepPreUpdateCopy()` puts the zip into IndexedDB (`notes-app-handles`, key `preUpdateCopy`, replacing
+  otherwise `keepPreUpdateCopy()` puts the zip into IndexedDB (`notit-handles`, key `preUpdateCopy`, replacing
   the previous one; `preUpdateCopyAt` / `preUpdateCopyVersion` in the local store drive the Settings row).
   `lastVersion` is written only after that succeeded; a failure is logged and the next start tries again.
 
@@ -120,7 +120,9 @@
   the way the app starts (`persist.web.ts`, then the start-up repairs), imports that release's exported backup,
   round-trips a backup, and merges in the sync server's stored form – each time comparing every cell, the live
   blocks of every page in order, trash state and table cells with `expected.json` (written by the old release),
-  plus the tree invariants.
+  plus the tree invariants. Releases before the rename to Notit saved under other IndexedDB names, which the app
+  no longer reads (no migration): for those the check states that the app starts empty and leaves the old
+  databases untouched, and opens the same content under the current names to prove the format still reads.
 - The fixtures are written by each release's own code: `npm run olddata:generate` (all tags without
   fixtures; or name tags, `--force` to rewrite). It `git archive`s the tag, runs `scripts/olddata/sample.ts` there
   with the tag's own test loader and a fixed clock and random source (same output every run). Details:

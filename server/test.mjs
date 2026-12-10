@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
 
 const SERVER = join(dirname(fileURLToPath(import.meta.url)), 'index.mjs');
-const tmp = mkdtempSync(join(tmpdir(), 'blau-notes-server-test-'));
+const tmp = mkdtempSync(join(tmpdir(), 'notit-server-test-'));
 const DATA_DIR = join(tmp, 'data');
 const WEB_DIR = join(tmp, 'web');
 mkdirSync(WEB_DIR, { recursive: true });
@@ -200,12 +200,12 @@ try {
     'image CORS preflight answers 204 and allows the Authorization header',
     JSON.stringify(pre.headers),
   );
-  check(pre.headers['x-blau-images'] === '1', 'image answers carry X-Blau-Images');
+  check(pre.headers['x-notit-images'] === '1', 'image answers carry X-Notit-Images');
   check((await http(port, 'HEAD', img('alice'))).status === 401, 'image HEAD without a key is refused (401)');
   check((await http(port, 'HEAD', img('alice'), as('wrong'))).status === 401, 'image HEAD with a wrong key is refused');
   check((await http(port, 'GET', img('alice'), { Authorization: alice.key })).status === 401, 'a key without "Bearer" is refused');
   const missing = await http(port, 'HEAD', img('alice'), as(alice.key));
-  check(missing.status === 404 && missing.headers['x-blau-images'] === '1', 'a file not uploaded yet: HEAD 404 (with X-Blau-Images)');
+  check(missing.status === 404 && missing.headers['x-notit-images'] === '1', 'a file not uploaded yet: HEAD 404 (with X-Notit-Images)');
   const put = await http(port, 'PUT', img('alice'), as(alice.key), png);
   check(put.status === 201, 'PUT stores the file (201)', `${put.status} ${put.body}`);
   const head = await http(port, 'HEAD', img('alice'), as(alice.key));

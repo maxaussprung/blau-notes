@@ -6,7 +6,7 @@ unchanged.
 
 | File | What it is |
 | --- | --- |
-| `indexeddb.json` | What the release's `src/data/persist.web.ts` stored in IndexedDB (web and desktop app): databases `notes-app` (object store `m`: the TinyBase MergeableStore content, rows `t` and `v`) and `notes-app-local` (device settings). |
+| `indexeddb.json` | What the release's `src/data/persist.web.ts` stored in IndexedDB (web and desktop app): databases `notes-app` (object store `m`: the TinyBase MergeableStore content, rows `t` and `v`) and `notes-app-local` (device settings) – the names before the rename to Notit (`notit` / `notit-local` since); the app no longer reads them, so the check proves the format under the current names and that the old databases stay untouched. |
 | `backup.json` / `backup.zip` | The file the release's "Export backup" writes (`exportBackup()`): plain JSON up to v0.1.0, a zip from v0.1.1. |
 | `server-sqlite.json` | The same notes as the sync server stores them: the TinyBase SQLite persister's table (schema + rows) as `server/index.mjs` creates it per user. |
 | `expected.json` | What the notes are, read by the release's own code: every table (`tables`), counts, the live spaces, per page its title, path, whether it is alive and its live blocks in order, and the cells of every table block. |

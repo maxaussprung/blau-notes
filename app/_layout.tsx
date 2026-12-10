@@ -117,8 +117,8 @@ function LoadFailed({ onRetry }: { onRetry: () => void }) {
           Your notes couldn’t be opened
         </Text>
         <Text style={{ color: t.muted, fontSize: 15, lineHeight: 22 }}>
-          Blau Notes couldn’t read the notes stored on this device, so it hasn’t opened them and nothing was changed.
-          Close other Blau Notes windows or tabs, then try again.
+          Notit couldn’t read the notes stored on this device, so it hasn’t opened them and nothing was changed.
+          Close other Notit windows or tabs, then try again.
         </Text>
         <View style={{ flexDirection: 'row', marginTop: 8 }}>
           <Button label="Try again" kind="primary" onPress={onRetry} />

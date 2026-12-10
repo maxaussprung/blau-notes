@@ -1,14 +1,14 @@
 {
   "expo": {
-    "name": "Blau Notes",
-    "slug": "notes-app",
+    "name": "Notit",
+    "slug": "notit",
     "version": "0.1.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.notesapp.dev",
+      "bundleIdentifier": "com.maxaussprung.notit",
       "infoPlist": {
         "UIFileSharingEnabled": true,
         "LSSupportsOpeningDocumentsInPlace": true
@@ -22,7 +22,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.notesapp.dev"
+      "package": "com.maxaussprung.notit"
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -35,7 +35,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Blau Notes to add photos to your pages."
+          "photosPermission": "Allow Notit to add photos to your pages."
         }
       ],
       "expo-sharing",
@@ -53,7 +53,7 @@
         }
       ]
     ],
-    "scheme": "notesapp",
+    "scheme": "notit",
     "experiments": {
       "typedRoutes": false
     }

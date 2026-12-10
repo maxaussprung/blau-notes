@@ -7,8 +7,16 @@ import { ownTransactionChanges, store } from './store';
 type Persister = ReturnType<typeof createIndexedDbPersister>;
 const LOADING = 1; // Status.Loading
 
-/** localStorage keys of the unsaved-edits journals, one per open tab / window (name predates Blau Notes). */
-const JOURNAL_PREFIX = 'notes-app-unsaved:';
+/**
+ * IndexedDB names of the notes and of the device-local store. Versions before the app was called Notit saved into
+ * `notes-app` / `notes-app-local`: those databases are never read, moved or deleted – notes from then come back
+ * through sync or by importing a backup (no data migration, by decision).
+ */
+export const NOTES_DB = 'notit';
+export const LOCAL_DB = 'notit-local';
+
+/** localStorage keys of the unsaved-edits journals, one per open tab / window. */
+const JOURNAL_PREFIX = 'notit-unsaved:';
 
 function storage(): globalThis.Storage | null {
   try {
@@ -158,9 +166,8 @@ export async function startPersistence() {
     // A brand-new database has no object stores yet: that's "nothing saved yet", not a failure.
     if (starting && (e as { name?: string } | null)?.name !== 'NotFoundError') failure ??= e;
   };
-  // Database names predate the Blau Notes name; changing them would orphan everyone's notes.
-  const persister = createIndexedDbPersister(store, 'notes-app', undefined, onIgnoredError);
-  const localPersister = createIndexedDbPersister(localStore, 'notes-app-local', undefined, onIgnoredError);
+  const persister = createIndexedDbPersister(store, NOTES_DB, undefined, onIgnoredError);
+  const localPersister = createIndexedDbPersister(localStore, LOCAL_DB, undefined, onIgnoredError);
   const savers: ReturnType<typeof coalescingSaver>[] = [];
   const flushAll = () => Promise.all(savers.map((s) => s.flush())).then(() => {});
   try {

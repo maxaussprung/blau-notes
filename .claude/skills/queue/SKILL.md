@@ -1,6 +1,6 @@
 ---
 name: queue
-description: Work the Blau Notes issue queue hands-off – triage open GitHub issues, build the clear ones, ask on the unclear ones, end with a digest. Use when Max says "work the queue", "check the issues", "what's open", or on a scheduled run.
+description: Work the Notit issue queue hands-off – triage open GitHub issues, build the clear ones, ask on the unclear ones, end with a digest. Use when Max says "work the queue", "check the issues", "what's open", or on a scheduled run.
 ---
 
 # Work the queue

@@ -113,14 +113,14 @@ eq('restore: a backup without images', await io.prepareImport({ tables } as any)
 
 const shared: unknown[] = [];
 const data = new TextEncoder().encode('zip bytes');
-eq('export without a share sheet: saved in Backups', await io.exportFile(data, 'b1.zip'), { ok: true, location: 'Files app → Blau Notes → Backups/b1.zip' });
+eq('export without a share sheet: saved in Backups', await io.exportFile(data, 'b1.zip'), { ok: true, location: 'Files app → Notit → Backups/b1.zip' });
 eq('export: the file is there', files.get(`${DOC}/Backups/b1.zip`), 'zip bytes');
 g.__share = (...a: unknown[]) => void shared.push(a);
 await io.exportFile(new TextEncoder().encode('newer'), 'b1.zip');
 eq('export again with the same name: replaced, then offered in the share sheet', [files.get(`${DOC}/Backups/b1.zip`), (shared[0] as any[])[0], (shared[0] as any[])[1].mimeType], ['newer', `${DOC}/Backups/b1.zip`, 'application/zip']);
-eq('safety backup: into Backups', [await io.saveSafetyBackup(data, 'safe.zip'), files.get(`${DOC}/Backups/safe.zip`)], [{ ok: true, location: 'Files app → Blau Notes → Backups/safe.zip' }, 'zip bytes']);
+eq('safety backup: into Backups', [await io.saveSafetyBackup(data, 'safe.zip'), files.get(`${DOC}/Backups/safe.zip`)], [{ ok: true, location: 'Files app → Notit → Backups/safe.zip' }, 'zip bytes']);
 eq('the folder is fixed and always ready', [io.folderKind, await io.backupFolderReady(), await io.requestFolderPermission(), await io.chooseFolder(), io.currentFolderLabel()],
-  ['fixed', true, true, 'Files app → Blau Notes → Backups', 'Files app → Blau Notes → Backups']);
+  ['fixed', true, true, 'Files app → Notit → Backups', 'Files app → Notit → Backups']);
 eq('no separate pre-update copy (Backups is always there)', [(await io.keepPreUpdateCopy(data)).ok, await io.readPreUpdateCopy()], [false, null]);
 
 eq('pick a backup: cancelled', await io.pickFile(), null);

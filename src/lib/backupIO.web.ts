@@ -24,7 +24,7 @@ export const folderKind: FolderKind = isDesktopApp ? 'desktop' : hasFsAccess ? '
 
 function handleDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('notes-app-handles', 1) /* old name kept: holds the chosen backup folder */;
+    const req = indexedDB.open('notit-handles', 1);
     req.onupgradeneeded = () => req.result.createObjectStore('kv');
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -145,8 +145,8 @@ export async function chooseFolder(): Promise<string | null> {
   }
   if (folderKind === 'browser') {
     try {
-      // Keeps the old app name: the browser remembers the last folder per id.
-      const handle = await (window as any).showDirectoryPicker({ id: 'simple-notes-backups', mode: 'readwrite' });
+      // The browser remembers the last folder per id.
+      const handle = await (window as any).showDirectoryPicker({ id: 'notit-backups', mode: 'readwrite' });
       await setHandle(handle);
       localStore.setValue('backupDirLabel', handle.name);
       return handle.name;

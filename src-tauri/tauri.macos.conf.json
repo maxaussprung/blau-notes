@@ -3,7 +3,7 @@
   "app": {
     "windows": [
       {
-        "title": "Blau Notes",
+        "title": "Notit",
         "width": 1200,
         "height": 800,
         "minWidth": 420,

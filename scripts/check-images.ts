@@ -2,7 +2,7 @@
  * Images kept in their original quality, outside the notes (src/data/imageRefs.ts):
  *  - references (`img:<sha256>.<ext>`), extensions, which images the notes refer to;
  *  - SHA-256 (Web Crypto and the pure-JS fallback) and base64;
- *  - the web/desktop image store (IndexedDB `blau-notes-images`, on a small fake) and the object URLs blocks show;
+ *  - the web/desktop image store (IndexedDB `notit-images`, on a small fake) and the object URLs blocks show;
  *  - adding a picked file: the same bytes are kept, the size limit, a full disk;
  *  - backups: the files go into the backup and come back byte-identical (merge and replace); damaged ones are left
  *    out; older iOS/Android backups still import as before;
@@ -151,7 +151,7 @@ g.indexedDB = {
     return req;
   },
 };
-const imageRows = () => dbs.get('blau-notes-images')?.stores.get('images') ?? new Map();
+const imageRows = () => dbs.get('notit-images')?.stores.get('images') ?? new Map();
 
 const { imageStore } = await import('../src/lib/imageStore.web');
 {
@@ -162,7 +162,7 @@ const { imageStore } = await import('../src/lib/imageStore.web');
   eq('store: a file not there', [await imageStore.has(name), await imageStore.read(name)], [false, null]);
   await imageStore.write(name, new Blob([bytes], { type: 'image/png' }));
   const back = await imageStore.read(name);
-  eq('store: kept in IndexedDB "blau-notes-images", object store "images", as a Blob under its name', [dbs.has('blau-notes-images'), imageRows().get(name) instanceof Blob], [true, true]);
+  eq('store: kept in IndexedDB "notit-images", object store "images", as a Blob under its name', [dbs.has('notit-images'), imageRows().get(name) instanceof Blob], [true, true]);
   eq('store: read back byte-identical', [await imageStore.has(name), same((await bytesOf(back))!, bytes), back?.type], [true, true, 'image/png']);
   eq('store: listeners hear of added files', added, [name]);
   off();
@@ -348,7 +348,7 @@ const block = (id: string, image: string, extra: Record<string, number> = {}) =>
   reset();
   const old = parseBackup(
     JSON.stringify({
-      app: 'simple-notes', format: 1, createdAt: '2026-01-01',
+      app: 'notit', format: 1, createdAt: '2026-01-01',
       tables: {
         spaces: { s: { rootPageId: 'p', order: 1, color: '', trashedAt: 0, createdAt: 1 } },
         pages: { p: { spaceId: 's', parentBlockId: '', title: 'Phone', createdAt: 1, updatedAt: 1 } },
@@ -391,7 +391,7 @@ function fakeServer() {
       if (own) return own;
       // An older server: its web app answers every GET/HEAD; PUT is not allowed.
       if (s.mode === 'old') return new Response(method === 'HEAD' ? null : '<!doctype html>', { status: method === 'PUT' ? 405 : 200 });
-      const h = { 'X-Blau-Images': '1' };
+      const h = { 'X-Notit-Images': '1' };
       const m = /^https:\/\/notes\.test\/images\/max\/([^/]+)$/.exec(url);
       if (!m) return new Response('not found', { status: 404, headers: h });
       if (s.mode === 'refused' || (init.headers as Record<string, string>)?.Authorization !== 'Bearer k&1') return new Response('no', { status: 401, headers: h });
@@ -614,7 +614,7 @@ const settle = async (ms = 0) => {
   // A server error on HEAD: nothing is sent blindly; asked again later.
   ({ server, dev } = setup(a.name));
   dev.files.set(a.name, new Blob([a.bytes]));
-  server.answer = (m) => (m === 'HEAD' ? new Response(null, { status: 500, headers: { 'X-Blau-Images': '1' } }) : undefined);
+  server.answer = (m) => (m === 'HEAD' ? new Response(null, { status: 500, headers: { 'X-Notit-Images': '1' } }) : undefined);
   sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 10, maxRetryMs: 20 });
   await sync.kick();
   eq('HEAD 500: no PUT', methods(server), ['HEAD']);
@@ -627,7 +627,7 @@ const settle = async (ms = 0) => {
   ({ server, dev } = setup(a.name));
   dev.files.set(a.name, new Blob([a.bytes]));
   let puts = 0;
-  server.answer = (m) => (m === 'PUT' && ++puts === 1 ? new Response('oops', { status: 500, headers: { 'X-Blau-Images': '1' } }) : undefined);
+  server.answer = (m) => (m === 'PUT' && ++puts === 1 ? new Response('oops', { status: 500, headers: { 'X-Notit-Images': '1' } }) : undefined);
   sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 10, maxRetryMs: 20 });
   await sync.kick();
   eq('PUT 500: not stored yet', server.files.has(a.name), false);
@@ -640,7 +640,7 @@ const settle = async (ms = 0) => {
 
   ({ server, dev } = setup(a.name));
   dev.files.set(a.name, new Blob([a.bytes]));
-  server.answer = (m) => (m === 'HEAD' ? new Response(null, { status: 404, headers: { 'X-Blau-Images': '1' } }) : undefined);
+  server.answer = (m) => (m === 'HEAD' ? new Response(null, { status: 404, headers: { 'X-Notit-Images': '1' } }) : undefined);
   server.files.set(a.name, a.bytes); // HEAD says missing, PUT finds it there (another device was faster)
   sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 10, maxRetryMs: 20 });
   await sync.kick();
@@ -648,7 +648,7 @@ const settle = async (ms = 0) => {
   eq('PUT 200 (already stored): done, not sent again', methods(server), ['HEAD', 'PUT']);
   sync.stop();
 
-  // A proxy in front of the server refuses the upload with its own page (no X-Blau-Images): the round stops there.
+  // A proxy in front of the server refuses the upload with its own page (no X-Notit-Images): the round stops there.
   const b = file(400);
   ({ server, dev } = setup(a.name, b.name));
   dev.files.set(a.name, new Blob([a.bytes]));

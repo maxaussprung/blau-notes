@@ -8,7 +8,7 @@ import { store } from './store';
 export async function saveNow(): Promise<void> {}
 
 export async function startPersistence() {
-  const db = SQLite.openDatabaseSync('notes.db');
+  const db = SQLite.openDatabaseSync('notit.db');
   const persister = createExpoSqlitePersister(store, db, 'notes');
   const localPersister = createExpoSqlitePersister(localStore, db, 'local');
   await persister.startAutoPersisting();
