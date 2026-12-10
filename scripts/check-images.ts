@@ -6,8 +6,9 @@
  *  - adding a picked file: the same bytes are kept, the size limit, a full disk;
  *  - backups: the files go into the backup and come back byte-identical (merge and replace); damaged ones are left
  *    out; older iOS/Android backups still import as before;
- *  - sync of the files (src/data/imageSync.ts) against a fake server: upload, download, retry later, an older
- *    server without image storage, offline, a refused key, a file too big for the server, stop.
+ *  - sync of the files (src/data/imageSync.ts) against a fake transport: upload, download, retry later, not a sync
+ *    server, offline, an unknown key, a full server, a file too big for the server, stop. (The encrypted transport
+ *    itself: scripts/check-sync-e2ee.ts.)
  *
  *   npm run test:images
  */
@@ -370,45 +371,48 @@ const block = (id: string, image: string, extra: Record<string, number> = {}) =>
 // ---------- sync of the files ----------
 
 type Req = [string, string];
+/** A notebook's image files on the server, as src/data/syncClient.ts hands them to imageSync (decrypted). */
 function fakeServer() {
   const files = new Map<string, Uint8Array>();
   const log: Req[] = [];
+  const fail = (kind: string, msg = kind) => Object.assign(new Error(msg), { kind });
   const s = {
     files,
     log,
-    mode: 'ok' as 'ok' | 'old' | 'offline' | 'refused' | 'corrupt',
+    mode: 'ok' as 'ok' | 'not-a-server' | 'offline' | 'refused' | 'corrupt' | 'full',
     maxBytes: Infinity,
-    /** An answer of its own for a request (a proxy's error page, a server error); undefined: the normal one. */
-    answer: undefined as undefined | ((method: string, name: string) => Response | undefined),
+    /** An error of its own for a request (a server error, a proxy's page); undefined: the normal answer. */
+    answer: undefined as undefined | ((method: string, name: string) => Error | undefined),
     /** Waits before answering (to act while a round is under way). */
     hold: undefined as undefined | Promise<void>,
-    fetch: async (url: string, init: RequestInit = {}) => {
-      const method = String(init.method ?? 'GET');
-      log.push([method, url]);
+    async request(method: string, name: string) {
+      log.push([method, name]);
       await s.hold;
-      if (s.mode === 'offline') throw new TypeError('Failed to fetch');
-      const own = s.answer?.(method, url.split('/').pop()!);
-      if (own) return own;
-      // An older server: its web app answers every GET/HEAD; PUT is not allowed.
-      if (s.mode === 'old') return new Response(method === 'HEAD' ? null : '<!doctype html>', { status: method === 'PUT' ? 405 : 200 });
-      const h = { 'X-Blau-Images': '1' };
-      const m = /^https:\/\/notes\.test\/images\/max\/([^/]+)$/.exec(url);
-      if (!m) return new Response('not found', { status: 404, headers: h });
-      if (s.mode === 'refused' || (init.headers as Record<string, string>)?.Authorization !== 'Bearer k&1') return new Response('no', { status: 401, headers: h });
-      const name = m[1];
-      if (method === 'HEAD') return new Response(null, { status: files.has(name) ? 200 : 404, headers: h });
-      if (method === 'GET') {
-        const f = files.get(name);
-        if (!f) return new Response('not found', { status: 404, headers: h });
-        return new Response((s.mode === 'corrupt' ? randomBytes(f.length) : f) as Uint8Array<ArrayBuffer>, { status: 200, headers: h });
-      }
-      const body = init.body ? new Uint8Array(await (init.body as Blob).arrayBuffer()) : new Uint8Array();
-      if (body.length > s.maxBytes) return new Response('too big', { status: 413, headers: h });
-      if (nodeSha(body) !== name.split('.')[0]) return new Response('mismatch', { status: 400, headers: h });
-      if (files.has(name)) return new Response('already stored', { status: 200, headers: h });
-      files.set(name, body);
-      return new Response('stored', { status: 201, headers: h });
+      if (s.mode === 'offline') throw fail('offline');
+      if (s.mode === 'not-a-server') throw fail('not-a-server');
+      if (s.mode === 'refused') throw fail('unknown-key');
+      const own = s.answer?.(method, name);
+      if (own) throw own;
     },
+    transport: {
+      has: async (name: string) => {
+        await s.request('HEAD', name);
+        return files.has(name);
+      },
+      download: async (name: string) => {
+        await s.request('GET', name);
+        const f = files.get(name);
+        if (!f) return null;
+        return s.mode === 'corrupt' ? new Uint8Array(randomBytes(f.length)) : f;
+      },
+      upload: async (name: string, bytes: Uint8Array) => {
+        await s.request('PUT', name);
+        if (s.mode === 'full') throw fail('full');
+        if (bytes.length > s.maxBytes) throw fail('too-big');
+        if (!files.has(name)) files.set(name, bytes);
+      },
+    },
+    fail,
   };
   return s;
 }
@@ -426,7 +430,6 @@ function memoryStore() {
   };
   return { files, added, local };
 }
-const target = { server: 'https://notes.test', user: 'max', key: 'k&1' };
 const file = (n: number) => {
   const b = randomBytes(n);
   return { bytes: b, name: `${nodeSha(b)}.png` };
@@ -448,12 +451,12 @@ const settle = async (ms = 0) => {
   block('mine', R.imageRef(ours.name));
   block('other', R.imageRef(theirs.name));
   block('legacy', 'data:image/png;base64,AAAA');
-  const sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 40, maxRetryMs: 100, debounceMs: 20 });
+  const sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 40, maxRetryMs: 100, debounceMs: 20 });
   await sync.kick();
   eq('sync: our file is uploaded (HEAD 404, then PUT), byte-identical', [server.log.filter(([m]) => m !== 'GET').map(([m]) => m), same(server.files.get(ours.name)!, ours.bytes)], [['HEAD', 'PUT'], true]);
   eq('sync: their file is downloaded and kept byte-identical', [dev.added, same((await bytesOf(dev.files.get(theirs.name)!))!, theirs.bytes)], [[theirs.name], true]);
   eq('sync: the downloaded file has its image type', dev.files.get(theirs.name)?.type, 'image/png');
-  eq('sync: the URL is <server>/images/<user>/<name>', server.log.find(([m]) => m === 'GET')?.[1], `https://notes.test/images/max/${theirs.name}`);
+  eq('sync: the file asked for is the one the notes name', server.log.find(([m]) => m === 'GET')?.[1], theirs.name);
   eq('sync: older images (data URLs) are not files: no requests for them', server.log.length, 3);
   const n = server.log.length;
   await sync.kick();
@@ -488,7 +491,7 @@ const settle = async (ms = 0) => {
   server.mode = 'corrupt';
   const dev = memoryStore();
   block('b', R.imageRef(theirs.name));
-  const sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 30, maxRetryMs: 60 });
+  const sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 30, maxRetryMs: 60 });
   await sync.kick();
   eq('sync: bytes that don’t match the name are not kept', dev.files.size, 0);
   server.mode = 'ok';
@@ -497,9 +500,9 @@ const settle = async (ms = 0) => {
   sync.stop();
 }
 {
-  // An older server without image storage, offline, a refused key: nothing is uploaded or believed; quiet retries
+  // Not a sync server, offline, an unknown key: nothing is uploaded or believed; quiet retries
   // that wait longer each time; it all works once the server can.
-  for (const mode of ['old', 'offline', 'refused'] as const) {
+  for (const mode of ['not-a-server', 'offline', 'refused'] as const) {
     reset();
     page();
     const server = fakeServer();
@@ -513,7 +516,7 @@ const settle = async (ms = 0) => {
     const error = console.error;
     let noise = 0;
     console.warn = console.error = () => noise++;
-    const sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 10, maxRetryMs: 1000 });
+    const sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 10, maxRetryMs: 1000 });
     await sync.kick();
     eq(`${mode}: one request (the round stops there), nothing uploaded`, [server.log.length, server.files.size], [1, 0]);
     await settle(160);
@@ -533,6 +536,28 @@ const settle = async (ms = 0) => {
   }
 }
 {
+  // The space on the server is full: the round stops at the refused upload (the next file isn't tried), and it is
+  // tried again later.
+  reset();
+  page();
+  const server = fakeServer();
+  server.mode = 'full';
+  const one = file(100);
+  const two = file(100);
+  const dev = memoryStore();
+  dev.files.set(one.name, new Blob([one.bytes]));
+  dev.files.set(two.name, new Blob([two.bytes]));
+  block('a', R.imageRef(one.name));
+  block('b', R.imageRef(two.name));
+  const sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 20, maxRetryMs: 40 });
+  await sync.kick();
+  eq('full: one HEAD and the refused PUT, then the round stops', server.log.map(([m]) => m), ['HEAD', 'PUT']);
+  server.mode = 'ok';
+  await settle(80);
+  eq('full: both go once there is room', [server.files.size], [2]);
+  sync.stop();
+}
+{
   // Too big for the server (or a file that doesn't match its name): not sent again in this session.
   reset();
   page();
@@ -542,7 +567,7 @@ const settle = async (ms = 0) => {
   const dev = memoryStore();
   dev.files.set(big.name, new Blob([big.bytes]));
   block('b', R.imageRef(big.name));
-  const sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 20, maxRetryMs: 40 });
+  const sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 20, maxRetryMs: 40 });
   await sync.kick();
   await settle(100);
   eq('413: tried once, not again', server.log.map(([m]) => m), ['HEAD', 'PUT']);
@@ -561,7 +586,7 @@ const settle = async (ms = 0) => {
     onAdded: () => () => {},
   };
   block('b', R.imageRef(f.name));
-  const sync2 = startImageSync(target, { local: flaky, fetch: s2.fetch as typeof fetch, minRetryMs: 20, maxRetryMs: 40 });
+  const sync2 = startImageSync(store, s2.transport, { local: flaky, minRetryMs: 20, maxRetryMs: 40 });
   await sync2.kick();
   eq('vanished file: nothing sent yet', s2.files.size, 0);
   await settle(80);
@@ -578,7 +603,7 @@ const settle = async (ms = 0) => {
     onAdded: () => () => {},
   };
   block('b', R.imageRef(f.name));
-  const sync3 = startImageSync(target, { local: broken, fetch: s3.fetch as typeof fetch, minRetryMs: 20, maxRetryMs: 40 });
+  const sync3 = startImageSync(store, s3.transport, { local: broken, minRetryMs: 20, maxRetryMs: 40 });
   let threw = false;
   await sync3.kick().catch(() => (threw = true));
   eq('a failing image store doesn’t throw', threw, false);
@@ -605,7 +630,7 @@ const settle = async (ms = 0) => {
   let { server, dev } = setup(a.name);
   dev.files.set(a.name, new Blob([a.bytes]));
   server.files.set(a.name, a.bytes);
-  let sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 10, maxRetryMs: 20 });
+  let sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 10, maxRetryMs: 20 });
   await sync.kick();
   await settle(40);
   eq('on the server already: HEAD only, once', methods(server), ['HEAD']);
@@ -614,8 +639,8 @@ const settle = async (ms = 0) => {
   // A server error on HEAD: nothing is sent blindly; asked again later.
   ({ server, dev } = setup(a.name));
   dev.files.set(a.name, new Blob([a.bytes]));
-  server.answer = (m) => (m === 'HEAD' ? new Response(null, { status: 500, headers: { 'X-Blau-Images': '1' } }) : undefined);
-  sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 10, maxRetryMs: 20 });
+  server.answer = (m) => (m === 'HEAD' ? server.fail('server') : undefined);
+  sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 10, maxRetryMs: 20 });
   await sync.kick();
   eq('HEAD 500: no PUT', methods(server), ['HEAD']);
   server.answer = undefined;
@@ -627,8 +652,8 @@ const settle = async (ms = 0) => {
   ({ server, dev } = setup(a.name));
   dev.files.set(a.name, new Blob([a.bytes]));
   let puts = 0;
-  server.answer = (m) => (m === 'PUT' && ++puts === 1 ? new Response('oops', { status: 500, headers: { 'X-Blau-Images': '1' } }) : undefined);
-  sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 10, maxRetryMs: 20 });
+  server.answer = (m) => (m === 'PUT' && ++puts === 1 ? server.fail('server') : undefined);
+  sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 10, maxRetryMs: 20 });
   await sync.kick();
   eq('PUT 500: not stored yet', server.files.has(a.name), false);
   await settle(40);
@@ -640,21 +665,21 @@ const settle = async (ms = 0) => {
 
   ({ server, dev } = setup(a.name));
   dev.files.set(a.name, new Blob([a.bytes]));
-  server.answer = (m) => (m === 'HEAD' ? new Response(null, { status: 404, headers: { 'X-Blau-Images': '1' } }) : undefined);
+  server.transport.has = async (n) => (await server.request('HEAD', n), false);
   server.files.set(a.name, a.bytes); // HEAD says missing, PUT finds it there (another device was faster)
-  sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 10, maxRetryMs: 20 });
+  sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 10, maxRetryMs: 20 });
   await sync.kick();
   await settle(40);
   eq('PUT 200 (already stored): done, not sent again', methods(server), ['HEAD', 'PUT']);
   sync.stop();
 
-  // A proxy in front of the server refuses the upload with its own page (no X-Blau-Images): the round stops there.
+  // A proxy in front of the server refuses the upload with its own page (not a sync server's answer): the round stops there.
   const b = file(400);
   ({ server, dev } = setup(a.name, b.name));
   dev.files.set(a.name, new Blob([a.bytes]));
   dev.files.set(b.name, new Blob([b.bytes]));
-  server.answer = (m) => (m === 'PUT' ? new Response('Request Entity Too Large', { status: 413 }) : undefined);
-  sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 1000, maxRetryMs: 1000 });
+  server.answer = (m) => (m === 'PUT' ? server.fail('not-a-server') : undefined);
+  sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 1000, maxRetryMs: 1000 });
   await sync.kick();
   eq('a proxy’s answer to PUT: the round stops (the other file isn’t tried)', methods(server), ['HEAD', 'PUT']);
   server.answer = undefined;
@@ -668,7 +693,7 @@ const settle = async (ms = 0) => {
   dev.files.set(a.name, new Blob([a.bytes]));
   let release!: () => void;
   server.hold = new Promise<void>((r) => (release = r));
-  sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 1000, maxRetryMs: 1000, debounceMs: 1000 });
+  sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 1000, maxRetryMs: 1000, debounceMs: 1000 });
   const first = sync.kick();
   const second = sync.kick();
   dev.files.set(b.name, new Blob([b.bytes]));
@@ -684,7 +709,7 @@ const settle = async (ms = 0) => {
   const c = file(500);
   ({ server, dev } = setup(a.name, c.name));
   server.hold = new Promise<void>((r) => (release = r));
-  sync = startImageSync(target, { local: dev.local, fetch: server.fetch as typeof fetch, minRetryMs: 10, maxRetryMs: 10 });
+  sync = startImageSync(store, server.transport, { local: dev.local, minRetryMs: 10, maxRetryMs: 10 });
   const round = sync.kick();
   sync.stop();
   release();

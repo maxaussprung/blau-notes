@@ -1,6 +1,6 @@
 {
   "name": "notes-server",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "main": "index.mjs",
@@ -9,10 +9,6 @@
   },
   "engines": {
     "node": ">=22.13"
-  },
-  "dependencies": {
-    "tinybase": "^10.1.0",
-    "ws": "^8.23.1"
   },
   "license": "AGPL-3.0-or-later"
 }

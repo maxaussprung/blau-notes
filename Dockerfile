@@ -10,9 +10,8 @@ RUN npx expo export --platform web --output-dir dist
 FROM node:24-slim
 WORKDIR /srv
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data WEB_DIR=/srv/web
-COPY server/package.json server/package-lock.json ./
-RUN npm ci --omit=dev
-COPY server/index.mjs ./
+# The server has no dependencies: Node's own http and sqlite.
+COPY server/package.json server/index.mjs server/app.mjs ./
 COPY --from=web /app/dist ./web
 RUN mkdir -p /data && chown node:node /data
 USER node

@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { addBlock, openWelcomePage } from './helpers';
-import { sha256OfBase64, sizeOfBase64, startSyncServer, syncServerInstalled, tempFile } from './nodeHelpers.mjs';
+import { sha256OfBase64, sizeOfBase64, startSyncServer, tempFile } from './nodeHelpers.mjs';
 
 // Images keep their original quality (src/data/imageRefs.ts): a picked file is stored unchanged outside the notes
 // (IndexedDB `blau-notes-images`), shown from an object URL, carried by backups and synced as a separate file.
@@ -195,9 +195,7 @@ test.describe('sync', () => {
   let server: Awaited<ReturnType<typeof startSyncServer>> | undefined;
 
   test.beforeAll(async () => {
-    // CI installs them (e2e.yml); locally: cd server && npm ci.
-    test.skip(!syncServerInstalled(), 'needs the sync server’s packages (cd server && npm ci)');
-    server = await startSyncServer('max');
+    server = await startSyncServer();
   });
 
   test.afterAll(() => server?.stop());
@@ -228,7 +226,8 @@ test.describe('sync', () => {
     await p2.goto(`/page/${pageId}`);
     await connect(p2);
     await expectOriginal(p2, pngRef, png);
-    expect(server!.storedSha(pngRef.slice(4))).toBe(png.sha); // stored on the server as the original file
+    expect(server!.imageCount()).toBeGreaterThan(0); // stored on the server …
+    expect(server!.storesPlain(png.sha)).toBe(false); // … encrypted, not as the original file
 
     // And the other way: an image added on the second device reaches the first.
     const jpgRef = await insertImage(p2, jpg);

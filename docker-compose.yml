@@ -6,6 +6,11 @@ services:
     image: ghcr.io/maxaussprung/blau-notes:${NOTES_TAG:-latest}
     build: .
     restart: unless-stopped
+    environment:
+      TRUST_PROXY: "1" # behind Caddy: the client's IP comes from X-Forwarded-For (rate limit of new sync keys)
+      QUOTA_MB: ${QUOTA_MB:-1024}
+      NEW_ACCOUNTS_PER_DAY: ${NEW_ACCOUNTS_PER_DAY:-3}
+      MAX_SEGMENT_MB: ${MAX_SEGMENT_MB:-64}
     volumes:
       - ./data:/data
 

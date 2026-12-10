@@ -1,9 +1,9 @@
 // Types for nodeHelpers.mjs (the e2e specs are typechecked without Node's types).
-export function syncServerInstalled(): boolean;
-export function startSyncServer(user: string): Promise<{
+export function startSyncServer(): Promise<{
   url: string;
   key: string;
-  storedSha(name: string): string | null;
+  imageCount(): number;
+  storesPlain(sha: string): boolean;
   stop(): void;
 }>;
 export function sha256OfBase64(b64: string): string;

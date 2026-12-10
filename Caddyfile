@@ -9,7 +9,7 @@
 		-Server
 	}
 	log {
-		# Don't log query strings: they carry sync access keys.
+		# No secrets travel in URLs (sync keys stay on the devices); query strings are left out anyway.
 		format filter {
 			request>uri query {
 				delete key
