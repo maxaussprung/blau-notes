@@ -355,9 +355,18 @@ function SyncOn({ server, words }: { server: string; words: string }) {
           value={synced}
           accessibilityLabel={`Sync this notebook (“${name}”)`}
           label={
-            <Text style={{ color: t.text, fontSize: 15, flexShrink: 1 }}>
-              Sync this notebook <Text style={{ color: t.muted, fontSize: 13 }}>“{name}”</Text>
-            </Text>
+            // The notebook's state sits right after its name, on the same line (wraps under it when narrow).
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10, rowGap: 2, flexShrink: 1 }}>
+              <Text style={{ color: t.text, fontSize: 15 }}>
+                Sync this notebook <Text style={{ color: t.muted, fontSize: 13 }}>“{name}”</Text>
+              </Text>
+              {synced && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <SyncStateIcon state={state} size={16} />
+                  <Text style={{ color: t.muted, fontSize: 13 }}>{stateLabel}</Text>
+                </View>
+              )}
+            </View>
           }
           onValueChange={(on) => {
             setProblem('');
@@ -365,12 +374,6 @@ function SyncOn({ server, words }: { server: string; words: string }) {
           }}
         />
       </View>
-      {synced && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 }}>
-          <SyncStateIcon state={state} size={16} />
-          <Text style={{ color: t.muted, fontSize: 13 }}>{stateLabel}</Text>
-        </View>
-      )}
       {!!(detail || problem) && (
         <Text role="alert" style={{ color: state === 'offline' && !problem ? t.muted : t.danger, fontSize: 13, marginTop: 2 }}>
           {problem || detail}

@@ -125,6 +125,11 @@ for (const [name, size] of sizes) {
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-checked', 'true');
       await expect(page.getByText('Synced', { exact: true })).toBeVisible();
+      // The state sits on the switch's line, right after the notebook's name.
+      const stateBox = (await page.getByText('Synced', { exact: true }).boundingBox())!;
+      const nameBox = (await page.getByText('“My notes”', { exact: true }).boundingBox())!;
+      if (!phone) expect(stateBox.x).toBeGreaterThan(nameBox.x + nameBox.width);
+      expect(stateBox.y).toBeLessThan(nameBox.y + nameBox.height + 24);
       // The switch sits at the right end of its row, after the label and the notebook's name.
       const switchBox = (await toggle.boundingBox())!;
       const column = (await page.getByText(/^Other notebooks: in the notebook menu/).boundingBox())!;
