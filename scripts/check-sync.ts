@@ -367,7 +367,7 @@ try {
   store.setRow('blocks', 'big', { pageId: String(store.getCell('spaces', M.liveSpaceIds()[0], 'rootPageId')), type: 'text', text: Array.from({ length: 6000 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join(''), order: 3, createdAt: 3, updatedAt: 3 });
   eq('tiny server: on', await S.turnOnSync(tinyUrl, createSyncKey(), true), { done: true });
   eq('full: error with kind full', await until(() => statusStore.getValue('kind') === 'full'), true);
-  eq('full: the state and the plain message', [Z.syncState(true, String(status()[0]), 'full'), status()[1]], ['full', 'Your 2 KB on this sync server is full. Delete images or profiles you no longer need.']);
+  eq('full: the state and the plain message', [Z.syncState(true, String(status()[0]), 'full'), status()[1]], ['full', 'Your 2 KB on this sync server is full. New changes stay on this device.']);
   S.turnOffSync();
   await tiny.close();
 

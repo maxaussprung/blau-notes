@@ -258,7 +258,7 @@ export function createSyncServer(config, { now = () => Date.now(), log = console
 
   const used = (account) => Number(stmt.usedSegments.get(account).n) + Number(stmt.usedImages.get(account).n);
   const full = () =>
-    new Refusal(507, `Your ${sizeLabel(quotaBytes)} on this sync server is full. Delete images or profiles you no longer need.`, {
+    new Refusal(507, `Your ${sizeLabel(quotaBytes)} on this sync server is full. New changes stay on this device.`, {
       code: 'full',
     });
   /** Refuses when adding `bytes` (after freeing `freed`) would go over the quota. */

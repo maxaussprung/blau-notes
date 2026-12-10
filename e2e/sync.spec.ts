@@ -257,7 +257,7 @@ for (const [name, size] of sizes) {
       await openWelcomePage(page);
       await createKey(page, server.url);
       await expect(page.getByText('Sync storage is full')).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByRole('alert')).toHaveText('Your 1 KB on this sync server is full. Delete images or profiles you no longer need.');
+      await expect(page.getByRole('alert')).toHaveText('Your 1 KB on this sync server is full. New changes stay on this device.');
       await page.goto('/');
       await openDrawer(page, phone);
       await expect(page.getByRole('button', { name: 'Settings. Sync storage is full' })).toBeVisible();
