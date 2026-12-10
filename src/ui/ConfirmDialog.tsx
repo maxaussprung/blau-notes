@@ -10,7 +10,7 @@ export type Confirm = {
   onConfirm: () => void;
   /** The confirm button's look (default danger). */
   kind?: 'danger' | 'primary' | 'plain';
-  /** A second way to go on, after the first (e.g. "Delete everywhere" next to "Only on this device"). */
+  /** A second way to go on, after the first (e.g. renaming a synced notebook: "Everywhere" next to "Only on this device"). */
   also?: { label: string; onConfirm: () => void; kind?: 'danger' | 'primary' | 'plain' };
 };
 

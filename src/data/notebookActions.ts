@@ -80,6 +80,10 @@ export const deletingNotebook = () => deleting;
  * Deletes a notebook from this device: a backup of it is saved first (into the backup folder, else as a download or
  * a file you pick on desktop) – if that fails, nothing is deleted. Never the last notebook. Deleting the open one
  * opens another. Other windows showing it notice and leave it before its data is removed.
+ *
+ * Only this device's copy goes: a synced notebook stays on the server and on the other devices. Taking it off the
+ * list stops its sync in every window at once (startSync in src/data/sync.ts follows the list), before its data is
+ * removed, and nothing here makes it again – the server's copy is offered to download (notOnDevice).
  */
 export async function deleteNotebook(id: string): Promise<{ ok: true; backup: string } | { ok: false; error: string }> {
   if (!hasNotebook(id)) return { ok: false, error: 'That notebook is already gone.' };

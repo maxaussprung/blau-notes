@@ -67,7 +67,9 @@
   notebook one empty space named after it instead of the welcome space), delete: a backup of the notebook first
   (`saveSafetyBackup`, `notit-<name>-before-delete-….zip`) – nothing is deleted if it fails – then off the list,
   other windows get `LEAVE_WAIT_MS` to notice (`watchOpenNotebookRemoved()`: they stop saving and open another),
-  then its databases and journals go (`removeNotebookStorage()`). Never the last one.
+  then its databases and journals go (`removeNotebookStorage()`). Never the last one. Only this device's copy goes:
+  taking it off the list stops its sync in every window (`startSync()` follows the list) before its data is
+  removed; a synced notebook stays on the server, so `notOnDevice()` offers it again ("Not on this device").
 - Backups of every notebook: `backUpNow()` (daily and "Back up now") writes the open notebook from memory and reads
   each other one once from its storage (`readNotebookTables()`), one file per notebook named after it.
 - Desktop windows (`src/lib/notebookWindows.ts`): "Open in new window" makes a `WebviewWindow` labelled `nb-<id>`
@@ -120,7 +122,8 @@ Sync). The server stores encrypted blobs it can't read or merge; devices do the 
   the account and every notebook's sync cells; `deleteEverything()`, `syncUsage()`; `setNotebookSync(id, on)` – on:
   `createRemoteNotebook(name, syncId)`; off: `deleteRemoteNotebook()` (already gone counts as done), then local only
   – a notebook syncs on all devices or none; `renameOnServer()`,
-  `deleteOnServer()`; `notebooksToDownload()` / `downloadNotebook()` – syncs the remote notebook into a temporary
+  `deleteOnServer()` (only for a server notebook that isn't on this device – the trash on a local row never touches
+  the server); `notebooksToDownload()` / `downloadNotebook()` – syncs the remote notebook into a temporary
   store until its first pull is merged (`onProgress` from the cursor and head of each page), writes it into the new
   notebook's storage (`writeNotebookContent()`, persist*.ts), then adds it to the list (same id unless taken; a
   taken name gets a number). Each window keeps one account connection; `startSync()` (app/_layout.tsx) follows the
