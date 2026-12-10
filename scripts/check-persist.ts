@@ -4,7 +4,8 @@
  * (the welcome space would be saved over them); fast typing never builds a queue of saves, and the newest content
  * is always at most one write away; leaving the page, closing the desktop window and "save now" (before an update)
  * write what is pending; edits whose save never finished (the page went away) come back from the localStorage
- * journal at the next start.
+ * journal at the next start; what other windows save is merged in by stamp, never loaded over newer edits (the fake
+ * persister's startAutoLoad acts like TinyBase's, which puts the saved copy in place of the notes).
  *
  *   npm run test:persist
  */
@@ -12,6 +13,7 @@ import { createMergeableStore } from 'tinybase';
 import { localStore } from '@/data/local';
 import { store } from '@/data/store';
 import { saveNow, startPersistence } from '../src/data/persist.web';
+import { installBrowserGlobals } from './olddata/fakeIndexedDb.ts';
 
 let fails = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -50,19 +52,41 @@ type Fake = {
   killed: boolean; // the page went away: saves in flight never land
 };
 let persisters: Fake[] = [];
-let setup: { loadError?: unknown; saveError?: unknown; saveMs?: number; loadingMs?: number; stored?: unknown } = {};
+let setup: {
+  loadError?: unknown;
+  saveError?: unknown;
+  saveMs?: number;
+  loadingMs?: number;
+  stored?: unknown;
+  /** Saves of the notes land in `stored`, as in one database that every window reads. */
+  shared?: boolean;
+  pollMs?: number;
+} = {};
 g.__createIndexedDbPersister = (s: any, name: string, _interval: unknown, onIgnoredError: (e: unknown) => void) => {
   const p: Fake = { name, saves: [], inFlight: 0, maxInFlight: 0, destroyed: false, status: 0, statusAtSave: [], written: [], killed: false };
   persisters.push(p);
+  const load = async () => {
+    if (setup.loadError) onIgnoredError(setup.loadError);
+    if (setup.stored && name === 'notit') s.setMergeableContent(setup.stored);
+    if (setup.loadingMs) {
+      p.status = 1;
+      setTimeout(() => (p.status = 0), setup.loadingMs);
+    }
+  };
   return {
     getStatus: () => p.status,
+    load,
+    // As TinyBase's: load, then look at what is stored every interval and, when it changed, load it again.
     async startAutoLoad() {
-      if (setup.loadError) onIgnoredError(setup.loadError);
-      if (setup.stored && name === 'notit') s.setMergeableContent(setup.stored);
-      if (setup.loadingMs) {
-        p.status = 1;
-        setTimeout(() => (p.status = 0), setup.loadingMs);
-      }
+      await load();
+      let seen = JSON.stringify(setup.stored);
+      const timer = setInterval(() => {
+        if (p.destroyed) return clearInterval(timer);
+        const now = JSON.stringify(setup.stored);
+        if (now === seen || name !== 'notit') return;
+        seen = now;
+        void load();
+      }, setup.pollMs ?? 1000);
     },
     async save() {
       p.inFlight++;
@@ -76,6 +100,7 @@ g.__createIndexedDbPersister = (s: any, name: string, _interval: unknown, onIgno
       if (setup.saveError) return onIgnoredError(setup.saveError);
       p.saves.push(snapshot);
       p.written.push(content);
+      if (setup.shared && name === 'notit') setup.stored = content;
     },
     destroy() {
       p.destroyed = true;
@@ -105,7 +130,11 @@ const idb = g.indexedDB;
 delete g.indexedDB;
 eq('no IndexedDB: the start fails', await startFails(), 'IndexedDB is not available');
 eq('no IndexedDB: both persisters released', persisters.map((p) => p.destroyed), [true, true]);
-g.indexedDB = idb ?? {};
+// An IndexedDB with nothing in it: saves of the notes go through the fake persister above (TinyBase's own save
+// creates the database); merging saves on a real one are checked in check-notebooks.ts.
+const [win, doc] = [g.window, g.document];
+g.indexedDB = idb ?? installBrowserGlobals().indexedDB;
+[g.window, g.document] = [win, doc];
 
 reset({ loadError: Object.assign(new Error('The database is broken'), { name: 'UnknownError' }) });
 eq('unreadable notes: the start fails', await startFails(), 'The database is broken');
@@ -116,7 +145,7 @@ eq('nothing can be written: the start fails', await startFails(), 'QuotaExceeded
 
 reset({ loadError: Object.assign(new Error('no store yet'), { name: 'NotFoundError' }) });
 const fresh = await startPersistence();
-eq('a brand-new database (no object stores) is not a failure', persisters.map((p) => p.destroyed), [false, false]);
+eq('a brand-new database (no object stores) is not a failure', persisters.slice(0, 2).map((p) => p.destroyed), [false, false]);
 fresh.destroy();
 
 // ---------- saving while typing ----------
@@ -268,6 +297,50 @@ page2 = await startPersistence();
 eq('a broken journal: the start goes on, the entry is removed', journals(), []);
 page2.destroy();
 delete g.localStorage;
+
+// ---------- other windows' saves are merged in, never loaded over newer edits ----------
+
+// One database for every window: each save lands in it, and every window looks at it now and then. What it finds is
+// a moment old – this window's own last save, written while more keys were typed. Loading that over the notes (as
+// TinyBase's auto-load does) cut the text; merging by stamp keeps every key.
+reset({ shared: true, saveMs: 25, pollMs: 5 });
+const typing = await startPersistence(undefined, 5);
+const typed = 'the quick brown fox jumps over the lazy dog';
+const shrinks: string[] = [];
+let lastText = '';
+const textListener = store.addCellListener('blocks', 'b', 'text', (_s, _t, _r, _c, text) => {
+  if (!String(text).startsWith(lastText)) shrinks.push(`${lastText} → ${text}`);
+  lastText = String(text);
+});
+for (let i = 1; i <= typed.length; i++) {
+  store.setRow('blocks', 'b', { text: typed.slice(0, i) });
+  await sleep(3);
+}
+await Promise.race([saveNow(), sleep(1000)]); // bounded: loading over the notes kept saving and loading again
+await sleep(30);
+eq('typing while windows look at the saved notes: the text never steps back', shrinks, []);
+eq('typing while windows look at the saved notes: every key is there', store.getCell('blocks', 'b', 'text'), typed);
+eq('typing while windows look at the saved notes: and saved', (setup.stored as any)[0][0].blocks[0].b[0].text[0], typed);
+
+// An older saved copy (e.g. read before the last save landed) changes nothing.
+setup.stored = notes().written[1];
+await sleep(30);
+eq('an older saved copy: the newer text stays', store.getCell('blocks', 'b', 'text'), typed);
+
+// Another window of the same notebook saved an edit: it is merged in, this window's text stays.
+const otherWindow = createMergeableStore('other-window');
+otherWindow.setMergeableContent(notes().written.at(-1) as any);
+otherWindow.setRow('blocks', 'x', { text: 'from the other window' });
+setup.stored = otherWindow.getMergeableContent();
+await sleep(30);
+eq('another window’s save: its edit arrives', store.getCell('blocks', 'x', 'text'), 'from the other window');
+eq('another window’s save: this window’s text stays', store.getCell('blocks', 'b', 'text'), typed);
+store.delListener(textListener);
+typing.destroy();
+const looks = persisters.filter((q) => q.name === 'notit').length;
+setup.stored = createMergeableStore('third').setRow('blocks', 'y', { text: 'late' }).getMergeableContent();
+await sleep(30);
+eq('destroy: no more looks at the saved notes', [store.hasRow('blocks', 'y'), persisters.filter((q) => q.name === 'notit').length], [false, looks]);
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

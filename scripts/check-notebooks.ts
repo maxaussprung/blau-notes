@@ -240,6 +240,35 @@ p = await persist.startPersistence();
 eq('“My notes” again: its notes and settings', [M.liveSpaceIds().length, localStore.getValue('syncUser')], [1, 'me']);
 eq('another notebook’s journal waits for that notebook', journalKeys().includes(`notit-nb-${work.id}-unsaved:left`), true);
 
+// Two windows of the same notebook: a save never puts older text back over what the other window saved, and what one
+// window saves shows up in the other – merged by stamp, never loaded over newer typing.
+{
+  const { createMergeableStore } = await import('tinybase');
+  const mainRoot = String(store.getCell('spaces', M.liveSpaceIds()[0], 'rootPageId'));
+  const typedHere = M.addBlock(mainRoot, undefined, { type: 'text', text: 'typed here' });
+  await persist.saveNow();
+  const other = createMergeableStore();
+  // The other window saves the plain way (TinyBase's own save), as a window of an older version would.
+  const otherPersister = createIndexedDbPersister(other as any, 'notit');
+  await otherPersister.load();
+  other.setCell('blocks', typedHere, 'text', 'typed here, then more in the other window');
+  await otherPersister.save();
+  // This window hasn't looked yet and keeps typing in another block: its save must not write its older copy of the first.
+  const second = M.addBlock(mainRoot, undefined, { type: 'text', text: 'second block' });
+  await persist.saveNow();
+  const saved = await persist.readNotebookTables('main');
+  eq('two windows: a save keeps the other window’s newer text', [saved?.blocks?.[typedHere]?.text, saved?.blocks?.[second]?.text], ['typed here, then more in the other window', 'second block']);
+  eq('two windows: and this window has it too', store.getCell('blocks', typedHere, 'text'), 'typed here, then more in the other window');
+  // The other window's next edit arrives on its own, within a second.
+  await otherPersister.load();
+  other.setCell('blocks', second, 'text', 'second block, edited there');
+  await otherPersister.save();
+  store.setCell('blocks', typedHere, 'text', 'typed here, then more in the other window, and here');
+  await tick(1200);
+  eq('two windows: the other one’s edit shows up here, this window’s newer typing stays', [store.getCell('blocks', second, 'text'), store.getCell('blocks', typedHere, 'text')], ['second block, edited there', 'typed here, then more in the other window, and here']);
+  otherPersister.destroy();
+}
+
 // ---------- backups of every notebook ----------
 
 const written: [string, string][] = [];

@@ -226,15 +226,14 @@ for (const [name, size] of sizes) {
       await expect(p2.getByRole('button', { name: /^Notebook: My notes \(2\)\. Synced\. Switch notebook$/ })).toBeVisible({ timeout: 20_000 });
       if (phone) await p2.getByLabel('Close sidebar').click();
 
-      // Edits both ways. Each edit is put in at once (insertText): while a notebook syncs, keys typed one by one are
-      // now and then lost on the web (seen before this change too; reported, not fixed here).
+      // Edits both ways, typed key by key.
       await expect(page.getByText('Welcome 👋')).toBeVisible();
       await addBlock(page);
-      await page.keyboard.insertText('Hello from the first device');
+      await page.keyboard.type('Hello from the first device');
       await page.keyboard.press('Escape');
       await expect.poll(() => blockTexts(p2), { timeout: 20_000 }).toContain('Hello from the first device');
       await addBlock(p2);
-      await p2.keyboard.insertText('Hello from the second device');
+      await p2.keyboard.type('Hello from the second device');
       await p2.keyboard.press('Escape');
       await p2.keyboard.press('Escape');
       await expect.poll(() => blockTexts(page), { timeout: 20_000 }).toContain('Hello from the second device');

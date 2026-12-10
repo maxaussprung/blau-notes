@@ -1,11 +1,11 @@
 // Web / desktop: persist the notes store and the device-local stores into IndexedDB.
-import { createMergeableStore, getUniqueId, type MergeableChanges, type MergeableContent, type Store } from 'tinybase';
+import { createMergeableStore, getUniqueId, type MergeableChanges, type MergeableContent, type MergeableStore, type Store } from 'tinybase';
 import { createIndexedDbPersister } from 'tinybase/persisters/persister-indexed-db';
 import { deviceStore, localStore } from './local';
 import { currentNotebookId, DEVICE_DB, FIRST_NOTEBOOK_ID, storageNames, type NotebookTables } from './notebooks';
+import { newerChanges } from './notebookSync';
 import { ownTransactionChanges, store } from './store';
 
-type Persister = ReturnType<typeof createIndexedDbPersister>;
 const LOADING = 1; // Status.Loading
 
 /**
@@ -93,7 +93,7 @@ function replayJournals(prefix: string): string[] {
  * takes ~100 ms, so fast typing builds a backlog and a reload right after typing loses the tail.
  * Here the newest content is always at most one write away – and with a journal, kept in it until written.
  */
-function coalescingSaver(s: Store, persister: Pick<Persister, 'getStatus' | 'save'>, journal?: Journal, saveFailures?: () => number) {
+function coalescingSaver(s: Store, persister: { getStatus: () => number; save: () => Promise<unknown> }, journal?: Journal, saveFailures?: () => number) {
   let running: Promise<void> | null = null;
   let dirty = false;
   let destroyed = false;
@@ -266,12 +266,94 @@ export async function removeNotebookStorage(id: string): Promise<void> {
   keys.forEach((k) => ls.removeItem(k));
 }
 
+/** How often a window looks at what other windows (of the same notebook) saved into its notes. */
+const NOTES_PULL_MS = 1000;
+
+/**
+ * Keeps `target` (the open notebook) up to date with what other windows save into its database `dbName`: once every
+ * `pullMs`, the saved notes are read into a scratch store and only what is newer there – cell by cell, by stamp – is
+ * merged in. Nothing is ever replaced: TinyBase's own auto-load puts the saved copy in place of the store's content,
+ * and since that copy is a moment old (it was read while keys were typed, or it is this window's own last save),
+ * typed keys were lost – the text cut or letters gone, and saved like that.
+ */
+function pullSavedNotes(target: MergeableStore, dbName: string, pullMs: number) {
+  const scratch = createMergeableStore();
+  // Errors while looking are not this window's saves failing: ignored, the next look tries again.
+  const reader = createIndexedDbPersister(scratch, dbName, undefined, () => {});
+  let stopped = false;
+  let running = false;
+  const pull = async () => {
+    if (running || stopped) return;
+    running = true;
+    try {
+      await reader.load();
+      if (stopped) return;
+      const newer = newerChanges(scratch.getMergeableContent(), target.getMergeableContent());
+      if (newer) target.applyMergeableChanges(newer);
+    } catch {
+      // Unreadable just now: the next look tries again.
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => void pull(), pullMs);
+  return {
+    pull,
+    stop: () => {
+      stopped = true;
+      clearInterval(timer);
+      reader.destroy();
+    },
+  };
+}
+
+/**
+ * Saves the open notebook `target` into its database `dbName` without ever writing over what another window of the
+ * same notebook saved meanwhile: in one IndexedDB transaction, it reads what is saved, merges what is newer there into
+ * `target` (cell by cell, by stamp) and writes the result – the same format TinyBase's persister writes. A plain save
+ * writes this window's copy as it is, so a window that hadn't seen another's newest keys yet would put the older text
+ * back on disk. Returns false when the database has no notes yet (TinyBase's own save then creates it).
+ */
+async function saveMerged(target: MergeableStore, dbName: string): Promise<boolean> {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(dbName);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('The notes database is blocked'));
+  });
+  try {
+    if (!Array.from(db.objectStoreNames).includes('m')) return false;
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('m', 'readwrite');
+      const os = tx.objectStore('m');
+      const read = os.getAll();
+      read.onsuccess = () => {
+        const saved = Object.fromEntries((read.result as { k: string; v: unknown }[]).map(({ k, v }) => [k, v]));
+        if (saved.t && saved.v) {
+          const copy = createMergeableStore();
+          copy.setMergeableContent([saved.t, saved.v] as MergeableContent);
+          const newer = newerChanges(copy.getMergeableContent(), target.getMergeableContent());
+          if (newer) target.applyMergeableChanges(newer);
+        }
+        const [tables, values] = target.getMergeableContent();
+        os.put({ k: 't', v: tables });
+        os.put({ k: 'v', v: values });
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('The notes could not be saved'));
+    });
+    return true;
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Starts loading and saving the open notebook (src/data/notebooks.ts). Rejects when the saved notes can't be read
  * or nothing can be written (storage blocked, broken or full): the app must then not start as if it were empty, or
  * the welcome space would be saved over the notes.
  */
-export async function startPersistence(notebookId = currentNotebookId()) {
+export async function startPersistence(notebookId = currentNotebookId(), pullMs = NOTES_PULL_MS) {
   const names = storageNames(notebookId);
   // TinyBase doesn't throw when a load fails: it reports the error here and carries on with an empty store.
   let starting = true;
@@ -288,14 +370,31 @@ export async function startPersistence(notebookId = currentNotebookId()) {
   const flushAll = () => Promise.all([...savers.map((s) => s.flush()), deviceFlush()]).then(() => {});
   try {
     if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is not available');
-    // Load (and keep picking up other tabs' writes), then save on every change.
-    await persister.startAutoLoad();
+    // Load, then save on every change, merging with what other windows saved (saveMerged); their saves are merged in
+    // (pullSavedNotes below), never loaded over the notes. The device-local values are a plain store, written rarely:
+    // those are taken as saved.
+    await persister.load();
     await localPersister.startAutoLoad();
     if (failure) throw failure;
     // Edits an earlier session couldn't save before its page went away; written below, then forgotten.
     const replayed = replayJournals(names.journalPrefix);
     savers.push(
-      coalescingSaver(store, persister, createJournal(names.journalPrefix), () => errors),
+      coalescingSaver(
+        store,
+        {
+          getStatus: () => persister.getStatus(),
+          save: async () => {
+            try {
+              if (await saveMerged(store, names.notes)) return;
+            } catch (e) {
+              return onIgnoredError(e);
+            }
+            await persister.save();
+          },
+        },
+        createJournal(names.journalPrefix),
+        () => errors,
+      ),
       coalescingSaver(localStore, localPersister),
     );
     await flushAll();
@@ -310,6 +409,7 @@ export async function startPersistence(notebookId = currentNotebookId()) {
     starting = false;
   }
   flushAllNow = flushAll;
+  const pulling = pullSavedNotes(store, names.notes, pullMs);
 
   // Leaving the page (reload, tab close, app switch on phones): write right away. While a save is still in
   // flight a new one can't start before the page is gone – the journal keeps those edits for the next start.
@@ -335,6 +435,7 @@ export async function startPersistence(notebookId = currentNotebookId()) {
   return {
     destroy: () => {
       flushAllNow = async () => {};
+      pulling.stop();
       document.removeEventListener('visibilitychange', onHide);
       window.removeEventListener('pagehide', onLeave);
       window.removeEventListener('beforeunload', onLeave);
