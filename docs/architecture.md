@@ -27,6 +27,9 @@
 - `src/data/order.ts` – fractional `order`s (midpoint inserts, renumbered when the gap runs out, ties by id).
 - `npm run test:model` – data-model assertions + seeded fuzz run (`scripts/test-model.ts`).
 - `src/editor/` – the block editor. Each block renders as formatted text and becomes a `TextInput` when focused.
+  Both draw on the same lines: a hidden copy of the text sizes the field, and on iOS the field is lifted by half the
+  line's extra height, because iOS draws a Text's glyphs that much higher than a field's (`src/lib/editText.ts`;
+  table cells alike). On iOS the empty block's hint is that copy, not the field's own placeholder – `npm run test:inlinerender`.
   `undo.ts` keeps one undo history of this device's edits (told apart by their HLC stamps; synced and loaded changes
   are never undone) – `npm run test:undo`.
 - Dropdowns under a block (`/` menu, page picker, ⌘K, Move to…, code language, table cell picker) are

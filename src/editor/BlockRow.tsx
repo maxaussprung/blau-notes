@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { CheckBox } from '@/ui/CheckBox';
 import React, { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, Text, TextInput, TextStyle, useColorScheme, View, ViewStyle } from 'react-native';
+import { Keyboard, Platform, Pressable, Text, TextInput, TextStyle, useColorScheme, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useCell, useRow } from 'tinybase/ui-react';
 import {
   addBlock, Block, BlockType, ClipBlock, convertToSubpage, convertToTable, getBlock, insertPasted, isTextType, pasteClipBlocks, PasteBlock, removeBlock,
@@ -20,7 +20,8 @@ import { isApple } from '@/lib/shortcuts';
 import { DueButton, DueDateModal, DueLabel } from '@/ui/DueDate';
 import { usePageSpaceColor } from '@/ui/spaceColors';
 import { BlockTypeIcon, PageIcon, PlusIcon, useIconScale } from '@/ui/icons';
-import { mono, Theme, useTheme } from '@/ui/theme';
+import { Theme, useTheme } from '@/ui/theme';
+import { blockTextStyle, editFieldStyle } from '@/lib/editText';
 import {
   applyShortcut, backspaceAtStart, codeIndent, filterOptions, focusReq, indent, lastSelection, linkAt, nextTextBlock, prevTextBlock, splitLines,
 } from './editor';
@@ -44,22 +45,6 @@ import { TableBlock } from './TableBlock';
 export const INDENT = 26;
 /** dataSet of the hover gutter left of a block: a press on its empty part may start a marquee. */
 const GUTTER = { gutter: '' };
-
-function textStyle(type: BlockType, t: Theme): TextStyle {
-  const base: TextStyle = { color: t.text, fontSize: 16, lineHeight: 24 };
-  switch (type) {
-    case 'h1':
-      return { ...base, fontSize: 28, lineHeight: 36, fontWeight: '700' };
-    case 'h2':
-      return { ...base, fontSize: 22, lineHeight: 30, fontWeight: '600' };
-    case 'h3':
-      return { ...base, fontSize: 18, lineHeight: 26, fontWeight: '600' };
-    case 'code':
-      return { ...base, fontFamily: mono, fontSize: 14, lineHeight: 21 };
-    default:
-      return base;
-  }
-}
 
 const PLACEHOLDER: Partial<Record<BlockType, string>> = {
   h1: 'Heading 1',
@@ -166,6 +151,7 @@ export const BlockRow = memo(function BlockRow({
   containerWidth: number;
 }) {
   const t = useTheme();
+  const { fontScale } = useWindowDimensions();
   const editor = useEditor();
   const row = useRow('blocks', id) as unknown as Block;
   const type = (row.type ?? 'text') as BlockType;
@@ -768,7 +754,7 @@ export const BlockRow = memo(function BlockRow({
         }
       : {};
 
-  const style = textStyle(type, t);
+  const style = blockTextStyle(type, t);
   const checked = !!row.checked;
   const doneStyle: TextStyle = (type === 'todo' || type === 'task') && checked ? { color: t.muted, textDecorationLine: 'line-through' } : {};
   const placeholder = PLACEHOLDER[type] ?? (focused ? "Type '/' for commands" : '');
@@ -776,6 +762,10 @@ export const BlockRow = memo(function BlockRow({
   // Code with a language, edited on web: the mirror under the field shows the colours (CodeBlock.tsx).
   const overlay = editing && type === 'code' && codeOverlay && !!text && !!tokenizeCode(text, lang);
   const overlayProps = overlay ? overlayInputProps(t, dark) : null;
+
+  // iOS draws a field's placeholder (a UILabel) a pixel off its typed text: the mirror shows it instead, a Text
+  // drawn where the typed text and the unfocused block's text are (src/lib/editText.ts).
+  const ownPlaceholder = Platform.OS === 'ios' && !text && !!placeholder;
 
   const renderText = (footer: React.ReactNode) => {
     // The hidden mirror gives the input its height on every platform.
@@ -786,7 +776,7 @@ export const BlockRow = memo(function BlockRow({
             {overlay ? (
               <CodeText text={text} lang={lang} style={style} suffix={text.endsWith('\n') ? ' ' : ''} />
             ) : (
-              <Text style={[style, { opacity: 0 }]}>{(text || placeholder || ' ') + (text.endsWith('\n') ? ' ' : '')}</Text>
+              <Text style={[style, ownPlaceholder ? { color: t.faint } : { opacity: 0 }]}>{(text || placeholder || ' ') + (text.endsWith('\n') ? ' ' : '')}</Text>
             )}
             <TextInput
               {...(overlayProps?.extra ?? {})}
@@ -822,22 +812,14 @@ export const BlockRow = memo(function BlockRow({
               autoCorrect={type !== 'code'}
               autoCapitalize={type === 'code' ? 'none' : 'sentences'}
               spellCheck={type !== 'code'}
-              placeholder={placeholder}
+              placeholder={ownPlaceholder ? undefined : placeholder}
+              accessibilityHint={ownPlaceholder ? placeholder : undefined}
               placeholderTextColor={t.faint}
               style={[
                 style,
                 doneStyle,
-                {
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  padding: 0,
-                  margin: 0,
-                  textAlignVertical: 'top',
-                  includeFontPadding: false,
-                },
+                // Over the mirror, its text exactly where the unfocused text was (iOS draws a field's lines lower).
+                editFieldStyle(style, Platform.OS, fontScale),
                 Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none', overflow: 'hidden' } as any) : null,
                 overlayProps?.style,
               ]}
