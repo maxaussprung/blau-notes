@@ -66,9 +66,18 @@ true, strike it through and say what replaced it – don't delete it.
 
 ## Known flaws we live with
 
+- **2026-12-10 – A lost sync key can't be recovered.** Sync is end-to-end encrypted with a key of 24 words and has no
+  accounts, passwords or reset. Whoever loses every device and the words loses what was only on the server; whoever
+  has the words has the notes. *Changes when:* never, by design – the app must make writing the words down easy.
+- **2026-12-10 – Every app start fetches each synced notebook again from its latest snapshot.** The device doesn't
+  remember how far it got, so a start downloads the snapshot plus the changes after it (compressed; images are not
+  fetched again). Fine for notes; it shows on slow connections with big notebooks. *Changes when:* the cursor and
+  the server's state are kept with each notebook on the device.
+
 - **2026-12-07 – Image files are never deleted, so they accumulate.** Images are kept as separate files in their
-  original quality (IndexedDB `blau-notes-images` on each web/desktop device, `data/images/<user>/` on the sync
-  server). Nothing deletes them: not the Trash, not "Delete forever", not removing a user – the simplest behaviour
+  original quality (IndexedDB `blau-notes-images` on each web/desktop device, encrypted in the sync
+  server's database). Nothing deletes them on their own: not the Trash, not "Delete forever" (on the server only deleting the
+  notebook or the whole sync key does) – the simplest behaviour
   that can never lose a picture that some block, backup or other device still needs. Big photos add up on every
   device and on the server. *Changes when:* someone writes a clean-up that is provably safe across devices and
   backups (e.g. only files no block anywhere refers to, long after their last use), or space becomes a problem.

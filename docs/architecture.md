@@ -39,11 +39,46 @@
 
 ## Sync
 
-- `server/` – self-hosted sync server (Node, TinyBase WsServer + SQLite). One isolated store per user, access keys,
-  serves the web build. Deploy with Docker + Caddy: see [deploy.md](deploy.md).
-- `src/data/sync.ts` – client side of sync; settings live in a device-local store (`src/data/local.ts`). After
-  each (re)connect it exchanges everything (load, then save); if that fails the status turns offline ("Can't reach
-  … – retrying") and it reconnects, so it never stays on "Syncing…".
+Sync is end-to-end encrypted and needs no account: a **sync key** of 24 words is all a device needs (like Brave
+Sync). The server stores encrypted blobs it can't read or merge; devices do the merging.
+
+- **The key** (`src/lib/syncKey.ts`): 256 random bits written as 24 BIP39 words (English list, the last word holds a
+  checksum; also the text of a QR code). Typing is forgiving: any case, line breaks, numbering, or just the first
+  four letters of each word. HKDF-SHA256 derives an **auth token** (the server stores only its SHA-256, the account
+  id), a **content key** (XChaCha20-Poly1305: notes, notebook names, image files) and an **image-name key**.
+  Each sealed blob is `1 · 24-byte nonce · ciphertext+tag` and is bound to its place (`notebook <id> segment`,
+  `… name`, `… image <name>`) as associated data, so the server can't move blobs between notebooks or kinds.
+  Libraries: `@noble/ciphers`, `@noble/hashes`, `@scure/bip39` (audited, pure JS, MIT; the BIP39 word list is
+  MIT too) – the same code in browsers, the Tauri web view and Hermes; random numbers come from
+  `crypto.getRandomValues` (Hermes needs a source for it once the phone app is unparked).
+- **Account → notebooks** (`src/data/syncClient.ts`): `connect(server, key, { create })` opens (or makes) the
+  account; `listNotebooks()`, `createRemoteNotebook(name, id?)`, `renameRemoteNotebook()`,
+  `deleteRemoteNotebook()`, `usage()`, `deleteAccount()`, `onNotebooksChanged()`, `close()`, and
+  `syncNotebook(id, store, { onStatus, onMerged, images })` → `{ kick, stop }`. A notebook has a random id (32 hex)
+  and an encrypted name. Failures are `SyncError`s with a `kind` and a message the app can show as it is
+  ("Your 1 GB on this sync server is full. …").
+- **Syncing a notebook** (`src/data/notebookSync.ts`): the server keeps numbered **segments** per notebook. *Pull*:
+  everything after the device's cursor is fetched, decrypted and merged into the store (TinyBase cell stamps decide);
+  a device behind the latest snapshot gets the snapshot first. *Push*: a shadow store holds what the server has
+  (everything pulled and pushed this session); cells whose stamp is newer locally go up as one changes segment, a
+  moment after the last edit – edits made offline or before a restart are found the same way after the first pull.
+  *Compact*: after 50 uncovered segments (or more bytes than the snapshot), a device whose cursor is the head
+  uploads the shadow as a snapshot covering its cursor; the server stores it and deletes what it covers in one
+  transaction and refuses a snapshot older than the stored one, so a device that is behind always finds either the
+  segments or a snapshot holding them. One long-poll per account (`GET /v1/live`) tells every open notebook when its
+  head moves, so changes show on other open devices within a second or two; failures are retried quietly, waiting
+  longer each time. The cursor isn't kept: each session starts from the latest snapshot.
+- `src/data/sync.ts` – the app's side until notebooks get their own sync screens: the saved settings (server, and the
+  sync key in the "access key" field; the user name is ignored) sync the one store as the account's first notebook,
+  making the account and notebook when there are none. Status: connecting → syncing → synced, offline ("Can't reach
+  … – retrying"), refused (unknown key), error (invalid address or key, full, closed server).
+- `server/` – the sync server (Node's own `http` and `sqlite`, no packages): `app.mjs` (the protocol, described at
+  its top), `index.mjs` (env, start). One SQLite file `DATA_DIR/sync.db`; 1 GB per sync key (`QUOTA_MB`), counting
+  segments and images; new sync keys rate-limited per IP and day (`NEW_ACCOUNTS_PER_DAY`, 0 = closed). It also
+  serves the web build. Deploy and security notes: [deploy.md](deploy.md); details: [server/README.md](../server/README.md).
+- Checks: `npm run test:e2ee` (key, vectors, encryption, two devices converging online / offline / across a
+  compaction, images, against the real server in-process), `npm run test:sync` (the app's wiring),
+  `npm run test:server` (the endpoints, quota, rate limit, compaction safety).
 - First run (`src/data/firstRun.ts`, `npm run test:firstrun`): a new device seeds a welcome space and is `pristine`
   (device-local) until its first **local** edit – told apart from merged-in changes by the HLC stamp, like undo;
   tree repairs don't count. After the first successful sync, a still-pristine device whose account brought other
@@ -54,9 +89,9 @@
 
 - Pictures keep their original quality: the picked file itself (same bytes, same format, no downscaling) is kept
   **outside the notes store**; the image block's `image` cell holds only a content-addressed reference,
-  `img:<sha256 of the bytes>.<ext>` (`src/data/imageRefs.ts`). The part after `img:` is the file's name everywhere:
-  the device's image storage, the sync server, and (as the whole reference) a backup's `images`. Same bytes, same
-  name – a file is stored once and anyone holding it can check it.
+  `img:<sha256 of the bytes>.<ext>` (`src/data/imageRefs.ts`). The part after `img:` is the file's name on the device's
+  image storage and (as the whole reference) in a backup's `images`; on the sync server it is hidden behind an HMAC
+  (see Sync below). Same bytes, same name – a file is stored once and anyone holding it can check it.
 - Web and desktop: `src/lib/images.web.ts` hashes the picked file (Web Crypto; a pure-JS SHA-256 in
   `src/lib/sha256.ts` where it is missing, e.g. the web app over plain http on a home network) and puts it into
   the IndexedDB database `blau-notes-images`, object store `images`, Blobs keyed by name
@@ -71,22 +106,21 @@
   aren't synced to the phone (the phone app is parked – see [hard-truths.md](hard-truths.md)).
 - Files are never deleted automatically – not on the device, not on the server, not when the block goes to the
   Trash or is deleted forever. They can accumulate; see [hard-truths.md](hard-truths.md).
-- Sync (`src/data/imageSync.ts`, started by `startSync()` next to the socket): after every finished exchange of
-  notes, and shortly after any image reference changes, each image the notes refer to (also in the Trash) is checked
-  once per connection over HTTP at the same server address with the same user name and access key
-  (`HEAD / GET / PUT <server>/images/<user>/<name>`, `Authorization: Bearer <key>`; endpoints in
-  [deploy.md](deploy.md#images)). Here but not on the server → upload; on the server but not here → download, kept
-  only if its bytes match its name. What can't be done yet (the other device hasn't uploaded it, offline, a server
-  without image storage, refused) is retried quietly, waiting longer each time (5 s doubling up to 5 min), without
-  messages. Only answers carrying `X-Blau-Images` count – an older server answers these paths with its web app.
-  It all runs in the background and never blocks typing.
+- Sync (`src/data/imageSync.ts`, started by each notebook's sync): after every pull that brought changes, and shortly
+  after any image reference changes, each image the notes refer to (also in the Trash) is checked once per session
+  with the notebook's encrypted image files on the server (`HEAD / GET / PUT /v1/notebooks/<id>/images/<n>`, where
+  `<n>` is an HMAC of the image's name under the image-name key – a plain hash could be matched against known
+  pictures; the bytes are sealed with the content key). Here but not on the server → upload; on the server but not
+  here → download, decrypt, kept only if its bytes match its name. What can't be done yet (the other device hasn't
+  uploaded it, offline, unknown key, full) is retried quietly, waiting longer each time (5 s doubling up to 5 min),
+  without messages. It all runs in the background and never blocks typing.
 - Backups (`collectImages()` / `prepareImport()` in `src/lib/backupIO.web.ts`): the `img:` files the notes refer to
   go into the backup JSON's `images`, base64 of the original bytes, keyed by reference. Import (merge and replace)
   writes each file back whose bytes match its name and that isn't here already; damaged entries are left out. A file
   not on the device when the backup is made (not synced here yet) can't be in it. iOS/Android backups keep their
   `images/<name>` entries; older versions ignore the `img:` entries (their blocks would show a broken image there).
 - `npm run test:images` (`scripts/check-images.ts`): references, hashing, the store, object URLs, adding a file,
-  backups byte-identical, sync against a fake server. `npm run test:server` checks the endpoints;
+  backups byte-identical, sync against a fake transport; `npm run test:e2ee` the encrypted one. `npm run test:server` checks the endpoints;
   `e2e/images.spec.ts` checks big PNG/JPEG files end to end, a backup round trip, and two browsers syncing through
   a real server.
 
