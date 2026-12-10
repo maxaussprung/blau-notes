@@ -72,8 +72,8 @@ read notes, notebook names or pictures.
   here, after one plain question and a backup (never the last notebook). A synced one stays on the server and on the
   other devices – the question says so – and shows here as "Not on this device", with Download and Delete from the
   server. On such a row the server is the only place it is left, so its trash deletes it from the server.
-- **Rename a synced notebook** – renaming asks whether to rename it on the server too ("Everywhere": the other
-  devices take the new name) or only here.
+- **Rename a synced notebook** – renames it on all devices, without a question. When the server can't be reached,
+  the new name stays here and goes to the server when sync next connects; no error shows for that.
 - **State** – the switcher shows the open notebook's state next to its name and a small cloud on each notebook that
   syncs; when storage is full or something fails, the plain message shows under the switcher too.
 

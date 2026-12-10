@@ -5,8 +5,10 @@
  *   words, tidy). Both set = sync is on.
  * - Per notebook (the `notebooks` table, src/data/notebooks.ts): `sync` (true = this notebook syncs), `syncId` (its
  *   id on the server, 32 hex; for a notebook that came from sync usually its local id too) and `syncName` (its name
- *   on the server as this device last saw or set it, to notice a rename made elsewhere). A notebook syncs on all
- *   devices or none: when it stops syncing it is removed from the server, and every device forgets its server id.
+ *   on the server as this device last saw or set it, to notice a rename made elsewhere), and `syncRename` (true = it
+ *   was renamed here and the new name still has to reach the server; sent when sync next connects). A notebook
+ *   syncs on all devices or none: when it stops syncing it is removed from the server, and every device forgets its
+ *   server id. Renaming a synced notebook renames it on all devices.
  *
  * Pure bookkeeping over the device store, plus the plain-language bits the screens show (usage, states). The
  * talking to the server is src/data/sync.ts.
@@ -42,7 +44,7 @@ export function clearDeviceSync() {
     deviceStore.delValue('syncServer');
     deviceStore.delValue('syncKey');
     for (const id of deviceStore.getRowIds(NOTEBOOKS)) {
-      for (const cell of ['sync', 'syncId', 'syncName']) deviceStore.delCell(NOTEBOOKS, id, cell);
+      for (const cell of ['sync', 'syncId', 'syncName', 'syncRename']) deviceStore.delCell(NOTEBOOKS, id, cell);
     }
   });
 }
@@ -79,12 +81,33 @@ export function markLocalOnly(id: string) {
     deviceStore.setCell(NOTEBOOKS, id, 'sync', false);
     deviceStore.delCell(NOTEBOOKS, id, 'syncId');
     deviceStore.delCell(NOTEBOOKS, id, 'syncName');
+    deviceStore.delCell(NOTEBOOKS, id, 'syncRename');
   });
 }
 
-/** Records the name the notebook has on the server now (after "rename everywhere"). */
-export function markRemoteName(id: string, remoteName: string) {
+/** Records the name the notebook has on the server now. */
+function markRemoteName(id: string, remoteName: string) {
   if (hasNotebook(id)) deviceStore.setCell(NOTEBOOKS, id, 'syncName', remoteName);
+}
+
+/** A synced notebook was renamed here: its new name has to reach the server (kept until it has). */
+export function markRenamePending(id: string) {
+  if (isNotebookSynced(id)) deviceStore.setCell(NOTEBOOKS, id, 'syncRename', true);
+}
+
+/** The synced notebooks whose new name hasn't reached the server yet. */
+export const pendingRenames = () => listNotebooks().map((nb) => nb.id).filter((id) => isNotebookSynced(id) && deviceStore.getCell(NOTEBOOKS, id, 'syncRename') === true);
+
+/**
+ * The server has `name` for notebook `id` now. Still pending if the notebook was renamed again meanwhile (that name
+ * goes up next).
+ */
+export function renameSent(id: string, name: string) {
+  if (!hasNotebook(id)) return;
+  deviceStore.transaction(() => {
+    markRemoteName(id, name);
+    if (deviceStore.getCell(NOTEBOOKS, id, 'name') === name) deviceStore.delCell(NOTEBOOKS, id, 'syncRename');
+  });
 }
 
 type Remote = { id: string; name: string | null };
@@ -99,9 +122,9 @@ export function notOnDevice(remote: Remote[]): { id: string; name: string }[] {
 }
 
 /**
- * Brings the account's notebook list into this device's: a synced notebook renamed on the server (by "rename
- * everywhere" on another device) takes the new name; one deleted from the server is local only from now on (its
- * notes stay here). Returns what changed, for checks.
+ * Brings the account's notebook list into this device's: a synced notebook renamed on the server (by another
+ * device) takes the new name – unless it was renamed here and that name hasn't gone up yet (it is newer); one
+ * deleted from the server is local only from now on (its notes stay here). Returns what changed, for checks.
  */
 export function reconcileRemote(remote: Remote[]): { renamed: string[]; gone: string[] } {
   const byId = new Map(remote.map((r) => [r.id, r]));
@@ -118,7 +141,7 @@ export function reconcileRemote(remote: Remote[]): { renamed: string[]; gone: st
         continue;
       }
       const seen = String(deviceStore.getCell(NOTEBOOKS, nb.id, 'syncName') ?? '');
-      if (r.name === null || r.name === seen) continue;
+      if (r.name === null || r.name === seen || deviceStore.getCell(NOTEBOOKS, nb.id, 'syncRename') === true) continue;
       markRemoteName(nb.id, r.name);
       if (r.name !== nb.name) {
         deviceStore.setCell(NOTEBOOKS, nb.id, 'name', uniqueNotebookName(r.name, nb.id));

@@ -5,7 +5,8 @@ import { shotsDir, startSyncServer } from './nodeHelpers.mjs';
 // Sync with a sync key, against a real sync server (server/index.mjs): Settings → Sync account (create a key, enter
 // it on another device), the notebook list under it (every state, the sync switches, Download, delete from the
 // server), stopping a notebook's sync (gone from the server; the other device keeps it quietly), New notebook… →
-// From sync, edits both ways, the state in the notebook switcher, a full server, deleting a synced notebook and
+// From sync, edits both ways, renaming a synced notebook (on every device, also while the server is away), the state
+// in the notebook switcher, a full server, deleting a synced notebook and
 // everything on the server. At phone and desktop width.
 // With SHOTS_DIR set, screenshots of each step are saved there for review.
 
@@ -353,6 +354,70 @@ for (const [name, size] of sizes) {
       await expect(list(p2).getByRole('group', { name: 'Phone', exact: true })).toBeVisible();
       await expect(list(p2).getByRole('switch')).toHaveCount(0);
       await expect.poll(() => savedInDeviceStore(p2, words.join(' '))).toBe(false);
+      await other.close();
+    } finally {
+      server.stop();
+    }
+  });
+
+  test(`${name}: renaming a synced notebook renames it on every device, also while the server is away`, async ({ page, browser }) => {
+    test.setTimeout(180_000);
+    const server = await startSyncServer();
+    try {
+      await page.setViewportSize(size);
+      await openWelcomePage(page);
+      const words = await createKey(page, server.url);
+      await page.getByRole('switch', { name: 'Sync “My notes”' }).click();
+      await expect(list(page).getByRole('group', { name: 'My notes, open' })).toContainText('Synced');
+
+      // The other device, same key: downloads it ("My notes (2)" there) and keeps it open.
+      const other = await browser.newContext();
+      const p2 = await other.newPage();
+      await p2.setViewportSize(size);
+      await openWelcomePage(p2);
+      await chooseOwnServer(p2, server.url);
+      await p2.getByRole('button', { name: 'I have a sync key' }).click();
+      await p2.getByRole('textbox', { name: 'Sync key' }).fill(words.join(' '));
+      await p2.getByRole('button', { name: 'Continue' }).click();
+      await expect(p2.getByText('Sync is on for this device.')).toBeVisible();
+      await list(p2).getByRole('button', { name: 'Download “My notes”' }).click();
+      await expect(p2.getByText('“My notes (2)” is on this device now.')).toBeVisible({ timeout: 20_000 });
+      await p2.goto('/');
+      await openNotebooks(p2, phone);
+      await reloading(p2, () => p2.getByRole('button', { name: /^Open notebook My notes \(2\)/ }).click());
+      await openDrawer(p2, phone);
+      const switcher = (n: string) => p2.getByRole('button', { name: `Notebook: ${n}. Synced. Switch notebook` });
+      await expect(switcher('My notes (2)')).toBeVisible({ timeout: 20_000 });
+
+      // Renamed on the first device: no question where – the dialog closes, and the other device shows the name.
+      const rename = async (from: string, to: string) => {
+        await list(page).getByRole('button', { name: `Rename notebook “${from}”` }).click();
+        await page.getByRole('textbox', { name: 'Name' }).fill(to);
+        await page.getByRole('dialog', { name: 'Rename notebook' }).getByRole('button', { name: 'Rename', exact: true }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: /^(Everywhere|Only on this device)$/ })).toHaveCount(0);
+        await expect(page.getByText('Rename it on the server too?')).toHaveCount(0);
+        await expect(list(page).getByRole('group', { name: `${to}, open` })).toBeVisible();
+      };
+      await rename('My notes', 'Diary');
+      await shot(page, `13-renamed-synced-notebook-${name}`);
+      await expect(switcher('Diary')).toBeVisible({ timeout: 20_000 });
+
+      // The server away: renamed here all the same, without an error, and kept over a reload…
+      await server.pause();
+      await rename('Diary', 'Journal');
+      await page.waitForTimeout(1000);
+      await expect(page.locator('[aria-live="polite"]').filter({ hasText: /Can’t reach|didn’t work|couldn’t/ })).toHaveCount(0);
+      await expect(switcher('Diary')).toBeVisible();
+      await expect.poll(() => savedInDeviceStore(page, 'Journal')).toBe(true);
+      await page.reload();
+      await expect(list(page).getByRole('group', { name: 'Journal, open' })).toBeVisible();
+      await shot(page, `14-renamed-while-server-away-${name}`);
+
+      // …and the other device gets it once the server is back.
+      await server.resume();
+      await expect(switcher('Journal')).toBeVisible({ timeout: 60_000 });
+      await expect(list(page).getByRole('group', { name: 'Journal, open' })).toContainText('Synced', { timeout: 60_000 });
       await other.close();
     } finally {
       server.stop();
